@@ -10,9 +10,9 @@
     />
     <link rel="icon" href="./burst.svg" type="image/svg+xml" />
     <title>Afterflare — Simulador de pirotecnia</title>
-    <script type="module" crossorigin src="./assets/index-CAiv4Azb.js"></script>
-    <link rel="modulepreload" crossorigin href="./assets/three-DLBdHUJ9.js">
-    <link rel="stylesheet" crossorigin href="./assets/index-RLWIRyeB.css">
+    <script type="module" crossorigin src="./assets/index-DQNrkTdH.js"></script>
+    <link rel="modulepreload" crossorigin href="./assets/three-RZI_6FST.js">
+    <link rel="stylesheet" crossorigin href="./assets/index-BL-YhQBS.css">
   </head>
   <body>
     <main>
@@ -158,6 +158,20 @@
         </div>
       </section>
       <section class="deck" aria-label="Lanzamiento">
+        <div id="batch-tools" class="glass" role="group" aria-label="Piezas en escena" hidden>
+          <button id="minus-pack" aria-label="Quitar una pieza" title="Quitar una pieza (−)">
+            <i data-lucide="minus"></i>
+          </button>
+          <output id="quantity" aria-live="polite"></output>
+          <button id="plus-pack" aria-label="Añadir una pieza" title="Añadir una pieza (+)">
+            <i data-lucide="plus"></i>
+          </button>
+          <div id="layouts" role="group" aria-label="Disposición">
+            <button data-layout="throw" title="Lanzar desde la cámara">Tirar</button>
+            <button data-layout="pile" title="Dejar caer juntos">Montón</button>
+            <button data-layout="row" title="Colocar uno junto a otro">En fila</button>
+          </div>
+        </div>
         <div class="actionbar">
           <div class="choice" aria-live="polite">
             <div class="current-meta"><span id="family"></span><span id="palette"></span></div>
@@ -346,6 +360,9 @@
                 <span>Cambiar de artículo</span><span><kbd>←</kbd> <kbd>→</kbd></span>
               </div>
               <div><span>Colocar sin encender</span><span>Clic derecho en la calle</span></div>
+              <div>
+                <span>Cantidad de petardos o tracas</span><span><kbd>−</kbd> <kbd>+</kbd></span>
+              </div>
               <div><span>Caminar y mirar</span><span>WASD y arrastrar</span></div>
               <div>
                 <span>Mechero y vista inicial</span><span><kbd>L</kbd> <kbd>R</kbd></span>
@@ -365,7 +382,7 @@
               <label for="volume">Volumen <input id="volume" type="range" min="0" max="100" value="65" /></label>
             </div>
             <p class="note">
-              Afterflare 0.6 · Destellos y sonidos intensos. Las medidas y los tiempos son del mundo virtual.
+              Afterflare 0.7 · Destellos y sonidos intensos. Las medidas y los tiempos son del mundo virtual.
             </p>
           </section>
         </div>

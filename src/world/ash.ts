@@ -156,17 +156,19 @@ export class Ash {
     mesh.instanceMatrix.needsUpdate = true
   }
 
-  emit(at: T.Vector3, amount: number, color: string, power: number, energy?: number) {
+  emit(at: T.Vector3, amount: number, color: string, power: number, energy?: number, fragmentScale = 1) {
     const p = clamp(power, 0, 1)
     const high = at.y > 4
     for (let i = 0; i < amount; i++) {
       const mesh = this.batch()
       const slot = mesh.count++
-      const paper = Math.random() < (energy === undefined ? p * 0.29 : 0.53)
+      const paper =
+        Math.random() < (energy === undefined ? p * 0.29 : 0.53 - 0.36 * smoothstep(energy, 0.31, 1.08))
       const dust = !paper && Math.random() < 0.54
       const size =
         (dust ? random(0.004, 0.016) : paper ? random(0.018, 0.051) : random(0.01, 0.033)) *
-        (p < 0.04 ? 0.153 : 0.62 + p * 0.52)
+        (p < 0.04 ? 0.153 : 0.62 + p * 0.52) *
+        fragmentScale
       const phase = turn()
       const speed = (0.24 + 7.5 * p * p) * random(0.16, 1.35) * (high ? 1.8 : 1)
       const vy = high ? speed * random(-0.76, 0.66) : random(0.24, 1.32) * (1 + p * 3.1)
@@ -182,7 +184,7 @@ export class Ash {
           size * random(0.33, 1.25),
           size * (paper ? random(1, 2.1) : random(0.61, 1.28)),
         ),
-        matter: new Remnant(paper, dust, heat),
+        matter: new Remnant(paper, dust, heat, energy !== undefined),
         orientation: new T.Quaternion().random(),
         torqueArm: new T.Vector3(random(-0.65, 0.65), 0.23, random(-1, 1)),
         spin: new T.Vector3(random(-16, 16), random(-9, 9), random(-16, 16)),

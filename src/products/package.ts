@@ -1,7 +1,8 @@
+import { crackerPack } from './crackerPack'
 import * as T from 'three'
 import { createProduct } from '../products'
 import type { Product } from '../catalog'
-import { add, board, blister, carton, lid, slab } from './packageParts'
+import { add, board, blister, carton, lid, slab, stringPack } from './packageParts'
 
 const halfTurn = Math.PI * 0.5
 const bounds = (g: T.Object3D) => new T.Box3().setFromObject(g, true)
@@ -28,6 +29,7 @@ function stock(p: Product, w: number, h: number, d: number, detailed = false) {
 }
 
 function crackers(set: T.Group, p: Product) {
+  if (crackerPack(set, p)) return
   const nitro = p.id === 'nitro'
   if (nitro) {
     const casework = new T.Group()
@@ -259,7 +261,7 @@ export function createPackage(p: Product): T.Group {
   if (!hasPackage(p)) set.add(createProduct(p, true))
   else if (p.kind === 'cake') batteries(set, p)
   else if (p.kind === 'cracker') crackers(set, p)
-  else if (p.kind === 'chain') carton(set, p, 1, 0.132, 0.115)
+  else if (p.kind === 'chain') stringPack(set, p)
   else if (p.kind === 'sparkler') sparklerSleeve(set, p)
   else if (p.kind === 'spinner') spinnerCase(set, p)
   else if (p.id === 'carcajada') assortment(set, p)

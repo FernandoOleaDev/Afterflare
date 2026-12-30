@@ -15,14 +15,18 @@ export class Remnant {
   peak = 0
   weight = 1
 
-  constructor(paper: boolean, dust: boolean, energy: number) {
+  constructor(paper: boolean, dust: boolean, energy: number, detached = false) {
     const hot = Math.floor(Math.random() * 4)
     for (let i = 0; i < 4; i++) {
       const load = i === hot ? 1 : i === (hot ^ 3) ? 0.13 : 0.21 + 0.57 * Math.random()
       const t = load * clamp(energy, 0, 1.6)
       this.heat[i] = t
       this.peak = Math.max(this.peak, t)
-      const preheated = 0.51 * smoothstep(t, 0.12, 1.42)
+      // A flake torn off an oxidising surface is already carbonised,
+      // including its cold side. Preserve a little of the printed edge.
+      const singed = detached ? (0.22 + 0.46 * smoothstep(energy, 0.19, 0.91)) * (0.46 + 0.76 * Math.random()) : 0
+      const preheated = Math.min(1, singed + 0.51 * smoothstep(t, 0.12, 1.42))
+      if (detached && paper) this.mass[i] -= preheated * 0.4
       this.fibre[i] = paper ? 1 - preheated : dust ? 0.018 : 0.24
       this.char[i] = paper ? preheated : dust ? 0.09 : 0.54
     }

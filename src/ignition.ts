@@ -64,7 +64,7 @@ export class Ignition {
       this.breeze.copy(wind).multiplyScalar(0.26)
       this.flameAt.copy(this.lighter.position)
       this.fire.burn(this.flameAt, h, dt, this.breeze, 1.52)
-      this.flameLight.position.copy(this.flameAt).y += 0.018
+      this.fire.centre(this.flameLight.position)
       this.flameLight.intensity = 0.0048 * this.fire.brightness
       const dx = (this.hit.x - this.pointer.x) * eye.aspect,
         dy = this.hit.y - this.pointer.y

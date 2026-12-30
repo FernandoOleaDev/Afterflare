@@ -5,7 +5,7 @@ import { strict as assert } from 'node:assert'
 const media = {}
 for (const dir of ['icons', 'surfaces']) {
   for (const name of await readdir('public/' + dir)) {
-    if (!/\.(webp|png)$/.test(name)) continue
+    if (!/\.webp$/.test(name)) continue
     const key = dir + '/' + name
     const bytes = await readFile('public/' + key)
     media[key] = 'data:image/' + name.split('.').pop() + ';base64,' + bytes.toString('base64')
@@ -41,7 +41,7 @@ const html = String(index.source)
       notices.join('\n').replaceAll('&', '&amp;').replaceAll('<', '&lt;') +
       '</pre></template></body>',
   )
-assert.ok(!html.includes('./assets/') && html.includes('data:image/webp') && html.includes('data:image/png'))
+assert.ok(!html.includes('./assets/') && html.includes('data:image/webp'))
 await mkdir('dist', { recursive: true })
 await writeFile('dist/Afterflare.html', html)
 console.log('Portable build: dist/Afterflare.html')

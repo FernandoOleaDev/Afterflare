@@ -2,7 +2,7 @@
 
 [Volver al proyecto](../README.md) · [Referencias de los efectos](referencias.md) · [Escena y simulación](escena.md)
 
-El catálogo reúne **32 diseños**. Hay 25 con una presentación comercial identificada, dos inspirados en una referencia relacionada y cinco propios. La fecha de cada fila indica cuándo se contrastó la ficha o se revisó el diseño. Una referencia histórica permite comparar el aspecto de un envase sin dar por supuesta su disponibilidad actual.
+El catálogo reúne **43 diseños**. Hay 36 con una presentación comercial identificada, dos inspirados en una referencia relacionada y cinco propios. La fecha de cada fila indica cuándo se contrastó la ficha o se revisó el diseño. Una referencia histórica permite comparar el aspecto de un envase sin dar por supuesta su disponibilidad actual.
 
 Para comparar una pieza, conviene mirar primero la silueta y después el material que lleva el color. En Nitro, por ejemplo, el rojo pertenece a la caja y el papel de la unidad es beige. En Storm también cambia el azul entre el estuche y la pieza. En los botes XXL, el negro de fondo se mantiene en toda la serie y cambian la nube y los ribetes.
 
@@ -39,6 +39,17 @@ La ficha o el catálogo ilustrado permite reconocer el artículo y su presentaci
 | Ráfaga 480 | [Ráfaga 480](https://latraca.es/catalogo/catalogo-latraca-25-26.pdf#page=23) · La Traca, pág. 23 · Tubo individual | Cuerpo tubular rojo y negro, tipografía plateada y banda inferior de rayas amarillas y negras. | La referencia es una página del catálogo. La cifra del nombre no cuenta los envases. | 30 dic 2026 |
 | Humo negro | [Bote Humo Negro XXL](https://petardoscm.com/producto/bote-humo-negro-xxl-60seg/) · Petardos CM · Bote individual | Bote oscuro, nube gris antracita y bandas grises en los extremos. | La distinción entre fondo y nube depende del brillo y de los grises. | 30 dic 2026 |
 | Amazon | [Blue & Red Amazon Parrots](https://www.pirovampiro.es/shop/candelas-romanas/blue-red-amazon-parrots) · Pirovampiro · Tubo individual | Cilindro azul con motivos de loros rojos, zona inferior blanca, aro rojo y pie negro en punta. | La denominación de batería de candelas corresponde aquí a un único cuerpo tubular. | 30 dic 2026 |
+| Chen Chins | [100 Chen Chins](https://petardoscm.com/producto/100-chen-chins/) · Petardos CM · Caja de 100 | Tapa ilustrada y dos colores de papel con rosetas. | Los ejemplares del grupo alternan rojo y verde. | 30 dic 2026 |
+| Mega Folloneros | [25 Mega Folloneros](https://petardoscm.com/producto/25-mega-folloneros/) · Petardos CM · Caja de 25 | Cartón naranja y amarillo, remates de papel kraft. | Los pliegues de los extremos se generan en la malla. | 30 dic 2026 |
+| Terminators | [10 Terminators](https://petardoscm.com/producto/10-terminators/) · Petardos CM · Caja de 10 | Estuche claro, rotulación roja y cuerpo ocre. | La cara posterior es una interpretación. | 30 dic 2026 |
+| Bola Atómica | [3 Bola Atómica](https://petardoscm.com/producto/mega-traca-250-picos/) · Petardos CM · Bolsa de 3 | Envoltorio metalizado y bolsa transparente. | La forma de los pliegues es procedural. El enlace de la tienda conserva otra denominación. | 30 dic 2026 |
+| Traca Bambi | [Traca Pack](https://petardoscm.com/producto/traca-pack/) · Petardos CM · Caja pequeña | Tapa amarilla y roja. | La disposición abierta se interpreta a partir del surtido. | 30 dic 2026 |
+| Traca 20 Chinos | [Traca Pack](https://petardoscm.com/producto/traca-pack/) · Petardos CM · Paquete | Estuche azul, marco rojo y título amarillo. | Dos hileras de papel. | 30 dic 2026 |
+| Traca Pájaro | [Traca Pack](https://petardoscm.com/producto/traca-pack/) · Petardos CM · Paquete | Estuche rojo y orla amarilla. | Se recrean cuarenta cuerpos. | 30 dic 2026 |
+| Traca valenciana 10 | [Traca Valenciana](https://petardoscm.com/producto/traca-valenciana-10-metros/) · Petardos CM · Estuche individual | Cartón largo y estrecho. | El recorrido se abrevia para la calle. | 30 dic 2026 |
+| Noches de Luz 500 | [Traca 500 Petardos y Luz](https://petardoscm.com/producto/traca-500-petardos-y-luz/) · Petardos CM · Estuche individual | Estuche bajo en rojo oscuro. | 48 grupos simulados. | 30 dic 2026 |
+| Noches de Luz 1500 | [Traca 1500 Petardos y Luz](https://petardoscm.com/producto/traca-1500-petardos-y-luz/) · Petardos CM · Bobina | Rollo rojo con etiqueta central. | 72 grupos simulados. | 30 dic 2026 |
+| Noches de Luz 5000 | [Traca 5000 Petardos y Luz](https://petardoscm.com/producto/traca-5000-petardos-y-luz/) · Petardos CM · Bobina | Rollo grande y banda de papel envolvente. | 104 grupos simulados. | 30 dic 2026 |
 
 ### Cómo se resolvieron las variantes
 
@@ -71,4 +82,4 @@ Los cinco proceden del [catálogo del juego](../src/catalog.ts). Las combinacion
 
 [La ficha visual de cada pieza](../src/products/identity.ts) asocia el identificador de juego con el título comercial, la presentación, el nivel de evidencia y dos colores sRGB. Los tonos son aproximaciones visuales de las fotografías. La iluminación del estudio, los reflejos en el plástico y las variaciones de impresión pueden cambiar su apariencia.
 
-Las fotografías de terceros se consultaron como referencia y se mantienen fuera del repositorio. Hay 23 enlaces directos a imágenes de las fichas originales. En Abejitas se conserva únicamente el enlace a la ficha por la mascota ilustrada. En Ráfaga 480 la comparación remite a la página del catálogo. Las referencias relacionadas y los diseños propios tampoco tienen enlace directo a una fotografía. Los modelos y las texturas del juego se pueden generar sin descargar esas imágenes.
+Las fotografías de terceros se consultaron como referencia y se mantienen fuera del repositorio. Hay 34 fichas con enlace a 32 fotografías originales distintas. Los tres modelos del Traca Pack comparten una fotografía del surtido. En Abejitas se conserva únicamente el enlace a la ficha por la mascota ilustrada. En Ráfaga 480 la comparación remite a la página del catálogo. Las referencias relacionadas y los diseños propios tampoco tienen enlace directo a una fotografía. Los modelos y las texturas del juego se pueden generar sin descargar esas imágenes.

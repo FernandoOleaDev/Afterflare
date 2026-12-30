@@ -1,3 +1,4 @@
+import { chainStyle, type ChainStyle } from '../products/tracas'
 import { Quaternion, Vector3 } from 'three'
 
 // All dimensions below belong to the game. The unit models supply their
@@ -43,6 +44,9 @@ class Particle {
 
   advance(dt: number, wind: Vector3, drag: number) {
     if (this.asleep) return
+    // Resting paper has static friction. Applying the breeze before testing
+    // contact would slide every undisturbed body a little on each substep.
+    if (this.position.y <= this.radius && !this.velocity.lengthSq() && wind.lengthSq() < 100) return
     this.velocity.lerp(wind, 1 - Math.exp(-dt * drag))
     this.velocity.y -= 9.81 * dt
     this.position.addScaledVector(this.velocity, dt)
@@ -127,11 +131,13 @@ class Link extends Particle implements ChainUnit {
   private fibre = 0.46 + Math.random() * 0.85
   response = 0
   readonly pulse: number
-  readonly coupling = 4.65 + Math.random() * 5.2
-  readonly gain = 1.24 + Math.random() * 5.64
-  readonly tear = 0.068 + Math.random() * 0.158
+  readonly coupling: number
+  readonly gain: number
+  readonly tear: number
   readonly localArm: Vector3
   readonly halfLength: number
+  readonly core: number
+  readonly girth: number
   readonly lead: number
   span: number
 
@@ -140,16 +146,36 @@ class Link extends Particle implements ChainUnit {
     anchor: ChainAnchor,
     prev: Link | undefined,
     accent: boolean,
+    style: ChainStyle,
   ) {
     super(rest.clone(), anchor.radius)
     this.localArm = anchor.tip.clone().sub(rest)
     this.halfLength = this.localArm.length()
     this.tip.copy(anchor.tip)
     this.knot = anchor.knot.clone()
-    this.joint = new Particle(this.knot, this.radius * 0.37)
-    this.lead = this.knot.distanceTo(this.tip) * 1.12
-    this.span = prev ? prev.knot.distanceTo(this.knot) * 1.08 : 0
-    this.pulse = accent ? 0.9 + 0.1 * Math.random() : 0.32 + 0.31 * Math.random()
+    const paired = style.layout === 'pairs'
+    if (paired && !style.flash) this.fibre *= 0.62
+    // Recess the contact capsule inside the broad flat ends of the paired strips.
+    this.girth = this.radius * (paired ? 0.89 : style.layout === 'open' ? 0.95 : 1)
+    this.core = paired
+      ? Math.max(this.halfLength * 0.42, this.halfLength - this.radius * 0.87)
+      : this.halfLength - (style.layout === 'open' ? 0.68 * this.radius : 0)
+    this.coupling = (4.65 + Math.random() * 5.2) * style.coupling
+    this.gain = (1.24 + Math.random() * 5.64) * (paired ? style.coupling * 1.12 : 1)
+    this.tear = (0.068 + Math.random() * 0.158) * (paired ? 1.7 : 1)
+    this.joint = new Particle(this.knot, this.radius * (paired ? 0.47 : 0.37))
+    this.lead = this.knot.distanceTo(this.tip) * (paired ? 1.026 : 1.12)
+    this.span = prev ? prev.knot.distanceTo(this.knot) * (paired ? 1.031 : 1.08) : 0
+    // A compact string has similar reports all along its length. The
+    // illustrated coils have sporadic brighter flashes. Only the two
+    // Valencian variants have a distinctive, physically larger end unit.
+    const bright = style.flash && Math.random() < 0.18
+    this.pulse =
+      accent && !paired
+        ? 0.9 + 0.1 * Math.random()
+        : bright
+          ? 0.72 + 0.22 * Math.random()
+          : 0.32 + 0.31 * Math.random()
     this.refresh()
   }
 
@@ -212,15 +238,15 @@ class Link extends Particle implements ChainUnit {
 // including the nearly-parallel case. Friction with the road is solved later.
 function collide(a: Link, b: Link) {
   const d = shift.subVectors(a.position, b.position)
-  const contact = a.radius + b.radius
-  const extent = a.halfLength + b.halfLength + contact
+  const contact = a.girth + b.girth
+  const extent = a.core + b.core + contact
   if (d.lengthSq() > extent * extent) return
   const x = d.dot(a.axis),
     y = d.dot(b.axis),
     z = a.axis.dot(b.axis)
-  let s = clamp((y * z - x) / (Math.max(1e-7, 1 - z * z) * a.halfLength)) * a.halfLength
-  const t = clamp((y + s * z) / b.halfLength) * b.halfLength
-  s = clamp((t * z - x) / a.halfLength) * a.halfLength
+  let s = clamp((y * z - x) / (Math.max(1e-7, 1 - z * z) * a.core)) * a.core
+  const t = clamp((y + s * z) / b.core) * b.core
+  s = clamp((t * z - x) / a.core) * a.core
   d.addScaledVector(a.axis, s).addScaledVector(b.axis, -t)
   const dist = d.length()
   if (dist >= contact) return
@@ -234,8 +260,8 @@ function collide(a: Link, b: Link) {
     const impulse = inward * 0.59
     a.velocity.addScaledVector(d, impulse)
     b.velocity.addScaledVector(d, -impulse)
-    a.angular.addScaledVector(cross.crossVectors(a.axis, d), (impulse * s) / (a.halfLength * a.halfLength))
-    b.angular.addScaledVector(cross.crossVectors(b.axis, d), (-impulse * t) / (b.halfLength * b.halfLength))
+    a.angular.addScaledVector(cross.crossVectors(a.axis, d), (impulse * s) / (a.core * a.core))
+    b.angular.addScaledVector(cross.crossVectors(b.axis, d), (-impulse * t) / (b.core * b.core))
   }
 }
 
@@ -262,8 +288,10 @@ export class Garland {
   front?: Link
   settled = false
   private remaining: number
+  private readonly style: ChainStyle
 
-  constructor(origin: Vector3, ports: readonly Vector3[], count: number) {
+  constructor(origin: Vector3, ports: readonly Vector3[], count: number, id = 'traca') {
+    this.style = chainStyle(id)
     const anchors = (ports as ChainPorts).anchors
     this.remaining = count
     for (let i = 0; i < count; i++) {
@@ -277,7 +305,7 @@ export class Garland {
         tip: centre.clone().add(new Vector3(0, 0, -side * 0.087)),
         radius: 0.027,
       }
-      this.units.push(new Link(centre, anchor, this.units[i - 1], i === count - 1))
+      this.units.push(new Link(centre, anchor, this.units[i - 1], i === count - 1, this.style))
     }
   }
 
@@ -287,27 +315,32 @@ export class Garland {
     source.embers = 1
     this.remaining--
     this.reports.push(index)
-    for (let i = 0; i < 5; i++) source.scraps.push(new Scrap(source))
+    const { flecks, ripple, recoil, layout } = this.style
+    for (let i = 0; i < flecks; i++) {
+      const scrap = new Scrap(source)
+      scrap.velocity.multiplyScalar(Math.sqrt(recoil))
+      source.scraps.push(scrap)
+    }
     for (const link of this.units) {
       const toKnot = shift.subVectors(link.knot, source.position)
-      const falloff = source.pulse / (0.55 + 11 * toKnot.lengthSq())
+      const falloff = source.pulse / (0.55 + (11 * toKnot.lengthSq()) / (ripple * ripple))
       if (falloff > 0.075) {
         toKnot.normalize().setY(0.71 + Math.random())
-        link.joint.velocity.addScaledVector(toKnot, falloff * 2.7)
+        link.joint.velocity.addScaledVector(toKnot, falloff * 2.7 * recoil)
         link.strain(falloff * 0.58)
       }
       if (link.spent) continue
       const push = shift.subVectors(link.position, source.position)
       const distance = push.length()
-      if (distance > 0.86) continue
-      const strength = 1 / (1 + 11 * distance * distance)
+      if (distance > 0.86 * ripple) continue
+      const strength = 1 / (1 + (11 * distance * distance) / (ripple * ripple))
       if (link.energized) link.response += strength * 0.61
-      if (!link.detached && Math.random() < strength * 0.65) link.detached = true
+      if (!link.detached && Math.random() < strength * (layout === 'pairs' ? 0.14 : 0.65)) link.detached = true
       push.normalize().multiplyScalar(0.91)
       push.x += signed() * 0.83
       push.z += signed() * 1.04
       push.y = 0.44 + Math.random() * 1.22
-      const kick = strength * (link.detached ? 4 + Math.random() * 3.32 : 1.55)
+      const kick = recoil * strength * (link.detached ? 4 + Math.random() * 3.32 : 1.55)
       link.velocity.addScaledVector(push, kick).clampLength(0, 7.8)
       link.angular.addScaledVector(torque.set(signed(), signed(), signed()), kick * 5.7)
     }

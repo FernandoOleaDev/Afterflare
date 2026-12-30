@@ -1,8 +1,9 @@
 import { software } from '../world/device'
 import * as T from 'three'
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js'
-import { grid, advect, correct, curl, confine, divergence, pressure, project } from './dynamics'
+import { grid, advect, correct, sourceCapacity, curl, confine, divergence, pressure, project } from './dynamics'
 import { march, scatter } from './optics'
+import { Wake } from './wake'
 import type { Kind } from '../catalog'
 
 type CloudKind = Kind | 'wick' | 'grains'
@@ -74,7 +75,7 @@ const attachments = (w: number, h: number, count = 1, format: T.PixelFormat = T.
     magFilter: T.LinearFilter,
     generateMipmaps: false,
   })
-const vectors = () => Array.from({ length: 16 }, () => new T.Vector4())
+const vectors = () => Array.from({ length: sourceCapacity }, () => new T.Vector4())
 const uniform = <V>(v: V) => new T.Uniform(v)
 
 /** A local, incompressible fluid solved on the GPU. The flow grid is
@@ -107,6 +108,11 @@ export class Plume {
     seconds: uniform(0),
     fine: uniform(0),
     mouth: uniform(new T.Vector4()),
+    patchOrigin: uniform(new T.Vector4()),
+    patchCells: uniform(new T.Vector3()),
+    patchWeight: uniform(0),
+    patchDye: uniform<T.Texture | null>(null),
+    patchFlow: uniform<T.Texture | null>(null),
     vessel: uniform(new T.Vector4()),
     inlet: uniform(new T.Vector4()),
     gridRatio: uniform(1),
@@ -235,6 +241,8 @@ export class Plume {
     this.remaining = this.count = this.accumulator = this.idle = 0
     this.ready = false
     this.fresh = true
+    this.u.patchWeight.value = 0
+    this.u.patchDye.value = this.u.patchFlow.value = null
     this.u.gridRatio.value = 1
     this.u.gridMove.value.setScalar(0)
     this.last.setScalar(Infinity)
@@ -285,8 +293,10 @@ export class Plume {
             ? 0.016
             : 0.0125
           : kind === 'smoke'
-            ? this.cells.x === 40 && radius > 0
-              ? 0.048
+            ? radius > 0
+              ? this.cells.x === 40
+                ? 0.0375
+                : 0.057
               : 0.085
             : kind === 'sparkler'
               ? 0.033
@@ -304,9 +314,19 @@ export class Plume {
     u.drift.value.setScalar(0)
     u.seconds.value = 0
     u.fine.value = kind === 'wick' ? 1 : this.near ? 0.68 : 0
-    u.lift.value = kind === 'wick' ? 2.76 : kind === 'smoke' ? 3.64 : 1.65
+    u.lift.value = kind === 'wick' ? 2.76 : kind === 'smoke' ? (this.near ? 4.38 : 3.64) : 1.65
     u.decay.value =
-      kind === 'wick' ? 1.98 : this.near ? 1.35 : kind === 'smoke' ? 0.35 : kind === 'cracker' ? 0.76 : 0.59
+      kind === 'wick'
+        ? 1.98
+        : this.near
+          ? kind === 'smoke'
+            ? 0.76
+            : 1.35
+          : kind === 'smoke'
+            ? 0.35
+            : kind === 'cracker'
+              ? 0.76
+              : 0.59
     u.extinction.value =
       kind === 'wick' ? 42 : this.near ? (kind === 'smoke' ? 31.5 : 18.2) : kind === 'smoke' ? 5.8 : 3.9
     if (this.upper) {
@@ -325,6 +345,48 @@ export class Plume {
     const pz = (z - this.minCorner.z) / (dx * this.cells.z)
     return T.MathUtils.smoothstep(Math.max(py, Math.abs(2 * px - 1), Math.abs(2 * pz - 1)), 0.69, 0.9)
   }
+  // A slow frame can collect several volleys at different positions.
+  // On overflow combine the most similar existing pair to free a slot,
+  // instead of forcing all later emitters onto the first few articles.
+  // Preserve the integrated Gaussian pigment (density × width cubed).
+  private sourceSlot() {
+    if (this.count < this.source.length) return this.count++
+    let a = 0,
+      b = 1,
+      best = Infinity
+    for (let i = 0; i < this.count; i++) {
+      const s = this.source[i],
+        v = this.momentum[i]
+      for (let j = 0; j < i; j++) {
+        const t = this.source[j],
+          u = this.momentum[j]
+        const distance = (s.x - t.x) ** 2 + (s.y - t.y) ** 2 + (s.z - t.z) ** 2
+        const score =
+          distance * 3200 +
+          Math.abs(this.tail[i].w - this.tail[j].w) * 16 +
+          0.033 * ((v.x - u.x) ** 2 + (v.y - u.y) ** 2 + (v.z - u.z) ** 2)
+        if (score < best) {
+          best = score
+          a = j
+          b = i
+        }
+      }
+    }
+    const ink = this.pigment[a],
+      other = this.pigment[b]
+    const first = this.source[a],
+      second = this.source[b]
+    const mass = ink.w * first.w ** 3 + other.w * second.w ** 3
+    const ratio = (other.w * second.w ** 3) / Math.max(1e-14, mass)
+    const v = this.momentum[a],
+      gain = Math.min(1.72, v.w + this.momentum[b].w * 0.54)
+    v.lerp(this.momentum[b], ratio)
+    v.w = gain
+    first.lerp(second, ratio)
+    ink.lerp(other, ratio)
+    ink.w = mass / first.w ** 3
+    return b
+  }
   inject(
     x: number,
     y: number,
@@ -342,7 +404,10 @@ export class Plume {
     if (!this.ready || opacity < 0.00001) return false
     const dx = this.u.dx.value
     const pos = this.emitter.set(x, y, z)
-    if (wick || (this.near && !this.count)) this.follow(pos)
+    // A thrown group starts near the camera, potentially several metres
+    // from its destination. Follow the leading wisps while they are moving.
+    const tossed = this.kind === 'cracker' && radius < 0.04 && !this.count
+    if (wick || (this.near && !this.count) || tossed) this.follow(pos)
     const local = this.shift.copy(pos).sub(this.minCorner).divideScalar(dx)
     if (
       local.y > this.cells.y * 0.96 ||
@@ -364,7 +429,7 @@ export class Plume {
       : wick
         ? Math.max(dx * 0.91, radius * 0.61)
         : this.near
-          ? Math.max(dx * 1.08, radius * (grains ? 0.61 : 0.52))
+          ? Math.max(dx * 1.08, radius * (smoke ? 0.71 : grains ? 0.61 : 0.52))
           : Math.max(dx * 1.24, radius * (burst ? 1.46 : 1.27) + 0.052 * growth)
     const gain = wick ? 0.57 : burst ? 0.89 : smoke ? 0.82 : 0.55
     const relative = radius / dx
@@ -408,36 +473,7 @@ export class Plume {
         return true
       }
     }
-    if (this.count === this.source.length) {
-      // A dense volley can exceed the uniform budget. Merge into a nearby
-      // impulse of similar direction instead of dropping the remaining dye.
-      let nearest = 0,
-        best = Infinity
-      for (let j = 0; j < this.count; j++) {
-        const s = this.source[j],
-          v = this.momentum[j]
-        const d =
-          ((s.x - x) ** 2 + (s.y - y) ** 2 + (s.z - z) ** 2) / (width * width) +
-          0.08 * ((v.x - vx) ** 2 + (v.y - vy) ** 2 + (v.z - vz) ** 2)
-        if (d < best) {
-          best = d
-          nearest = j
-        }
-      }
-      const ink = this.pigment[nearest],
-        v = this.momentum[nearest]
-      const mix = mass / (mass + ink.w)
-      ink.x += (tone(tint[0]) - ink.x) * mix
-      ink.y += (tone(tint[1]) - ink.y) * mix
-      ink.z += (tone(tint[2]) - ink.z) * mix
-      ink.w += mass
-      v.x += (vx - v.x) * mix
-      v.y += (vy - v.y) * mix
-      v.z += (vz - v.z) * mix
-      v.w = Math.min(1.5, v.w + gain * 0.43)
-      return true
-    }
-    const i = this.count++
+    const i = this.sourceSlot()
     this.source[i].set(x, y, z, width)
     const segment = this.tail[i].set(0, 0, 0, burst ? 1 : 0)
     if (length < dx * 21) segment.set(this.last.x - x, this.last.y - y, this.last.z - z, segment.w)
@@ -452,16 +488,17 @@ export class Plume {
   }
   private simulate(dt: number, wind: T.Vector3) {
     const u = this.u
-    const flow = wind
-      .clone()
-      .multiplyScalar(this.kind === 'wick' ? 0.138 : this.near && this.kind === 'smoke' ? 0.43 : 0.62)
+    const flow = wind.clone().multiplyScalar(this.kind === 'wick' ? 0.138 : this.kind === 'smoke' ? 0.43 : 0.62)
     u.dt.value = dt
     u.seconds.value += dt
     this.idle += dt
     this.remaining -= dt
     // Once emission has ceased, translate the grid with the advected air.
     // While active, keep its source fixed and advect through open faces.
-    const travel = this.near || this.kind === 'wick' ? 0 : T.MathUtils.smoothstep(this.idle, 0.15, 0.65)
+    const travel =
+      this.near || this.kind === 'wick' || u.patchWeight.value > 0
+        ? 0
+        : T.MathUtils.smoothstep(this.idle, 0.15, 0.65)
     this.minCorner.addScaledVector(flow, dt * travel)
     u.drift.value.addScaledVector(flow, dt)
     u.air.value.copy(flow).multiplyScalar(1 - travel)
@@ -490,8 +527,8 @@ export class Plume {
           u.inlet.value.set(v.x, v.y, v.z, s.w)
       }
     }
-    // Ramp out coarse opacity where the nozzle grid already provides a
-    // resolved filament. Keep both grids dynamically independent.
+    // The outlet is used solely to suppress optical distortion at contact.
+    // Inter-grid transport is defined over the physical overlap volume.
     const nested = this.kind === 'fountain' || this.kind === 'smoke' || this.kind === 'grains'
     u.mouth.value.set(
       this.last.x,
@@ -535,7 +572,34 @@ export class Plume {
     this.count = 0
     this.lightDirty = true
   }
-  update(dt: number, wind: T.Vector3) {
+  // Only the fine grid receives nozzle events. Restrict the solved
+  // density, momentum and heat to the coarser grid every substep. Keep
+  // both clocks aligned, including when a long frame needs many steps.
+  reserve(life: number) {
+    this.remaining = Math.max(this.remaining, Math.min(7.5, life + 0.9))
+    this.idle = 0
+  }
+  // The sign selects the direction of exchange. While solving, bind
+  // the other grid. Both render passes then use the same fine footprint.
+  private bindPatch(source: Plume, weight: number) {
+    const u = this.u,
+      p = source.minCorner
+    u.patchOrigin.value.set(p.x, p.y, p.z, source.u.dx.value)
+    u.patchCells.value.copy(source.cells)
+    u.patchWeight.value = weight
+    if (source !== this) {
+      u.patchDye.value = source.a.textures[1]
+      u.patchFlow.value = source.projected.texture
+    }
+  }
+  private transfer(fine: Plume, dt: number, wind: T.Vector3) {
+    const weight = T.MathUtils.smoothstep(fine.remaining, 0, 1.3)
+    fine.bindPatch(fine, -weight)
+    this.bindPatch(fine, weight)
+    this.u.extinction.value = fine.u.extinction.value
+    this.simulate(dt, wind)
+  }
+  update(dt: number, wind: T.Vector3, parent?: Plume) {
     if (!this.active) return
     this.accumulator += dt
     if (
@@ -549,6 +613,7 @@ export class Plume {
     const target = this.renderer.getRenderTarget()
     const auto = this.renderer.autoClear
     this.renderer.autoClear = false
+    this.u.patchWeight.value = 0
     const time = this.accumulator
     const continuous = this.kind === 'smoke' || this.kind === 'fountain' || this.kind === 'grains'
     const steps = Math.max(1, Math.ceil(time / (continuous && this.near ? 0.024 : 0.043)))
@@ -563,7 +628,9 @@ export class Plume {
     }
     for (let n = 0; n < steps; n++) {
       if (continuous) this.count = samples
+      if (parent?.active && !parent.fresh) this.bindPatch(parent, -1)
       this.simulate(time / steps, wind)
+      if (parent?.active) parent.transfer(this, time / steps, wind)
     }
     this.accumulator = 0
     this.renderer.autoClear = auto
@@ -611,8 +678,8 @@ export class Plume {
   }
 }
 
-// Keep three scales independent. The last smoke at the tip is allowed to
-// rise while the street cloud forms, and while the crown opens overhead.
+// The smallest domain follows the tip or feeds the street domain. The
+// distant domain remains available for aerial bursts.
 class WickCloud extends Plume {
   protected isNear() {
     return true
@@ -645,6 +712,7 @@ class SmallSky extends AirColumn {
   }
 }
 export class Smoke {
+  private readonly wake: Wake
   private ground: Plume
   private high: AirColumn
   private wick: WickCloud
@@ -655,13 +723,14 @@ export class Smoke {
   private flyby = false
   private tiny = false
   constructor(renderer: T.WebGLRenderer, sun?: T.DirectionalLight) {
+    this.wake = new Wake(renderer, turbulence())
     this.tiny = software(renderer)
     this.ground = this.tiny ? new SmallGround(renderer, sun) : new Plume(renderer, sun)
     this.wick = this.tiny ? new SmallWick(renderer, sun) : new WickCloud(renderer, sun)
     this.high = this.tiny ? new SmallSky(renderer, sun) : new AirColumn(renderer, sun)
   }
   get active() {
-    return this.ground.active || this.high.active || this.wick.active
+    return this.ground.active || this.high.active || this.wick.active || this.wake.active
   }
   prepare() {
     // The three scales share the same shaders. Allocating both large grids
@@ -669,6 +738,7 @@ export class Smoke {
     if (!this.tiny) this.wick.prepare()
   }
   clear() {
+    this.wake.clear()
     this.high.clear()
     this.ground.clear()
     this.wick.clear()
@@ -676,6 +746,7 @@ export class Smoke {
   }
   begin(o: T.Vector3, kind: CloudKind, radius = 0) {
     this.kind = kind
+    this.wake.detach()
     this.origin.copy(o)
     this.activeGrid = true
     if (kind === 'wick') {
@@ -690,14 +761,22 @@ export class Smoke {
   private get nested() {
     return this.kind === 'smoke' || this.kind === 'fountain' || this.kind === 'grains'
   }
-  inject(...args: Parameters<Plume['inject']>) {
+  inject(...input: [...Parameters<Plume['inject']>, trail?: number]) {
     if (!this.activeGrid) return true
+    if (input[11] !== undefined) {
+      this.wake.inject(...input)
+      return true
+    }
+    const args = input as Parameters<Plume['inject']>
     const [x, y, z, , , , radius] = args
     if (this.kind === 'wick') {
       this.wick.inject(...args)
       return true
     }
-    if (this.nested && radius < 0.12) this.wick.inject(...args)
+    if (this.nested && this.wick.inject(...args)) {
+      this.ground.reserve(args[8])
+      return true
+    }
     const flight = this.flyby && (y > 1 || radius > 0.045)
     const high = flight ? this.ground.departure(x, y, z) : 0
     const weight = args[9]
@@ -715,11 +794,16 @@ export class Smoke {
     return true
   }
   update(dt: number, wind: T.Vector3) {
-    this.wick.update(dt, wind)
-    this.ground.update(dt, wind)
+    if (this.nested && this.wick.active) this.wick.update(dt, wind, this.ground)
+    else {
+      this.wick.update(dt, wind)
+      this.ground.update(dt, wind)
+    }
     this.high.update(dt, wind)
+    this.wake.update(dt, wind)
   }
   composite(target: T.WebGLRenderTarget, camera: T.Camera, day: number, glow: T.PointLight) {
+    this.wake.composite(target, camera, day, glow)
     const fromAbove = camera.position.y > 6
     const front = fromAbove ? this.high : this.ground
     const back = fromAbove ? this.ground : this.high

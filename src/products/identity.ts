@@ -1,3 +1,6 @@
+import { crackerIdentity } from './crackers'
+import { tracas } from './tracas'
+
 // Visual catalogue only. A source may document the packaging without
 // identifying the loose piece. The simulator never needs these remote images.
 export interface Identity {
@@ -10,7 +13,56 @@ export interface Identity {
   photo?: string
 }
 
+const tracaPack = 'https://petardoscm.com/wp-content/uploads/2023/05/106-Traca-Pack-2022.jpg'
+const tracaPrints: Record<string, [string, string, string, string]> = {
+  'traca-bambi': ['Caja · Traca Pack', '#db4a27', '#ffe83d', tracaPack],
+  'traca-chinos': ['Paquete · Traca Pack', '#23378c', '#ffda1b', tracaPack],
+  'traca-pajaro': ['Paquete · Traca Pack', '#a12416', '#f5e358', tracaPack],
+  'traca-corta': [
+    'Estuche individual',
+    '#293668',
+    '#d664a6',
+    'https://petardoscm.com/wp-content/uploads/2023/05/111_traca_valenciana_10mt.jpg',
+  ],
+  'luz-500': [
+    'Estuche individual',
+    '#8d2421',
+    '#ffcd38',
+    'https://petardoscm.com/wp-content/uploads/2023/05/109_Traca_500_Petards.jpg',
+  ],
+  'luz-1500': [
+    'Bobina individual',
+    '#931f29',
+    '#ffce2c',
+    'https://petardoscm.com/wp-content/uploads/2023/05/123_Traca_1500_Petards.jpg',
+  ],
+  'luz-5000': [
+    'Bobina individual',
+    '#962a1a',
+    '#ffce2c',
+    'https://petardoscm.com/wp-content/uploads/2023/05/124_Traca_5000_Petards.jpg',
+  ],
+}
+
 export const identity: Record<string, Identity> = {
+  ...crackerIdentity,
+  ...Object.fromEntries(
+    tracas.map((p) => {
+      const [format, base, accent, photo] = tracaPrints[p.id]
+      return [
+        p.id,
+        {
+          title: p.name,
+          source: p.reference,
+          format,
+          status: 'documented',
+          base,
+          accent,
+          photo,
+        } satisfies Identity,
+      ]
+    }),
+  ),
   'color-show': {
     title: '6 Cohetes Color Show',
     source: 'https://petardoscm.com/producto/6-cohetes-color-show/',

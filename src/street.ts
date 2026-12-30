@@ -40,6 +40,9 @@ export async function makeStreet(scene: T.Scene, renderer: T.WebGLRenderer) {
   const daytime = new T.Uniform(0)
   const contact = new T.Uniform(new T.Vector3())
   const radius = new T.Uniform(0)
+  const contactCount = new T.Uniform(0)
+  const capsules = new T.Uniform(Array.from({ length: 8 }, () => new T.Vector4()))
+  const ends = new T.Uniform(Array.from({ length: 8 }, () => new T.Vector4()))
   const sky = atmosphere(scene, daytime)
   const village = makeVillage(scene, plaster, stone, tiles)
   const lighting = lamps(scene)
@@ -71,10 +74,13 @@ export async function makeStreet(scene: T.Scene, renderer: T.WebGLRenderer) {
       repairs: { value: repairs },
       aggregate: { value: aggregate },
       contact,
+      contactCount,
+      capsules,
+      ends,
       radius,
     })
     shader.fragmentShader =
-      'uniform sampler2D patches,repairs,aggregate,worn; uniform vec3 contact; uniform float radius;\n' +
+      'uniform sampler2D patches,repairs,aggregate,worn; uniform vec3 contact; uniform float radius; uniform int contactCount; uniform vec4 capsules[8], ends[8];\n' +
       shader.fragmentShader
         .replace(
           '#include <map_fragment>',
@@ -146,6 +152,17 @@ export async function makeStreet(scene: T.Scene, renderer: T.WebGLRenderer) {
       vec2 offset=(p-contact.xz)/max(radius,.001);
       offset.y*=1.33;
       if(radius>.0)diffuseColor.rgb*=1.-.86*exp(-dot(offset,offset)*1.62);
+      float occlusion=0.;
+      for(int i=0;i<8;i++){
+        if(i>=contactCount)break;
+        vec4 cap=capsules[i];vec3 heights=ends[i].xyz;
+        vec2 axis=cap.zw-cap.xy;
+        float t=clamp(dot(p-cap.xy,axis)/max(1e-8,dot(axis,axis)),0.,1.);
+        float elevation=max(0.,mix(heights.x,heights.y,t));
+        vec2 d=(p-cap.xy-t*axis)/(heights.z*(1.17+.31*elevation));
+        occlusion+=exp(-dot(d,d)-1.34*elevation);
+      }
+      diffuseColor.rgb*=1.-.88*min(1.,occlusion);
     `,
         )
         .replace(
@@ -274,7 +291,7 @@ export async function makeStreet(scene: T.Scene, renderer: T.WebGLRenderer) {
     update(centre)
   }
   bake()
-  return { daytime, contact, radius, update, shadow, sun, restore: () => bake(true) }
+  return { daytime, contact, contactCount, capsules, ends, radius, update, shadow, sun, restore: () => bake(true) }
 }
 
 // A small material atlas, generated once. Bright seams encode the ragged

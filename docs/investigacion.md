@@ -1,6 +1,6 @@
 # De los artículos al simulador
 
-Afterflare 0.6 combina modelos numéricos de gráficos interactivos y decisiones de dirección artística. El objetivo es que un cambio en el entorno tenga consecuencias observables durante una partida. Los datos del [catálogo visual](referencias.md) sirven para reconocer una familia y su efecto. Los parámetros internos son de juego. No se estiman composiciones, masas de carga, montajes, presiones de explosión ni distancias de seguridad.
+Afterflare 0.7 combina modelos numéricos de gráficos interactivos y decisiones de dirección artística. El objetivo es que un cambio en el entorno tenga consecuencias observables durante una partida. Los datos del [catálogo visual](referencias.md) sirven para reconocer una familia y su efecto. Los parámetros internos son de juego. No se estiman composiciones, masas de carga, montajes, presiones de explosión ni distancias de seguridad.
 
 ## Calor, desgaste y desprendimiento
 
@@ -41,3 +41,14 @@ El [ejercicio de fuegos artificiales de la Universidad de Friburgo](https://cg.i
 [Wavelet Turbulence for Fluid Simulation](https://www.tkim.graphics/WTURB/) y [Curl-Noise for Procedural Fluid Flow](https://www.cs.ubc.ca/~rbridson/docs/bridson-siggraph2007-curlnoise.pdf) ayudan a distinguir el flujo resuelto de los detalles a menor escala. El juego guarda desplazamientos transportados por el aire, limita el estiramiento acumulado y reduce la perturbación óptica cerca del orificio. No implementa la descomposición completa en ondículas. Las fuerzas de confinamiento de la vorticidad se aplican antes de resolver la presión. En los botes se impone el flujo en la cara abierta y se excluye el volumen del recipiente.
 
 La [prueba de las fuentes](../scripts/origins.mjs) compara por separado la geometría y los puntos entregados al fluido. La [prueba del volumen](../scripts/flow.mjs) mide el campo después del transporte y comprueba la continuidad al recentrarlo. Una coordenada de emisión correcta no garantiza por sí sola el aspecto, el ritmo ni la dispersión de una nube real.
+
+## Comprobaciones de la versión 0.7
+
+[Physically Based Modeling and Animation of Fire](https://graphics.stanford.edu/~henrik/papers/fire/) estudia la evolución de los gases y el frente de llama. En el [mechero del juego](../src/world/flame.ts) el campo local se desplaza en sentido contrario al movimiento de la boquilla. El gas recién emitido sigue a la fuente mientras la zona caliente conserva parte de su movimiento. La [prueba de movimiento](../scripts/hand.mjs) invierte el sentido de desplazamiento a 30, 60 y 120 fotogramas por segundo y comprueba la recuperación al parar. La implementación de juego conserva un campo térmico simplificado.
+
+Resultados en Chrome con WebGL 2 y GPU del Mac el 30 de diciembre de 2026.
+
+- [Bocas y mechas](../scripts/origins.mjs). Se compararon 43 artículos en 86 poses, con 1.323 muestras de emisión y 1.032 posiciones de salida. Se midió la coincidencia entre geometría y coordenadas del fluido.
+- [Humo y estelas](../scripts/flow.mjs). Durante el arranque del bote, como mínimo el 99,94 % de la opacidad visible medida pertenecía a la región conectada con el orificio. Se repitió la escena en calma y con viento, a pasos de 8,33 y 116 ms. La máscara de dos estelas mostró continuidad en las 450 filas examinadas y una anchura máxima de 15 píxeles por estela en la imagen de prueba de 256 × 512. Es una medición de pantalla que depende del umbral y del encuadre.
+- [Lanzamiento en grupo](../scripts/batch.mjs). Se comprobaron ocho Chen Chins, seis bolas, seis Terminators, tres tracas de 20 y dos de 48 grupos. Se verificaron la ubicación, la separación inicial de las tracas, el número de eventos, el contador y la finalización.
+- [Materiales](../scripts/thermal.mjs). Los ensayos de las tres fuentes siguen el contacto térmico entre tapa, envoltura y cartón, el desprendimiento de papel y la deformación final. Los recortes que quedan fuera del cuerpo y los residuos granulares usan sistemas distintos.

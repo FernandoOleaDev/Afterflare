@@ -41,6 +41,9 @@ export function accent(product: Product) {
 // The unwrapped article can be made from different stock than the carton.
 export function stock(p: Product) {
   const special: Record<string, string> = {
+    'mega-folloneros': '#ab7951',
+    'bola-atomica': '#d7dcde',
+    terminators: '#d49e4f',
     nitro: '#d6b283',
     storm: '#279bd1',
     apocalypse: '#ee5f53',
@@ -108,6 +111,29 @@ function inkCloud(g: Pen, p: Product, rand: Rand) {
 }
 
 function cracker(g: Pen, p: Product, rand: Rand) {
+  if (p.id === 'chen-chins') {
+    rect(g, p.wrap)
+    for (let row = 0; row < 8; row++)
+      for (let j = 0; j < 4; j++) {
+        const x = 125 + j * 250,
+          y = 65 + row * 125 + (j % 2 ? 34 : 0)
+        for (let k = 0; k < 6; k++) {
+          const angle = (Math.PI * k) / 3
+          oval(g, cream, x + Math.cos(angle) * 39, y + Math.sin(angle) * 19, 21, 10, angle * 0.13)
+        }
+        oval(g, '#ffb326', x, y, 13, 6)
+      }
+    return
+  }
+  if (['mega-folloneros', 'terminators', 'bola-atomica'].includes(p.id)) {
+    rect(g, stock(p))
+    for (let j = 0; j < 6200; j++) {
+      g.globalAlpha = rand() * 0.16
+      rect(g, rand() < 0.5 ? '#302216' : cream, rand() * 1000, rand() * 1000, 1.2 + rand() * 1.7, rand() * 29)
+    }
+    g.globalAlpha = 1
+    return
+  }
   const base = stock(p)
   const ink = p.id === 'nitro' ? '#412d20' : p.id === 'storm' ? '#102446' : '#42191a'
   rect(g, base)

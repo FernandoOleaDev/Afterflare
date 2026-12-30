@@ -1,3 +1,5 @@
+import { tracas } from './products/tracas'
+import { crackers } from './products/crackers'
 export const families = {
   rocket: ['Cohete', 'Cohetes'],
   cracker: ['Petardo', 'Petardos'],
@@ -483,6 +485,8 @@ export const catalog = [
     '',
     'Love',
   ),
+  ...tracas,
+  ...crackers,
 ]
 export const isAerial = (p: Product) => ['rocket', 'cake', 'roman'].includes(p.kind)
 

@@ -42,14 +42,11 @@ export const scatter = /* glsl */ `
     if(ink.a<.00012){result=vec4(0.);return;}
     vec3 particle=ink.rgb/ink.a;
     vec3 w=minCorner+p*dx;
-    if(mouth.w>0.&&fine<.1){
-      // Blend between the coarse column and the fine source in world
-      // space. Otherwise a single large voxel can hide the entire product.
-      vec3 separation=w-mouth.xyz;
-      separation.y=min(separation.y,0.)*.28+max(separation.y,0.);
-      float clear=smoothstep(.096,.41,length(separation));
-      clear*=smoothstep(-.07,.27,separation.y);
-      ink*=mix(1.,clear,mouth.w);
+    if(patchWeight!=0.){
+      // A partition of unity in the same world coordinates as the exchange.
+      // No radial hole at the origin and no overlapping optical thickness.
+      float outer=smoothstep(.48,.79,patchEdge(w));
+      ink*=patchWeight>0.?mix(1.,outer,patchWeight):1.-outer;
     }
     float tau=thickness(p,sun,70.);
     float visibility=exp(-tau);

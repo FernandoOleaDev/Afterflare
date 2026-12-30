@@ -45,6 +45,7 @@ export class CameraRig {
   private pitch = 0.114
   private motion = true
   private zoom = 1
+  footprint = 1
   private phase = 0
   private reversed = false
   private angle = 0
@@ -215,17 +216,24 @@ export class CameraRig {
             chain = kind === 'chain',
             cracker = kind === 'cracker'
           if (closeSmoke) subject.y = 0.32
-          if (chain) subject.y = 0.05
-          if (cracker) subject.y = 0.1
+          if (chain) subject.y = 0.05 * this.footprint
+          if (cracker) subject.y = 0.1 * this.footprint
           goal.set(
-            subject.x + (closeSmoke ? 0.35 : chain ? 0.51 : cracker ? 0.26 : 0.94),
-            spinner ? 1.21 + subject.y * 0.74 : closeSmoke ? 0.73 : chain ? 0.84 : cracker ? 0.34 : 1.04,
+            subject.x + (closeSmoke ? 0.35 : chain ? 0.76 : cracker ? 0.26 : 0.94),
+            spinner ? 1.21 + subject.y * 0.74 : closeSmoke ? 0.73 : chain ? 1.59 : cracker ? 0.47 : 1.04,
             subject.z +
-              sign * (closeSmoke ? 1.58 : tall ? 4.7 : chain ? 2.54 : cracker ? 0.9 : 2.55 + lift * 2.54),
+              sign * (closeSmoke ? 1.58 : tall ? 4.7 : chain ? 1.87 : cracker ? 0.88 : 2.55 + lift * 2.54),
           )
         }
+        if (kind === 'cracker') factor = Math.min(1, c.aspect / 0.8)
         if (spinner || kind === 'chain') factor = Math.min(1, c.aspect / (kind === 'chain' ? 1.09 : 0.66))
       }
+      if (!home && !orbit && kind === 'fountain') {
+        const spray = following ? smoothstep(fx.progress, 0, 0.115) * (1 - smoothstep(fx.progress, 0.84, 1)) : 0
+        subject.y = 0.24 + 0.91 * spray
+        goal.set(subject.x + 0.29 + 0.41 * spray, 0.54 + 0.5 * spray, subject.z + sign * (1.21 + 3.49 * spray))
+      }
+      if (!home && !orbit && (kind === 'chain' || kind === 'cracker')) goal.lerp(subject, 1 - this.footprint)
       goal.x = clamp(goal.x, -6.51, 6.51)
       goal.z = clamp(goal.z, -72, 65)
     }

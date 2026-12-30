@@ -30,7 +30,7 @@ try {
     if (resp.status() >= 400) faults.push(resp.url())
   })
   await page.goto(url)
-  await page.waitForSelector('#launch:enabled', { timeout: 45000 })
+  await page.waitForSelector('#launch:enabled', { timeout: 90000 })
   const cpu = await page.evaluate(() => {
     const gl = document.querySelector('#scene').getContext('webgl2')
     const info = gl.getExtension('WEBGL_debug_renderer_info')
@@ -41,6 +41,7 @@ try {
       )
     )
   })
+  console.log('WebGL renderer', cpu ? 'software' : 'hardware')
   const snap = async (name) => {
     if (process.env.AFTERFLARE_CAPTURE)
       await page.screenshot({ path: process.env.AFTERFLARE_CAPTURE + '/' + name + '.png' })
@@ -60,7 +61,7 @@ try {
   await page.locator('#day').click()
   await page.locator('#browse').click()
   const total = await page.locator('.grid .card').count()
-  assert.equal(total, 32)
+  assert.equal(total, 43)
   await page.locator('.grid img').evaluateAll((imgs) => Promise.all(imgs.map((img) => img.decode())))
   const viewReady = async () =>
     page.waitForFunction(
@@ -205,6 +206,21 @@ try {
   await page.waitForSelector('#launch.stop')
   await page.keyboard.press('Escape')
   await page.waitForSelector('#launch:not(.stop)')
+  for (const [id, label] of [
+    ['chen-chins', '2 petardos'],
+    ['traca-chinos', '2 tracas'],
+  ]) {
+    await page.evaluate((id) => (location.hash = id), id)
+    await page.waitForSelector('#batch-tools:visible')
+    await page.locator('#plus-pack').click()
+    assert.equal(await page.locator('#quantity').textContent(), label)
+    if (id === 'chen-chins') await page.locator('[data-layout=pile]').click()
+    await snap(id)
+    await page.locator('#launch').click()
+    await page.waitForSelector('#launch.stop')
+    await page.keyboard.press('Escape')
+    await page.waitForSelector('#launch:not(.stop)')
+  }
   await page.locator('#grains-open').click()
   await page.waitForSelector('#grain-auto')
   await page.locator('[data-grain="3"]').click()
@@ -254,6 +270,19 @@ try {
   )
   if (!remote) {
     await origins(page)
+    console.log(
+      'Batch ignition and contacts',
+      await page.evaluate(async () => (await import('/scripts/batch.mjs')).checkBatch()),
+    )
+    const wake = await page.evaluate(async () => (await import('/scripts/flow.mjs')).checkWakes())
+    console.log('Rocket trails', wake)
+    if (process.env.AFTERFLARE_FLUID) {
+      const samples = await page.evaluate(async () => (await import('/scripts/flow.mjs')).checkContinuity())
+      console.log(
+        'Minimum connected smoke fraction',
+        Math.min(...samples.flatMap((x) => x.samples.map((m) => m.connected))),
+      )
+    }
     const flow = await page.evaluate(async () => (await import('/scripts/flow.mjs')).checkFlow())
     console.log('GPU fluid: still, right, left, wick', flow)
     for (const { first, last } of flow) {

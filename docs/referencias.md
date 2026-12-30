@@ -61,3 +61,9 @@ Las imágenes de YouTube utilizadas en esta revisión son vistas previas sin tie
 ![Traca antes del lanzamiento](traca-reposo.webp)
 
 ![Desplazamiento, humo y restos durante la prueba](traca.webp)
+
+## Petardos y tracas en 0.7
+
+Las fichas de [petardos y truenos](https://petardoscm.com/categoria-producto/petardos-y-truenos/) y [tracas](https://petardoscm.com/categoria-producto/tracas/) de Petardos CM aportan referencias visuales de los envases. La [tabla de artículos](productos.md) identifica la fuente y el alcance de cada reconstrucción.
+
+En tres muestras visuales del [vídeo de la bobina grande](https://www.youtube.com/watch?v=U0Ialzq1Hlk) se compararon el núcleo blanco, el halo anaranjado, las chispas bajas y la acumulación de humo. Las bobinas del juego agrupan los destellos para mantener el cálculo en tiempo real. No se copiaron las imágenes ni el sonido al juego.

@@ -63,8 +63,8 @@ try {
         let count = 0
         for (let i = 3; i < pixels.length; i += 4) if (pixels[i] > 80) count++
         if (count < 300) throw new Error('Empty image for ' + product.id)
-        const name = product.id + (pack ? '-pack.webp' : '.png')
-        icons.push([name, result.toDataURL(pack ? 'image/webp' : 'image/png', 0.96)])
+        const name = product.id + (pack ? '-pack.webp' : '.webp')
+        icons.push([name, result.toDataURL('image/webp', 0.96)])
         studio.clear()
       }
     }
@@ -74,7 +74,7 @@ try {
   await mkdir(icons, { recursive: true })
   const ids = new Set()
   for (const [id, url] of files) {
-    if (!/^[a-z0-9-]+\.(png|webp)$/.test(id) || ids.has(id)) throw new Error(`Invalid icon name: ${id}`)
+    if (!/^[a-z0-9-]+\.webp$/.test(id) || ids.has(id)) throw new Error(`Invalid icon name: ${id}`)
     ids.add(id)
     if (!url.startsWith('data:image/' + id.split('.').pop() + ';base64,'))
       throw new Error(`Rendering failed: ${id}`)

@@ -1,3 +1,6 @@
+import { Batch, type Pattern } from './batch'
+import { crackerSize } from './products/crackers'
+import { chainSize } from './products/tracas'
 import { GrainLab } from './grains/lab'
 import { centre } from './grains/surface'
 import { readyCanvas, software } from './world/device'
@@ -78,11 +81,8 @@ export async function simulator(
     elapsed = 0,
     busy = false,
     life = 0,
-    flight = 0,
     spent = false
-  let spin = 0,
-    angle = 0,
-    fuse = 0,
+  let fuse = 0,
     fromHand = false,
     flightClock = -1,
     ashBank = 0,
@@ -98,30 +98,52 @@ export async function simulator(
   const anchor = new T.Vector3(0, 0, -24),
     fireAt = new T.Vector3(),
     wind = new T.Vector3()
-  const hand = new T.Vector3(),
-    velocity = new T.Vector3(),
-    tip = new T.Vector3(),
+  const tip = new T.Vector3(),
     look = new T.Vector3()
   let windX = 0,
     windZ = 0
-  const fireworks = new Fireworks(scene, (event, at, level) => {
+  const fireworks = new Fireworks(scene, (event, at, level, wrap) => {
     if (preview) return
     if (event === 'boom' || event === 'bang') {
       shake = Math.max(shake, level * (event === 'bang' ? 0.006 : 0.002))
       const ground = event === 'bang',
         chain = product.kind === 'chain'
-      if (ground && at.y < 0.24) ash.mark(at, chain ? 0.157 : 0.48 * level)
+      const small = chain && product.id.startsWith('traca-') && product.id !== 'traca-corta'
+      const scale = small
+        ? 0.32
+        : chain
+          ? 0.55
+          : product.id === 'chen-chins'
+            ? 0.31
+            : product.kind === 'cracker'
+              ? 0.64
+              : 1
+      if (ground && at.y < 0.24) ash.mark(at, chain ? 0.039 + 0.124 * level : 0.48 * level * Math.sqrt(scale))
       ash.emit(
         at,
-        ground ? (chain ? 12 : 146) : product.kind === 'rocket' ? 95 : 12,
-        product.wrap,
+        ground ? (chain ? 9 : Math.round(92 * level)) : product.kind === 'rocket' ? 95 : 12,
+        wrap ?? product.wrap,
         ground ? Math.min(1, level) : 0.59,
+        undefined,
+        scale,
       )
     }
     if (event === 'launch') ash.emit(at, product.kind === 'rocket' ? 21 : 5, product.wrap, 0.36)
     audio.play(event, at, level)
   })
 
+  const batch = new Batch(scene, fireworks, audio)
+  let amount = 1,
+    pattern: Pattern = 'throw'
+  function arrange(n: number, next: Pattern) {
+    if (busy || lab.active || !['chain', 'cracker'].includes(product.kind)) return
+    amount = clamp(n, 1, product.kind === 'chain' ? 3 : 8)
+    if (pattern !== next && next === 'throw') placed = false
+    pattern = next
+    if (rig.view === 'ignite') mode('follow')
+    stop()
+    if (rig.view === 'home') mode('follow')
+  }
   fireworks.onPort = (index, site) => {
     if (product.kind === 'chain') return
     material.port(index)
@@ -130,7 +152,13 @@ export async function simulator(
   fireworks.rodSite = (pin, u, out) => sites.rod(pin, u, out)
   fireworks.rodFront = (pin) => material.rods[pin + 2]?.position ?? 0
   const peel = (at: T.Vector3, heat: number, amount: number) => {
-    ash.emit(at, amount, product.wrap, 0.047 + 0.067 * Math.min(1, heat), heat)
+    ash.emit(
+      at,
+      amount,
+      product.id === 'imperial' ? '#e59828' : product.wrap,
+      0.047 + 0.067 * Math.min(1, heat),
+      heat,
+    )
     if (heat > 0.31) fireworks.wisp(at, Math.min(1, heat * 0.76))
   }
   volume?.prepare()
@@ -142,7 +170,6 @@ export async function simulator(
     audio,
     fireworks,
     glow,
-    ash,
     ignition,
     [flame, paperFlame],
     () => {
@@ -163,6 +190,8 @@ export async function simulator(
     mode('home')
     lab.show(on)
     if (on) {
+      batch.hide()
+      street.contactCount.value = 0
       model.visible = false
       street.radius.value = 0
     } else {
@@ -190,8 +219,21 @@ export async function simulator(
   const distant = () => isAerial(product)
   function rest(fresh = false) {
     const kind = product.kind,
-      height = sizes[kind]
+      height =
+        kind === 'chain' ? chainSize(product.id) : kind === 'cracker' ? crackerSize(product.id) : sizes[kind]
+    rig.footprint =
+      kind === 'chain'
+        ? clamp(0.147 + height * 0.37 + Math.min(0.266, 0.56 * height) * (amount - 1), 0.304, 1.65)
+        : kind === 'cracker'
+          ? clamp(
+              height * (pattern === 'row' ? 2.78 + 0.59 * amount : 3.26 + 0.26 * amount) +
+                (pattern === 'throw' ? 0.28 : 0),
+              0.55,
+              2.1,
+            )
+          : 1
     if (kind === 'chain') anchor.x = clamp(anchor.x, -5.27, 5.27)
+    if (kind === 'cracker') anchor.x = clamp(anchor.x, -5.88, 5.88)
     const x = anchor.x
     model.scale.setScalar(height)
     model.rotation.set(0, kind === 'cake' ? -0.41 : 0, 0)
@@ -224,6 +266,12 @@ export async function simulator(
     street.radius.value = preview
       ? 0
       : height * (kind === 'chain' ? 0 : product.id === 'amazon' ? 0.22 : kind === 'cake' ? 1.13 : 0.51)
+    batch.hide()
+    if (amount > 1 && !preview && (kind === 'chain' || kind === 'cracker')) {
+      batch.prepare(product, amount, pattern, anchor)
+      model.visible = false
+      street.radius.value = 0
+    }
     dirty = true
   }
   function getTip(progress: number) {
@@ -248,6 +296,7 @@ export async function simulator(
   }
   function mode(view: View) {
     if (view === 'ignite') {
+      amount = 1
       stop()
       rig.inspect(getTip(0), product.kind)
     } else {
@@ -261,6 +310,8 @@ export async function simulator(
     dirty = true
   }
   function choose(next: Product) {
+    amount = 1
+    pattern = 'throw'
     placed = false
     stop()
     if (product !== next) {
@@ -316,39 +367,37 @@ export async function simulator(
       anchor.copy(rig.placement(distant(), u, v))
       if (rig.view === 'home' && distant()) anchor.x = clamp(anchor.x, -5.7, 5.7)
     }
-    if (!placed && !byHand && rig.view === 'home') {
+    if (
+      !placed &&
+      !byHand &&
+      rig.view === 'home' &&
+      (amount === 1 || (pattern === 'throw' && product.kind === 'cracker'))
+    ) {
       if (u === undefined) anchor.set(0, 0, distant() ? -24 : -5.3)
       anchor.x = clamp(anchor.x + noise() * (distant() ? 0.45 : 0.17), -6.4, 6.4)
       anchor.z = clamp(anchor.z + noise() * 0.21, -54, 42)
     }
+    const throwing = product.kind === 'cracker' && !byHand && !placed && pattern === 'throw'
+    audio.start()
+    if (!byHand && (amount > 1 || throwing)) {
+      telemetry.reset()
+      fireworks.clear()
+      volume?.clear()
+      volume?.begin(anchor, product.kind)
+      const style = product.kind === 'chain' ? 'row' : placed && pattern === 'throw' ? 'pile' : pattern
+      if (!batch.visible || spent || throwing || u !== undefined) batch.prepare(product, amount, style, anchor)
+      batch.launch(camera, !placed)
+      model.visible = false
+      street.radius.value = 0
+      busy = true
+      pending = spent = false
+      flightClock = -1
+      stateChanged(true)
+      return
+    }
     if (!byHand) rest(!placed)
     else telemetry.reset()
     material.light(byHand)
-
-    audio.start()
-    flight =
-      product.kind === 'cracker' && !byHand && !placed && rig.view !== 'orbit' && rig.view !== 'follow' ? 0.86 : 0
-    if (flight) {
-      hand.set(0.33, -0.43, -0.65)
-      camera.localToWorld(hand)
-      hand.y = clamp(hand.y, 0.64, 2.1)
-      hand.x = clamp(hand.x, -6.69, 6.69)
-      // Derive an initial velocity from the player's aim. After release,
-      // collisions and retained momentum select the actual landing point.
-      const distance = hand.distanceTo(anchor)
-      const hang = clamp(0.54 + 0.015 * distance, 0.51, 0.73)
-      velocity
-        .copy(anchor)
-        .sub(hand)
-        .multiplyScalar(1 / (hang + 0.081))
-      velocity.y = (0.067 - hand.y) / hang + 4.905 * hang
-      velocity.x += noise() * 0.34
-      velocity.z += noise() * 0.41
-      angle = -Math.PI * 0.5
-      spin = -(5.82 + noise() * 1.7) / hang
-      model.rotation.y = noise() * 0.87
-      model.position.copy(sites.pivot).multiply(model.scale).applyQuaternion(model.quaternion).negate().add(hand)
-    }
     volume?.begin(getTip(0), 'wick')
     flightClock = -1
     ashBank = 0
@@ -365,45 +414,7 @@ export async function simulator(
       fuse = material.consume(dt, wind.length())
       const fraction = fuse
       if (fromHand && rig.view === 'ignite' && fraction > 0.68) mode('follow')
-      if (flight) {
-        for (let left = dt; left > 0;) {
-          const h = Math.min(left, 1 / 120)
-          left -= h
-          velocity.y -= 9.81 * h
-          velocity.x += wind.x * h * 0.087
-          velocity.z += wind.z * h * 0.087
-          hand.addScaledVector(velocity, h)
-          angle += spin * h
-          const support = 0.061 + 0.075 * Math.abs(Math.cos(angle))
-          if (hand.y <= support) {
-            hand.y = support
-            if (velocity.y < -0.9) audio.play('tap', hand, Math.min(0.83, -velocity.y * 0.19))
-            const bounce = velocity.y < -1.65
-            velocity.y = bounce ? -velocity.y * 0.206 : 0
-            velocity.x *= bounce ? 0.34 : 0.59
-            velocity.z *= bounce ? 0.34 : 0.59
-            spin *= bounce ? 0.21 : 0.73
-            if (!bounce)
-              angle = T.MathUtils.lerp(
-                angle,
-                Math.round((angle + Math.PI * 0.5) / Math.PI) * Math.PI - Math.PI * 0.5,
-                0.34,
-              )
-          }
-          if (Math.abs(hand.x) > 6.7) {
-            hand.x = Math.sign(hand.x) * 6.7
-            velocity.x *= -0.23
-          }
-        }
-        model.rotation.z = angle
-        model.position.copy(sites.pivot).multiply(model.scale).applyQuaternion(model.quaternion).negate().add(hand)
-        anchor.set(hand.x, 0, hand.z)
-        sites.world(fireAt)
-        street.contact.value.copy(anchor)
-        street.radius.value = 0.24 / (1 + Math.max(0, hand.y - 0.064) * 4)
-      }
       const point = getTip(fraction)
-      if (flight && !volume?.active) volume?.begin(point, 'wick')
       const hot = 0.44 + material.wick.flux * 0.74
       flame.burn(point, 0.037 + hot * 0.011, dt, wind, hot * 1.12)
       fireworks.smoulder(point, dt, hot * (rig.view === 'ignite' ? 0.68 : 1), true)
@@ -446,7 +457,7 @@ export async function simulator(
           fireAt.copy(source)
         }
         flame.off()
-        if (model.visible && kind !== 'chain') {
+        if (model.visible && kind !== 'chain' && kind !== 'fountain') {
           if (kind === 'sparkler' || kind === 'spinner') fireAt.copy(source)
           tail = 1.98
           ash.emit(fireAt, 11, product.wrap, 0.075)
@@ -535,7 +546,8 @@ export async function simulator(
       wind.set(windX * gust, 0, windZ * gust)
       if (flightClock >= 0) flightClock += dt
       const measuring = busy
-      if (busy) tickLaunch(dt)
+      if (busy && batch.visible) batch.step(dt, wind)
+      else if (busy) tickLaunch(dt)
       if (tail > 0) {
         tail -= dt
         fireworks.smoulder(fireAt, dt, tail * 0.45, false)
@@ -544,6 +556,14 @@ export async function simulator(
       // The opening crown is the real particle system. Let it settle quietly
       // and leave a fresh article ready for the first input.
       if (!preview || clock > 0.83) fireworks.update(dt, wind, day)
+      if (batch.visible) {
+        batch.sync()
+        if (busy && !batch.active) {
+          spent = true
+          busy = false
+          stateChanged(false)
+        }
+      }
       if (preview && clock > 3.64) {
         preview = false
         rest()
@@ -552,14 +572,20 @@ export async function simulator(
         poseChain(prop, fireworks.chain)
         material.links(fireworks.chain)
       }
-      if (busy && !pending) {
+      if (busy && !pending && !batch.visible) {
         const kind = product.kind
         if (['spinner', 'fountain', 'sparkler'].includes(kind) && fireworks.progress < 1) {
           const source = kind === 'sparkler' ? fireworks.emitter : kind === 'spinner' ? fireworks.exhaust : fireAt
           ashBank += dt * (kind === 'sparkler' ? 17 : 11)
           const n = Math.floor(ashBank)
           ashBank -= n
-          if (n) ash.emit(source, n, product.wrap, kind === 'fountain' ? 0.39 : 0.13)
+          if (n)
+            ash.emit(
+              source,
+              n,
+              product.id === 'imperial' ? '#e59828' : product.wrap,
+              kind === 'fountain' ? 0.39 : 0.13,
+            )
           flame.burn(source, kind === 'fountain' ? 0.18 : 0.047, dt, wind, 0.72)
         } else flame.off()
         if (kind === 'spinner' || kind === 'rocket') {
@@ -583,7 +609,10 @@ export async function simulator(
           paperFlame.burn(material.flameAt, 0.033 + 0.073 * power, dt, wind, 0.74 * power)
         } else paperFlame.off()
       } else paperFlame.off()
-      if (measuring) telemetry.sample(dt, product, pending, fireworks, material, !busy)
+      if (measuring) {
+        if (batch.visible) telemetry.sampleGroup(dt, batch.reports, batch.count * product.shots, !busy)
+        else telemetry.sample(dt, product, pending, fireworks, material, !busy)
+      }
       ash.update(dt, wind, day)
       volume?.update(dt, wind)
       if (!pending) {
@@ -609,11 +638,17 @@ export async function simulator(
     if (rig.view === 'ignite' && !busy) ignition.day(street.daytime.value)
     if (rig.view === 'ignite' && !busy && dt > 0 && ignition.tick(dt, getTip(0), wind, glow))
       launch(undefined, undefined, true)
+    street.contactCount.value = batch.contacts(street.capsules.value, street.ends.value)
     street.shadow(
-      model,
+      batch.visible ? batch.root : model,
       street.daytime.value,
-      busy || material.active || shifting || tail > 0 || (product.kind === 'chain' && fireworks.active),
-      product.kind === 'chain' ? anchor : undefined,
+      batch.visible ||
+        busy ||
+        material.active ||
+        shifting ||
+        tail > 0 ||
+        (product.kind === 'chain' && fireworks.active),
+      product.kind === 'chain' || batch.visible ? anchor : undefined,
     )
     const macro = rig.view === 'ignite'
     const focus = macro ? -getTip(pending ? fuse : 0).applyMatrix4(camera.matrixWorldInverse).z : 0
@@ -678,6 +713,7 @@ export async function simulator(
   }
   return {
     lab,
+    arrange,
     grains,
     inspect,
     transport,

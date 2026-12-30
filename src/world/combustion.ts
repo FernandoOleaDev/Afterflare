@@ -1,5 +1,5 @@
 import { SurfaceFire } from './material'
-import { WIDTH, HEIGHT, ROWS, WICK, STRANDS, TOP, RODS, LINKS } from './thermal'
+import { WIDTH, HEIGHT, ROWS, WICK, STRANDS, TOP, RODS, LINKS, LINING } from './thermal'
 import * as T from 'three'
 import type { Kind } from '../catalog'
 
@@ -19,6 +19,8 @@ export function fuseTip(prop: T.Object3D, progress: number, out: T.Vector3) {
 const state = /* glsl */ `
   uniform sampler2D afCells;
   uniform vec4 afBounds;
+  uniform vec4 afBacking;
+  uniform vec3 afCrease;
   uniform vec2 afSize;
   uniform vec4 afState;
   uniform vec3 afSeed;
@@ -54,7 +56,19 @@ const state = /* glsl */ `
         theta=clamp(p.x/.469+.5,.006,.994);
       #endif
       grid=vec2(theta*${WIDTH}.,clamp(v,0.,1.)*${ROWS - 1}.+.5);
-      #if defined(AF_CAKE) || defined(AF_SMOKE) || defined(AF_FOUNTAIN) || defined(AF_ROMAN)
+      #ifdef AF_FOUNTAIN
+        // The printed wrap and the heavy inner card have different
+        // extents. Never switch them to the top chart at their last row.
+        bool outer=s.w>.08&&s.w<.2;
+        bool inner=s.w>.56&&s.w<.62;
+        if(!outer&&!inner&&p.y>afBounds.y-.017){
+          grid=clamp((p.xz/afSize+.5)*${WIDTH}.,.5,${WIDTH}.-.5)+vec2(0.,${TOP}.);
+        }else{
+          float row=outer?v:(p.y-afBacking.x)/(afBacking.y-afBacking.x);
+          float layerRow=clamp(row*${ROWS}.,.5,${ROWS}.-.5);
+          grid=vec2(theta*${WIDTH}.,layerRow+(outer?0.:${LINING}.));
+        }
+      #elif defined(AF_CAKE) || defined(AF_SMOKE) || defined(AF_ROMAN)
         if(p.y>afBounds.y-.002||id>=0.){
           grid=clamp(p.xz/afSize+.5,0.,1.)*${WIDTH - 1}.+vec2(.5,${TOP}.+.5);
         }
@@ -74,6 +88,29 @@ const deform = /* glsl */ `
   #endif
   vec4 materialField=afSample(afPoint,uv,afIndex);
   float shrinkage=1.-materialField.g;
+  #ifdef AF_FOUNTAIN
+    // Keep material coordinates attached to the original fibres. The
+    // axial displacement is also used by SurfaceFire.placed() on CPU.
+    if(afPoint.w<1.){
+      float sag=afState.y;
+      float h=max(.0,afPoint.y-.079);
+      float theta=atan(afPoint.x,afPoint.z+.0000001);
+      float a=theta+afCrease.z;
+      float envelope=min(1.,length(afPoint.xz)*7.);
+      float fold=sag*(.056*sin(h*21.+a*5.)+.075*cos(h*31.-a*3.))*envelope;
+      vec3 slip=vec3(h*(afCrease.x*sag+fold),-sag*h*(.73+.09*sin(a*3.)*envelope),h*(afCrease.y*sag-.6*fold));
+      // Collar tori have their axes rotated a quarter turn.
+      if(abs(afPoint.w-.327)<.0001)slip=vec3(slip.x,slip.z,-slip.y);
+      transformed+=slip;
+      if(afPoint.w>.08&&afPoint.w<.2&&shrinkage>.001){
+        // The outside paper lifts off the backing first along its
+        // steepest thermal gradient, opening a gap at the torn edge.
+        float blister=.5+.5*sin(theta*11.+afPoint.y*41.);
+        transformed.xz*=1.+(.016+.056*blister)*shrinkage;
+        transformed.y-=shrinkage*(.005+.009*blister);
+      }
+    }
+  #else
   if(shrinkage>.001){
     if(afPoint.w>.08 && afPoint.w<.2){
       // Curl away from the hotter neighbour, fold more as fibres shrink.
@@ -87,6 +124,7 @@ const deform = /* glsl */ `
       transformed.x+=shrinkage*.012*afPoint.y*afPoint.y;
     }
   }
+  #endif
 `
 
 const noise = /* glsl */ `
@@ -247,7 +285,23 @@ const char = /* glsl */ `
     float toast=smoothstep(.04,.59,max(lead.r,localHeat)+.21*paperLoss);
     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.039,.015,.007)*(.6+fibre),toast);
   }
+  #ifdef AF_FOUNTAIN
+    if(role>.08 && role<.20){
+      if(solid<.052+.072*grit)discard;
+    }else if(role<.63){
+      // Cracked plies expose dark torn edges and the hollow interior.
+      // Keep the basal flange below the last paper row on the pavement.
+      float casing=1.-smoothstep(.325,.72,solid);
+      float margin=smoothstep(.077,.43,loc.y);
+      float crazing=.68*afNoise(loc*vec3(19.,11.,19.))+.23*afNoise(loc*63.)+.09*grit;
+      float cut=smoothstep(.79,.9,loc.y);
+      if(solid<.04 || crazing<casing*margin*(.21+.112*cut+.18*afState.y))discard;
+      residue=max(residue,paperLoss*(.51+.39*grit));
+      if(role<.08)localHeat*=.22+.78*smoothstep(.018,.086,loc.y);
+    }
+  #else
   if(role<.5 && solid<.06)discard;
+  #endif
   if(role>.56&&role<.62){
     // Retained structural cardboard chars under the outer paper. It has
     // different thermal inertia and more mineral residue than the wrapper.
@@ -256,7 +310,11 @@ const char = /* glsl */ `
     float pits=afNoise(loc*121.);
     if(cut>.3+grit*.9&&paperLoss>.9)discard;
     diffuseColor.rgb*=.42+.5*grit+.29*layers;
-    localHeat*=.55;
+    #ifdef AF_FOUNTAIN
+      localHeat*=.89;
+    #else
+      localHeat*=.55;
+    #endif
     paperLoss=max(paperLoss,.86*(1.-solid));
     residue=max(residue,paperLoss*(.51+.29*pits));
   }
@@ -269,6 +327,14 @@ const char = /* glsl */ `
     vec3 cinder=vec3(.014,.008,.004)*(.53+1.29*grit);
     vec3 dust=vec3(.32,.288,.253)*(.26+grit)*(.6+.58*clump);
     cinder=mix(cinder,dust,oxidized*oxidized*(1.-.77*fissure));
+    #ifdef AF_FOUNTAIN
+      // Pale mineral scales adhere to the carbon web between fissures.
+      float powder=smoothstep(.36,.79,.64*clump+.36*grit)*(1.-fissure*.92);
+      if(afPoint.w<.08 || afPoint.w>.2){
+        cinder=mix(cinder,dust,(.17+.59*powder)*paperLoss);
+        cinder*=.75+.27*sin(loc.y*414.+grit*6.);
+      }
+    #endif
     diffuseColor.rgb*=mix(vec3(1.),vec3(.53,.19,.071),smoothstep(.0,.54,paperLoss+localHeat*.25));
     diffuseColor.rgb=mix(diffuseColor.rgb,cinder,scale);
     roughnessFactor=mix(roughnessFactor,.978,scale);
@@ -276,6 +342,13 @@ const char = /* glsl */ `
     float blister=scale*(fibre*.0013+tooth*.001+fissure*.0014);
     vec3 slope2=axisX*dFdx(blister)+axisY*dFdy(blister);
     normal=normalize(normal-grainWeight*sign(area)*slope2/max(1e-10,abs(area)));
+    #ifdef AF_FOUNTAIN
+      // Incandescent fibres peek through insulating ash, with brighter
+      // pinholes where a fracture admits light from the inner ply.
+      float air=afNoise(loc*vec3(57.,28.,57.)+afSeed);
+      float openFibre=smoothstep(.24,.74,.56*air+.31*clump+.13*grit);
+      localHeat*=.39+.65*openFibre+.29*fissure;
+    #endif
     float red=smoothstep(.16,1.02,localHeat)*(.49+.66*grit+.29*fissure);
     float yellow=smoothstep(.55,1.21,localHeat)*red;
     totalEmissiveRadiance+=vec3(2.21,.095,.001)*red*red+vec3(1.94,.96,.061)*yellow*yellow;
@@ -331,7 +404,8 @@ export function makeCombustion(prop: T.Object3D, kind: Kind, shots: number) {
     for (let i = 0; i < positions.count; i++) {
       point.fromBufferAttribute(positions, i)
       let role = mesh.userData.finish ?? 0
-      if (mesh.userData.support) role = 0.59
+      if (kind === 'fountain' && g instanceof T.TorusGeometry) role = 0.327
+      else if (mesh.userData.support) role = 0.59
       else if (mesh.userData.finish == null && g instanceof T.CylinderGeometry && g.parameters.openEnded)
         role = 0.125
       else if (mesh === cord || mesh.userData.threads) role = 1 + g.attributes.uv.getX(i)
@@ -351,6 +425,8 @@ export function makeCombustion(prop: T.Object3D, kind: Kind, shots: number) {
       shader.uniforms.afState = { value: fire.heartbeat }
       shader.uniforms.afCells = { value: fire.surface }
       shader.uniforms.afBounds = { value: fire.bounds }
+      shader.uniforms.afBacking = { value: fire.supportBounds }
+      shader.uniforms.afCrease = { value: fire.crease }
       shader.uniforms.afSize = { value: fire.size }
       shader.uniforms.afSeed = { value: seed }
 

@@ -9,7 +9,8 @@ export const WICK = ROWS
 export const TOP = WICK + STRANDS
 export const RODS = TOP + WIDTH
 export const LINKS = RODS + 5
-export const HEIGHT = LINKS + 1
+export const LINING = LINKS + 1
+export const HEIGHT = LINING + ROWS
 
 const cap = (v: number) => Math.max(0, Math.min(1, v))
 const range = (lo: number, hi: number) => lo + (hi - lo) * Math.random()
@@ -182,6 +183,7 @@ export class Sheet {
   private dz = new Float32Array(WIDTH)
   private rem = 0
   private fragments = 0
+  private edge?: Uint8Array
   // A flame stays on the same reacting patch until it runs out of stock.
   // Prefer connected hot neighbours so tiny temperature changes on a distant
   // face do not teleport the flame around the object every frame.
@@ -209,6 +211,10 @@ export class Sheet {
     }
     return (this.patch = cell)
   }
+  // First moment of the lost load-bearing material. Early weak sectors
+  // determine which side gives way even when all sectors eventually char.
+  momentX = 0
+  momentZ = 0
   peak = 0
   hot = 0
   loss = 0
@@ -222,6 +228,7 @@ export class Sheet {
     wrap: boolean,
     backing: number,
     private readonly cooling = 0,
+    private readonly layer: 'free' | 'sleeve' | 'core' = 'free',
   ) {
     this.rows = rows
     this.wrap = wrap
@@ -245,6 +252,7 @@ export class Sheet {
   }
   reset() {
     this.patch = -1
+    this.momentX = this.momentZ = 0
     this.hot = this.peak = this.loss = this.released = this.cadence = this.rem = this.fragments = 0
     this.t.fill(0)
     this.out.fill(0)
@@ -258,6 +266,61 @@ export class Sheet {
       const above = i >= WIDTH ? this.thickness[i - WIDTH] - 1 : 0
       this.thickness[i] = Math.max(0.63, 1 + 0.54 * above + range(-0.18, 0.18) + w)
       this.water[i] = range(0.012, 0.121)
+    }
+    if (this.layer !== 'free') {
+      // Long creases in pressed paper act on adjoining strands. Varying
+      // heat capacity in coherent bands lets fingers outrun the main front.
+      const a = range(0, 6.284),
+        b = range(0, 6.284),
+        c = range(0, 6.284)
+      for (let i = 0; i < this.size; i++) {
+        const u = (((i % WIDTH) + 0.5) * Math.PI * 2) / WIDTH,
+          v = Math.floor(i / WIDTH) / this.rows
+        const warp =
+          0.24 * Math.sin(3 * u + v * 5 + a) +
+          0.21 * Math.cos(8 * u - 7 * v + b) +
+          0.13 * Math.sin(15 * u + 14 * v + c)
+        this.thickness[i] = Math.max(0.63, Math.min(1.47, this.thickness[i] * (1 + warp)))
+        this.water[i] *= 1 + 0.64 * warp
+      }
+    }
+  }
+  // Mask out the missing corners of a round or hexagonal lid. Insulate
+  // those cut edges from nonexistent neighbours instead of burning a square
+  // patch of empty space above the sleeve.
+  trim(mask: Uint8Array) {
+    this.edge = mask
+    for (let i = 0; i < this.size; i++) if (!mask[i]) this.mass[i] = this.stock[i] = 0
+  }
+  // Heat conducted through the folded joint. The indices on the two sides
+  // need not share a parameterization (polar sleeve vs. planar lid).
+  joint(source: Sheet, edge: Int32Array, dt: number) {
+    const row = (this.rows - 1) * WIDTH
+    const conduct = 1 - Math.exp(-22 * dt)
+    for (let x = 0; x < WIDTH; x++) {
+      const i = row + x,
+        j = edge[x]
+      if (!this.mass[i] || !source.mass[j]) continue
+      const delta = (source.t[j] - this.t[i]) * conduct
+      if (Math.abs(delta) < 0.00025) continue
+      source.t[j] -= delta
+      this.t[i] += delta
+      if (this.t[i] > 0.003) this.active = true
+      if (source.t[j] > 0.003) source.active = true
+    }
+  }
+  // The sleeve and the heavy inner card share an angular/axial chart.
+  // Exchange heat only while there is contact between those two layers.
+  contact(source: Sheet, dt: number) {
+    const k = 1 - Math.exp(-0.72 * dt)
+    for (let i = 0; i < this.size; i++) {
+      if (!source.mass[i] || !this.mass[i]) continue
+      const flux = (source.t[i] - this.t[i]) * k
+      if (Math.abs(flux) < 0.000008) continue
+      source.t[i] -= flux
+      this.t[i] += flux * 0.78
+      if (this.t[i] > 0.003) this.active = true
+      if (source.t[i] > 0.003) source.active = true
     }
   }
   heat(u: number, v: number, size: number, power: number) {
@@ -302,10 +365,16 @@ export class Sheet {
         next[i] = 0
         continue
       }
-      const l = x ? i - 1 : this.wrap ? i + WIDTH - 1 : i
-      const r = x < WIDTH - 1 ? i + 1 : this.wrap ? i - WIDTH + 1 : i
-      const up = i < bottom ? i + WIDTH : i
-      const down = i >= WIDTH ? i - WIDTH : i
+      let l = x ? i - 1 : this.wrap ? i + WIDTH - 1 : i
+      let r = x < WIDTH - 1 ? i + 1 : this.wrap ? i - WIDTH + 1 : i
+      let up = i < bottom ? i + WIDTH : i
+      let down = i >= WIDTH ? i - WIDTH : i
+      if (this.edge) {
+        if (!this.edge[l]) l = i
+        if (!this.edge[r]) r = i
+        if (!this.edge[up]) up = i
+        if (!this.edge[down]) down = i
+      }
       const h = t[i]
       if (h + t[l] + t[r] + t[up] + t[down] < 0.00035) {
         next[i] = 0
@@ -330,13 +399,21 @@ export class Sheet {
       const oxidation = Math.min(coal[i], 0.0078 * cap((heat - 0.18) * 2.34) * incoming)
       stock[i] -= burn
       coal[i] += burn * 0.72 - oxidation
-      heat = Math.min(1.6, heat + burn * 1.93 + oxidation * 0.88)
+      heat = Math.min(1.6, heat + burn * (this.layer === 'free' ? 1.93 : 2.26) + oxidation * 0.88)
       const was = mass[i]
       mass[i] = Math.min(was, stock[i] + coal[i] + (1 - stock[i]) * this.backing)
+      // Brittle edges flake off the inner card as the char oxidises.
+      if (this.layer === 'core' && was > 0.51 && mass[i] <= 0.51) {
+        this.fragments += 0.012
+        if (this.fragments >= 1) {
+          this.fragments--
+          emit((x + 0.5) / WIDTH, (Math.floor(i / WIDTH) + 0.5) / this.rows, heat, 1)
+        }
+      }
       if (mass[i] < 0.065) {
         mass[i] = 0
         this.changed = true
-        this.fragments += 0.062
+        this.fragments += this.layer === 'sleeve' ? 0.022 : 0.062
         if (this.fragments >= 1) {
           this.fragments--
           emit((x + 0.5) / WIDTH, (Math.floor(i / WIDTH) + 0.5) / this.rows, heat, 1)
@@ -346,6 +423,11 @@ export class Sheet {
       if (heat > peak) {
         peak = heat
         highest = i
+      }
+      if (this.layer === 'core' && was > mass[i]) {
+        const lost = (was - mass[i]) * (1 - this.loss / this.size) ** 2
+        this.momentX += this.dx[x] * lost
+        this.momentZ += this.dz[x] * lost
       }
       this.loss += was - mass[i]
       total += burn + oxidation

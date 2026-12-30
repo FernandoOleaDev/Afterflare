@@ -1,6 +1,6 @@
 # La calle y los efectos de Afterflare
 
-**Versión 0.6.0** · [Volver al proyecto](../README.md)
+**Versión 0.7.0** · [Volver al proyecto](../README.md)
 
 El barrio del Olivo es un escenario ficticio que Afterflare construye en el navegador. La calzada, las casas, los árboles, los artículos y los restos comparten un sistema de coordenadas 3D. Al caminar junto a una tienda cambia lo que se ve tras el cristal. Al subir con un cohete aparecen las cubiertas, el campanario y las laderas que antes tapaban las fachadas.
 
@@ -69,19 +69,25 @@ El modelo comprueba qué zonas conservan una conexión con los puntos de sujeci�
 
 [El sombreado del material](../src/world/combustion.ts) lee una versión compacta de esos campos. El papel se contrae, se curva según la diferencia entre zonas vecinas y deja ver fibras y bordes incandescentes. La pérdida de soporte determina qué zonas desaparecen. La llama de superficie intenta permanecer en una zona caliente conectada hasta que se agota allí el material.
 
+En Imperial, Kilauea y Yellowstone, la tapa intercambia calor con su perímetro. Desde allí el calor puede pasar a la envoltura y al cartón. Los dos últimos tienen campos de masa independientes. La altura del soporte cambia al perder rigidez y la inclinación depende del lado más dañado. Este modelo de deformación es aproximado. No resuelve tensiones elásticas en una lámina continua.
+
+| Inicio | Durante el chorro | Tras el enfriamiento |
+| --- | --- | --- |
+| ![Imperial en reposo](imperial-inicio.webp) | ![Chorro de Imperial](imperial-chorro.webp) | ![Cartón y cenizas](imperial-final.webp) |
+
 ## Material granular
 
 El [lecho de granos](../src/grains/bed.ts) cubre una parcela de 144 × 104 celdas que se actualiza a 90 pasos por segundo simulado. Cada celda almacena tres inventarios independientes, residuo, relieve y calor. Si el desnivel local supera el límite de reposo, el material cae hacia una de ocho vecinas. El cálculo tiene en cuenta la mayor distancia en diagonal y conserva las proporciones de las capas al moverlas.
 
 El puntero se proyecta sobre los triángulos del relieve actual. El contacto con la llama aporta energía en el punto alcanzado. El calor se intercambia entre celdas y se pierde al enfriarse, con un sesgo según el viento. La reacción consume material y deja parte de su masa en forma de residuo. El porcentaje de masa perdida descuenta lo retirado con el borrador. El relieve, el color y los granos dibujados se recalculan a partir de ese mismo estado.
 
-El [laboratorio](../src/grains/lab.ts) busca máximos locales de actividad. Hasta seis celdas alimentan el humo, las chispas y las cenizas y dos alimentan los campos de llama. Se evitan así fuentes situadas entre dos montones. El modelo representa alturas y mezclas por celda. No calcula contactos individuales entre todos los granos, química ni presión de combustión. Los materiales y los valores son ficticios.
+El [laboratorio](../src/grains/lab.ts) busca máximos locales de actividad. Hasta seis celdas alimentan el humo, las chispas y las cenizas y dos alimentan los campos de llama. Se evitan así fuentes situadas entre dos montones. Los [granos de residuo](../src/grains/residue.ts) salen de una celda concreta y restan masa de ella. Pueden volver al relieve al aterrizar o cruzar un borde abierto. Esta escena no emplea el emisor de trozos de papel. El modelo representa alturas y mezclas por celda. No calcula contactos individuales entre todos los granos, química ni presión de combustión. Los materiales y los valores son ficticios.
 
 ![Contacto inicial en el centro de la superficie y muestras laterales separadas](polvos-encendido.webp)
 
 ## Movimiento y familias de efectos
 
-- **Petardos.** Cuando el juego lanza una pieza desde la mano, integra posición, giro, viento, gravedad y contacto con el suelo en subpasos. La mecha se mueve con el cuerpo durante el vuelo y los rebotes.
+- **Petardos.** El [grupo](../src/batch.ts) dispone de hasta ocho [cuerpos](../src/fx/toss.ts) con dos masas por tubo o extremos coincidentes para la esfera. En subpasos de hasta 1/180 s actúan gravedad, arrastre y fricción. Cinco iteraciones de restricciones corrigen separaciones y contactos. Los extremos del tubo reciben impulsos distintos y eso cambia el giro. Al perder una pieza, las cercanas pueden saltar. Cada curva de mecha, su punto caliente, su humo y su sonido se transforman con el cuerpo que se mueve. La fila y el montón se dejan asentar antes de encenderlos.
 - **Cohetes, candelas y baterías.** [El vuelo](../src/fx/flight.ts) depende de la velocidad relativa al aire, la resistencia, la gravedad y pequeñas variaciones de dirección. La fase de ascenso determina cuándo se abre la copa. Las baterías combinan un ritmo propio con variaciones entre disparos. Cada salida calienta la zona de la tapa correspondiente a su boca.
 - **Alas y discos.** El giro, la inclinación y la pérdida de sustentación modifican la posición y la orientación del cuerpo. Las alas pueden elevarse, volcar, caer y volver a apoyarse. El disco terrestre gira y se desliza sobre el plano de contacto.
 - **Tracas.** [Cada eslabón](../src/fx/chain.ts) tiene un cuerpo móvil. La señal recorre los enlaces en orden mientras cada pieza puede desplazarse, girar, rebotar o recibir un impulso de otra. La posición actual del cuerpo determina dónde se produce su efecto y dónde se oye. La [cuerda en zigzag](../src/products/garland.ts) se apoya en nudos y extremos medidos en los modelos. Los enlaces pueden romperse. Al desaparecer cada cilindro, cinco fragmentos conservan parte de su velocidad. El mapa de sombras acompaña el centro del conjunto, incluida la fase de caída de los restos.
@@ -93,7 +99,7 @@ El [laboratorio](../src/grains/lab.ts) busca máximos locales de actividad. Hast
 
 Las [anclas](../src/products/anchors.ts) pertenecen a los modelos. La boca del bote, el escape del cohete y las puntas de las varillas se transforman con la misma matriz que la geometría. En los botes, un segundo punto del borde permite recuperar el radio del cilindro. La pared bloquea el paso del fluido y se restituye el flujo de la abertura después de proyectar la velocidad. Los emisores continuos reparten la densidad entre los subpasos de cada fotograma. La corrección de presión no convierte una fuente sostenida en un pulso entrecortado.
 
-[El sistema de humo](../src/fluid/volume.ts) mantiene tres volúmenes locales independientes. Pueden coexistir la última voluta de la mecha, la nube de la calle y la estela aérea. Los dominios grandes se activan según se necesitan.
+[El sistema de humo](../src/fluid/volume.ts) mantiene tres volúmenes locales. Pueden coexistir la última voluta de la mecha, la nube de la calle y la estela aérea. Los dominios grandes se activan según se necesitan.
 
 | Zona | Rejilla habitual | Rejilla al detectar renderizado por CPU | Iteraciones de Jacobi por paso |
 | --- | --- | --- | --- |
@@ -103,11 +109,13 @@ Las [anclas](../src/products/anchors.ts) pertenecen a los modelos. La boca del b
 
 Cada rejilla se distribuye en cortes dentro de una textura 2D. La GPU conserva velocidad y calor en un destino de renderizado, pigmento y densidad en otro. [El cálculo del flujo](../src/fluid/dynamics.ts) transporta esas cantidades, aplica una corrección limitada de MacCormack para reducir la pérdida de detalle y calcula la vorticidad y la divergencia. Tras aproximar la presión mediante Jacobi, resta su gradiente al campo de velocidad.
 
-La rejilla de primer plano se recentra en pasos enteros conservando las celdas comunes. Al pasar de mecha a chorro, el humo residual se remuestrea en la nueva escala. En botes, fuentes y polvos, el campo cercano y el de la calle se solapan y se mezclan ópticamente. Sus presiones se resuelven por separado. Al cesar la emisión, una nube puede desplazarse con el viento. Los límites son abiertos y el humo que sale de los dominios deja de resolverse. No se simula el aire de todo el barrio como un único fluido.
+La rejilla de primer plano se recentra en pasos enteros conservando las celdas comunes. Al pasar de mecha a chorro, el humo residual se remuestrea en la nueva escala. En botes, fuentes y polvos, cada muestra de la boca se inyecta una sola vez. Las dos mallas intercambian pigmento, calor y velocidad en la zona de solape. Las emisiones de distintas mechas se mantienen separadas. Si se llena el búfer de impulsos se combina el par más cercano conservando el pigmento integrado. Sus presiones se resuelven por separado. Al cesar la emisión, una nube puede desplazarse con el viento. Los límites son abiertos y el humo que sale de los dominios deja de resolverse. No se simula el aire de todo el barrio como un único fluido.
 
 [La óptica del humo](../src/fluid/optics.ts) calcula la transmisión de luz y el sombreado dentro de la nube. El rayo de cámara toma hasta 204 muestras por volumen y termina al encontrar una superficie opaca, salir de la rejilla o perder suficiente transmisión. Un ruido tridimensional que acompaña al flujo aporta detalle por debajo del tamaño de celda. Para las superficies receptoras próximas al suelo, otro recorrido de 32 muestras estima la sombra de la nube hacia el sol o una farola. La sombra puede verse también sobre una fachada baja.
 
 ![Humo con luz solar visto en seguimiento](humo-azul.webp)
+
+La [estela de cada cohete](../src/fluid/wake.ts) mantiene una línea de elementos que se desplazan con el aire y envejecen. La sección de cada tramo es gaussiana. El radio de la estela naciente ya no depende del tamaño de las celdas que se usan para la corona. Los segmentos solo enlazan muestras de un mismo vuelo.
 
 ## Chispas, cenizas y restos
 

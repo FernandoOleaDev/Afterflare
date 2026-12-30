@@ -6,7 +6,16 @@ export const grid = /* glsl */ `
   uniform vec2 tiles;
   uniform vec3 minCorner,gridMove;
   uniform float dx,dt,seconds,fine,gridRatio;
-  uniform vec4 mouth,vessel;
+  uniform vec4 mouth,vessel,patchOrigin;
+  uniform vec3 patchCells;
+  uniform float patchWeight;
+  // Normalized distance to the edges of the nested domain. Ignore the
+  // lower face when both domains share the street as a solid floor.
+  float patchEdge(vec3 w){
+    vec3 f=(w-patchOrigin.xyz)/(patchOrigin.w*patchCells);
+    vec2 side=abs(f.xz*2.-1.);
+    return max(max(side.x,side.y),max(f.y,patchOrigin.y>patchOrigin.w?1.-1.74*f.y:0.));
+  }
   uniform vec3 air;
   uniform sampler2D flow,dye,guessV,guessD,curlMap,pressureMap,displacement;
   const vec3 X=vec3(1.,0.,0.), Y=vec3(0.,1.,0.), Z=vec3(0.,0.,1.);
@@ -71,13 +80,46 @@ export const advect =
   }
 `
 
+export const sourceCapacity = 32
 export const correct =
   pair +
   /* glsl */ `
   layout(location=2) out vec4 nextOffset;
   uniform int eventCount;
-  uniform vec4 source[16], tail[16], momentum[16], pigment[16];
+  const int capacity=${sourceCapacity};
+  uniform vec4 source[capacity], tail[capacity], momentum[capacity], pigment[capacity];
   uniform float lift, decay;
+  uniform sampler2D patchDye,patchFlow;
+  vec4 patchSample(sampler2D field,vec3 p){
+    vec3 k=clamp(p,vec3(.5),patchCells-.5);
+    float z=floor(k.z-.5),next=min(z+1.,patchCells.z-1.);
+    vec2 layoutSize=vec2(patchCells.z/8.,8.);
+    vec2 a=vec2(mod(z,layoutSize.x),floor(z/layoutSize.x));
+    vec2 b=vec2(mod(next,layoutSize.x),floor(next/layoutSize.x));
+    vec2 st=k.xy/patchCells.xy;
+    return mix(textureLod(field,(a+st)/layoutSize,0.),textureLod(field,(b+st)/layoutSize,0.),fract(k.z-.5));
+  }
+  // Restriction of cell averages in the overlap. Filter momentum before
+  // dividing by mass, so a thin, fast jet does not slow down just because
+  // it crosses into larger cells. The outer grid projects the result.
+  void restrictField(vec3 world,inout vec4 d,inout vec4 v){
+    float blend=patchWeight*(1.-smoothstep(.72,.93,patchEdge(world)));
+    if(blend<.0001)return;
+    vec3 p=(world-patchOrigin.xyz)/patchOrigin.w;
+    float spacing=dx/(patchOrigin.w*3.);
+    vec4 ink=vec4(0.),thermal=vec4(0.);
+    for(int z=-1;z<=1;z++)for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){
+      vec3 k=p+spacing*vec3(float(x),float(y),float(z));
+      vec4 f=patchSample(patchDye,k);
+      vec4 u=patchSample(patchFlow,k);
+      ink+=f;
+      thermal+=vec4(u.xyz*(f.a+.004),u.w);
+    }
+    thermal.xyz/=ink.a+.004*27.;
+    thermal.w/=27.;
+    d=mix(d,ink/27.,blend);
+    v=mix(v,thermal,blend);
+  }
   // A bounded MacCormack step. The reverse trajectory ends on the new
   // grid, while the reference samples must come from the old domain.
   void main(){
@@ -116,7 +158,7 @@ export const correct =
     // Gaussian swept sources stay on a moving emitter even between updates.
     // Impart a toroidal return flow about each jet, from curl(u × r exp(-r²)).
     // A compact directional lobe carries the impulse of a spreading report.
-    for(int i=0;i<16;++i){
+    for(int i=0;i<capacity;++i){
       if(i>=eventCount)break;
       vec3 delta=world-source[i].xyz;
       vec3 segment=tail[i].xyz;
@@ -144,12 +186,27 @@ export const correct =
       v.w+=amount*.82;
       d+=vec4(pigment[i].rgb,1.)*amount;
     }
-    float temp=min(3.,v.w);
-    v.y+=dt*(temp*lift-.11*min(1.2,d.a));
-    v.xyz=clipVelocity(p,v.xyz+air)-air;
+    v.y+=dt*(min(3.,v.w)*lift-.11*min(1.2,d.a));
+    if(patchWeight>0.)restrictField(world,d,v);
     vec3 room=min(vec3(p.x,minCorner.y>dx?p.y:100.,p.z),cells-p);
-    float edge=smoothstep(.04,4.6,min(room.x,min(room.y,room.z)));
-    nextV=vec4(clamp(v.xyz,-7.,7.),temp)*edge;
+    float distanceToEdge=min(room.x,min(room.y,room.z));
+    float edge=smoothstep(.04,4.6,distanceToEdge);
+    if(patchWeight<0. && distanceToEdge<5.){
+      // Prolong the previous outer solution into the fine boundary cells.
+      // Incoming currents carry temperature and dye back across the seam.
+      // Outgoing fluid remains free to leave the fine domain.
+      vec3 k=(world-patchOrigin.xyz)/patchOrigin.w;
+      vec4 outer=patchSample(patchFlow,k);
+      vec3 normal=sign(p-.5*cells)*step(room,vec3(distanceToEdge+.01));
+      float incoming=smoothstep(-.012,.084,-dot(normal,outer.xyz+air));
+      float weight=1.-smoothstep(.45,5.,distanceToEdge);
+      v.xyz=mix(v.xyz,outer.xyz,weight*(.27+.73*incoming));
+      v.w=mix(v.w,outer.w,weight*incoming);
+      d=mix(d,patchSample(patchDye,k),weight*incoming);
+      edge=mix(edge,1.,incoming);
+    }
+    v.xyz=clipVelocity(p,v.xyz+air)-air;
+    nextV=vec4(clamp(v.xyz,-7.,7.),min(3.,v.w))*edge;
     nextD=d*(edge/max(1.,d.a/6.4));
   }
 `

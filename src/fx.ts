@@ -20,7 +20,7 @@ const palette = (hex: string): RGB => {
   return [c.r, c.g, c.b]
 }
 
-type Sound = (event: string, position: Vector3, gain: number) => void
+type Sound = (event: string, position: Vector3, gain: number, wrap?: string) => void
 type Job = {
   p: Product
   origin: Vector3
@@ -127,6 +127,7 @@ export class Fireworks {
       life: number,
       opacity: number,
       tint: readonly number[],
+      trail?: number,
     ) => boolean
   }
   onPort?: (i: number, site: Vector3) => void
@@ -220,7 +221,7 @@ export class Fireworks {
   fire(p: Product, origin: Vector3, ports: Vector3[] = []) {
     const flight = p.kind === 'rocket' ? new Flight(p, 0, 0) : undefined
     const rotor = p.kind === 'spinner' ? new Rotor(p, origin) : undefined
-    const chain = p.kind === 'chain' ? new Garland(origin, ports, p.shots) : undefined
+    const chain = p.kind === 'chain' ? new Garland(origin, ports, p.shots, p.id) : undefined
     this.chain = chain?.units ?? []
     this.elapsed = 0
     this.emitter.copy(origin)
@@ -386,8 +387,9 @@ export class Fireworks {
     life: number,
     opacity: number,
     tint: RGB = neutral,
+    trail?: number,
   ) {
-    if (this.volume?.inject(x, y, z, vx, vy, vz, radius, growth, life, opacity, tint)) return
+    if (this.volume?.inject(x, y, z, vx, vy, vz, radius, growth, life, opacity, tint, trail)) return
     if (this.fog.length >= 630) this.fog.shift()
     this.fog.push({
       x,
@@ -533,9 +535,20 @@ export class Fireworks {
           const { x, y, z } = origin
           const chain = kind === 'chain'
           const strength = power * (garland?.units[index].pulse ?? rand(0.89, 1.07))
-          this.light(x, y, z, 3.1 * strength, champagne, strength * 1.52, chain ? 0.104 : 0.155)
-          this.audio('bang', x, y, z, strength)
-          this.specks(x, y, z, (chain ? 67 : 135) * strength, 7.3 * strength, gold, 0.0026, rand(0.15, 0.38), true)
+          const bright = p.id.startsWith('luz-') && (garland?.units[index].pulse ?? 0) > 0.7
+          this.light(x, y, z, 3.1 * strength, bright ? white : champagne, strength * 1.52, chain ? 0.104 : 0.155)
+          this.sound('bang', origin.clone(), strength, p.wrap)
+          this.specks(
+            x,
+            y,
+            z,
+            (chain ? 67 : 135) * strength,
+            7.3 * strength,
+            bright ? white : gold,
+            0.0026,
+            rand(0.15, 0.38),
+            true,
+          )
           // A fast, spreading cloud near the paving followed by a slower billow.
           for (let k = 0; k < (chain ? 5 : 10); k++) {
             const theta = rand(0, TAU)
@@ -550,7 +563,7 @@ export class Fireworks {
               Math.max(0.042, rand(0.067, 0.136) * strength),
               rand(0.38, 0.82) * strength,
               rand(2.6, 6.7),
-              rand(0.56, 1.07),
+              rand(0.56, 1.07) * (chain ? 0.61 : p.id === 'chen-chins' ? 0.47 : 1),
             )
           }
         } else if (p.id === 'rafaga' || p.id === 'amazon') {
@@ -836,8 +849,8 @@ export class Fireworks {
     if (p.id === 'roncador' || p.id === 'volador') this.audio('scream', x, y, z, p.id === 'volador' ? 0.73 : 1)
     this.light(x, y, z, 2.57, champagne, 0.64, 0.29)
     this.specks(x, y, z, solo ? 177 : 54, 4.47, gold, 0.006, 0.76, true)
-    for (let i = 0; i < (solo ? 15 : 5); i++)
-      this.cloud(x, y, z, unit() * 2.7, rand(0.2, 1.53), unit() * 2.3, 0.15, 0.55, rand(2.1, 4.7), 0.45)
+    for (let i = 0; i < (solo ? 6 : 3); i++)
+      this.cloud(x, y, z, unit() * 1.3, rand(0.2, 1.07), unit() * 1.2, 0.071, 0.31, rand(1.25, 2.91), 0.28)
   }
 
   private ascend(shell: Shell, dt: number, wind: Vector3) {
@@ -860,10 +873,12 @@ export class Fireworks {
         unit() * 0.29,
         rand(-0.32, 0.03),
         unit() * 0.28,
-        rand(0.14, 0.33),
-        rand(0.23, 0.46),
-        rand(3.2, 5.45),
-        rand(0.31, 0.53),
+        rand(0.026, 0.046),
+        rand(0.044, 0.075),
+        rand(2.2, 3.8),
+        rand(0.18, 0.32),
+        neutral,
+        shell.index,
       )
       if (p.kind === 'rocket') {
         // The slow, falling flecks in the rising wake outlive the fast jet.

@@ -49,7 +49,7 @@ class Plume {
     this.brightness = this.pulse = 1
   }
 
-  step(windX: number, windZ: number) {
+  step(windX: number, windZ: number, relative: T.Vector3) {
     this.clock += 1 / 60
     const t = this.clock
     const l = this.lighter
@@ -72,12 +72,17 @@ class Plume {
     for (let z = 1; z < N - 1; z++)
       for (let y = 1; y < H - 1; y++) {
         const foot = min(1, y * 0.14)
-        const wx = incomingX * foot,
-          wz = incomingZ * foot
+        // The grid follows the nozzle. Advect the gas in that moving
+        // frame. Fresh gas sticks only at the orifice, not at the tip.
+        const tFree = Math.min(1, Math.max(0, (y - 2) / (l ? 11 : 6)))
+        const free = tFree * tFree * (3 - 2 * tFree)
+        const wx = incomingX * foot + relative.x * free,
+          wy = relative.y * free,
+          wz = incomingZ * foot + relative.z * free
         for (let x = 1, i = z * Z + y * N + 1; x < N - 1; x++, i++) {
           // Midpoint backtrace limits spiralling error around small vortices.
           const mx = min(N - 1.001, max(0, x - 0.5 * (old.vx[i] + wx)))
-          const my = min(H - 1.001, max(0, y - 0.5 * old.vy[i]))
+          const my = min(H - 1.001, max(0, y - 0.5 * (old.vy[i] + wy)))
           const mz = min(N - 1.001, max(0, z - 0.5 * (old.vz[i] + wz)))
           const ma = mx | 0,
             mb = my | 0,
@@ -87,7 +92,7 @@ class Plume {
             ty = my - mb,
             tz = mz - mc
           const X = min(N - 1.001, max(0, x - sample(old.vx, k, tx, ty, tz) - wx))
-          const Y = min(H - 1.001, max(0, y - sample(old.vy, k, tx, ty, tz)))
+          const Y = min(H - 1.001, max(0, y - sample(old.vy, k, tx, ty, tz) - wy))
           const W = min(N - 1.001, max(0, z - sample(old.vz, k, tx, ty, tz) - wz))
           const a = X | 0,
             b = Y | 0,
@@ -265,7 +270,29 @@ export class Flame {
   private age = 0
   private clock = Math.random() * 24
   private previous = new T.Vector3()
-  private wind = new T.Vector3()
+  private relative = new T.Vector3()
+  private travel = new T.Vector3()
+  // Heat-weighted centre for headless checks and the moving light.
+  centre(out: T.Vector3, low = 0.19, high = 1) {
+    const heat = this.plume.cells.heat
+    let mass = 0
+    out.setScalar(0)
+    for (let i = 0; i < heat.length; i++) {
+      const v = heat[i]
+      if (v < 0.12) continue
+      const y = ((Math.floor(i / N) % H) + 0.5) / H
+      if (y < low || y >= high) continue
+      mass += v
+      out.x += v * (((i % N) + 0.5) / N - 0.5)
+      out.y += v * (y - 0.5)
+      out.z += v * ((Math.floor(i / Z) + 0.5) / N - 0.5)
+    }
+    if (!mass) return out.copy(this.mesh.position)
+    return out
+      .multiplyScalar(1 / mass)
+      .multiply(this.mesh.scale)
+      .add(this.mesh.position)
+  }
   constructor(scene: T.Scene, variant: 'lighter' | 'wick' = 'wick') {
     this.plume = new Plume(variant === 'lighter')
     const t = this.field
@@ -332,22 +359,41 @@ export class Flame {
   off() {
     if (!this.mesh.visible) return
     this.plume.clear()
+    this.relative.setScalar(0)
+    this.travel.setScalar(0)
     this.mesh.visible = false
     this.age = 0
   }
 
   burn(at: T.Vector3, height: number, dt: number, wind: T.Vector3, power = 1) {
-    const drag = this.mesh.visible ? 0.69 / max(0.001, height) : 0
-    this.wind.copy(this.previous).sub(at).multiplyScalar(drag).clampLength(0, 1.2).add(wind)
+    if (dt <= 0) return
+    const width = height * (this.plume.lighter ? 0.86 : 0.64)
+    // Accumulate sub-frame travel on fast displays. Convert a world-space
+    // displacement to grid cells for each fixed integration interval.
+    if (this.mesh.visible) this.travel.add(this.previous).sub(at)
     this.previous.copy(at)
     this.mesh.visible = true
-    this.mesh.scale.set(height * 0.64, height, height * 0.64)
+    this.mesh.scale.set(width, height, width)
     this.mesh.position.copy(at).y += height * 0.467
-    this.age += Math.min(0.06, dt)
-    while (this.age > 0) {
-      this.age -= 1 / 60
-      this.clock += 1 / 60
-      this.plume.step(this.wind.x, this.wind.z)
+    this.age += Math.min(0.1, dt)
+    const steps = Math.max(0, Math.ceil(this.age * 60 - 1e-8))
+    if (steps > 0) {
+      this.travel.x *= N / (width * steps)
+      this.travel.y *= H / (height * steps)
+      this.travel.z *= N / (width * steps)
+      const speed = this.travel.length()
+      // Fast movement sheds hot gas through the open sides. A bounded
+      // response prevents a pointer warp from injecting arbitrary energy.
+      const limit = this.plume.lighter ? 0.97 : 1.55
+      if (speed > 0) this.travel.multiplyScalar((limit * Math.tanh(speed / limit)) / speed)
+      this.travel.y = T.MathUtils.clamp(this.travel.y, -1.52, 2.1)
+      for (let j = 0; j < steps; j++) {
+        this.relative.lerp(this.travel, this.plume.lighter ? 0.39 : 0.55)
+        this.age -= 1 / 60
+        this.clock += 1 / 60
+        this.plume.step(wind.x, wind.z, this.relative)
+      }
+      this.travel.setScalar(0)
     }
     const { heat, dye } = this.plume.cells
     for (let i = 0; i < count; i++) {

@@ -7,8 +7,8 @@ const { catalog, isAerial, families } = (await runnerImport('./src/catalog.ts'))
 const { identity } = (await runnerImport('./src/products/identity.ts')).module
 const { hasPackage } = (await runnerImport('./src/products/package.ts')).module
 assert.deepEqual(Object.keys(identity).sort(), catalog.map((p) => p.id).sort())
-assert.equal(catalog.filter(hasPackage).length, 22)
-assert.equal(Object.values(identity).filter((p) => p.photo).length, 23)
+assert.equal(catalog.filter(hasPackage).length, 33)
+assert.equal(Object.values(identity).filter((p) => p.photo).length, 34)
 const { Fireworks } = (await runnerImport('./src/fx.ts')).module
 const scene = new Scene()
 const sounds = []
@@ -20,10 +20,10 @@ const fx = new Fireworks(scene, (name, at, level) => {
 assert.equal(new Set(catalog.map((p) => p.id)).size, catalog.length)
 assert.equal(new Set(catalog.map((p) => p.kind)).size, Object.keys(families).length)
 for (const [index, p] of catalog.entries()) {
-  const icon = await readFile(new URL('../public/icons/' + p.id + '.png', import.meta.url))
-  assert.equal(icon.readUInt32BE(0), 0x89504e47, p.id)
-  assert.equal(icon.readUInt32BE(16), 384, p.id)
-  assert.equal(icon.readUInt32BE(20), 288, p.id)
+  const icon = await readFile(new URL('../public/icons/' + p.id + '.webp', import.meta.url))
+  assert.equal(icon.toString('ascii', 8, 16), 'WEBPVP8X', p.id)
+  assert.equal(icon.readUIntLE(24, 3) + 1, 384, p.id)
+  assert.equal(icon.readUIntLE(27, 3) + 1, 288, p.id)
   const entry = identity[p.id]
   if (entry.photo) {
     assert.equal(entry.status, 'documented')
@@ -109,3 +109,5 @@ await import('./thermal.mjs')
 
 await import('./garland.mjs')
 await import('./grains.mjs')
+await import('./hand.mjs')
+await import('./toss.mjs')

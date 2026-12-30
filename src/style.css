@@ -1171,3 +1171,75 @@ body.clean #instruments {
     top: 94px;
   }
 }
+
+#batch-tools,
+#layouts {
+  display: flex;
+  align-items: center;
+}
+#batch-tools {
+  position: absolute;
+  bottom: calc(100% + clamp(8px, 1.8vh, 19px));
+  left: 0;
+  pointer-events: auto;
+  background: #11131bee;
+  border: 1px solid #ffffff36;
+  padding: 4px;
+  border-radius: 24px;
+  font-size: 13px;
+  font-weight: 800;
+  gap: 3px;
+  box-shadow: 0 3px 14px #0002;
+}
+#batch-tools button {
+  border-radius: 20px;
+  height: 32px;
+  min-width: 32px;
+  display: grid;
+  place-items: center;
+}
+#batch-tools button:disabled {
+  opacity: 0.35;
+}
+#batch-tools button:hover:not(:disabled) {
+  background: #ffffff26;
+}
+#batch-tools svg {
+  width: 17px;
+  height: 17px;
+}
+#quantity {
+  font-variant-numeric: tabular-nums;
+  min-width: 77px;
+  text-align: center;
+}
+#layouts {
+  border-left: 1px solid #ffffff40;
+  padding-left: 6px;
+  gap: 2px;
+}
+#layouts button {
+  padding: 0 13px;
+  color: #e3e3ed;
+}
+#layouts button[aria-pressed='true']:enabled {
+  color: #16171a;
+  background: var(--gold);
+}
+@media (max-width: 600px), (max-height: 540px) {
+  #batch-tools {
+    font-size: 11px;
+    gap: 0;
+    padding: 3px;
+  }
+  #batch-tools button {
+    min-width: 27px;
+    height: 28px;
+  }
+  #quantity {
+    min-width: 62px;
+  }
+  #layouts button {
+    padding: 0 7px;
+  }
+}

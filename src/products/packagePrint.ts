@@ -384,6 +384,187 @@ function specials(g: Pen, w: number, h: number, id: string) {
   g.restore()
 }
 
+// Artwork is rebuilt from the silhouettes and palette of each Spanish
+// presentation. The folded packets and the rolled strings have different UVs.
+function chains(g: Pen, p: Product, w: number, h: number, face: Panel, rand: () => number) {
+  const id = p.id
+  g.save()
+  const banding = (colors: string[]) => {
+    const f = g.createLinearGradient(0, 0, w, h * 0.3)
+    colors.forEach((v, i) => f.addColorStop(i / (colors.length - 1), v))
+    g.fillStyle = f
+    g.fillRect(0, 0, w, h)
+  }
+  if (id.startsWith('luz-')) {
+    const num = id.slice(4)
+    const grey = id === 'luz-500' && face !== 'spine'
+    const round = face === 'board'
+    banding(grey ? ['#676069', '#968583', '#6b6364'] : ['#250f15', '#943124', '#4c1920', '#2b0d13'])
+    if (!grey) {
+      // A sunset over the pleats of a band of red paper.
+      const total = round ? 14 : 33
+      const pitch = w / total
+      g.save()
+      g.transform(1, 0, round ? 0.26 : -0.18, 1, 0, 0)
+      for (let i = -6; i < total + 6; i++) {
+        const x = i * pitch
+        const stripe = g.createLinearGradient(x, 0, x + pitch, 0)
+        ;['#170f11', '#721e24', '#df5242', '#bf1d1b', '#551015', '#23191b'].forEach((c, j) =>
+          stripe.addColorStop(j / 5, c),
+        )
+        g.fillStyle = stripe
+        g.fillRect(x, 0, pitch + 0.6, h)
+      }
+      g.restore()
+      const v = g.createLinearGradient(0, 0, 0, h)
+      v.addColorStop(0, '#1b080ac2')
+      v.addColorStop(0.5, '#47151c30')
+      v.addColorStop(1, '#29111bc5')
+      g.fillStyle = v
+      g.fillRect(0, 0, w, h)
+      g.save()
+      g.globalCompositeOperation = 'screen'
+      glow(g, 0.5 * w, 0.45 * h, 0.45 * w, '#bc3d04')
+      glow(g, 0.47 * w, 0.47 * h, 0.33 * w, '#ffb109')
+      for (let i = 0; i < 177; i++) {
+        const a = tau * rand(),
+          length = (0.09 + rand() ** 1.7 * 0.4) * w
+        const x = 0.5 * w + length * sin(a),
+          y = 0.48 * h + length * cos(a)
+        g.beginPath()
+        g.moveTo(0.5 * w, 0.48 * h)
+        g.lineTo(x, y)
+        g.lineWidth = rand() ** 3 * h * 0.018 + 0.45
+        g.strokeStyle = i % 3 ? '#ffc12678' : '#fff06da3'
+        g.stroke()
+        if (i % 8 === 0) star(g, x, y, h * 0.022, '#fff38d', 4)
+      }
+      g.restore()
+    } else {
+      for (let i = 0; i < 6500; i++) {
+        g.fillStyle = i % 3 ? '#4c281d69' : '#ffedd250'
+        g.fillRect(rand() * w, rand() * h, rand() * 2.2, rand() * 4)
+      }
+    }
+    const ratio = w / h
+    const width = round ? 0.82 : grey && ratio > 5 ? 0.62 : 0.87
+    title(
+      g,
+      w * 0.5,
+      h * (round ? 0.414 : 0.324),
+      w * width,
+      h * (round ? 0.119 : grey ? 0.343 : 0.291),
+      'Traca Noches de Luz',
+      '#ecd38e',
+      '#21151b',
+    )
+    title(
+      g,
+      w * 0.5,
+      h * (round ? 0.607 : 0.73),
+      w * (round ? 0.57 : grey && ratio > 5 ? 0.22 : 0.42),
+      h * (round ? 0.18 : 0.315),
+      num,
+      '#fb261a',
+      '#1d0d0e',
+    )
+    if (!round && !grey) band(g, w * 0.5, h * 0.936, w * 0.46, h * 0.037, 'A F T E R F L A R E', cream)
+    if (round) {
+      g.strokeStyle = '#ffe9b680'
+      g.lineWidth = h * 0.005
+      g.beginPath()
+      g.arc(w * 0.5, h * 0.5, h * 0.48, 0, tau)
+      g.stroke()
+      star(g, w * 0.5, h * 0.198, h * 0.065, '#fff9ce', 8)
+    }
+  } else if (id === 'traca-bambi') {
+    banding(['#2b8ea7', '#85aa58', '#edc837', '#f77723', '#ae1d2c'])
+    for (let i = 0; i < 24; i++) {
+      g.fillStyle = i % 2 ? '#fee36b26' : '#a32c1e19'
+      g.fillRect((w * i) / 24, 0, w / 24, h)
+    }
+    // A ribbon of little tipped cylinders and glints, below the name.
+    g.save()
+    g.translate(w * 0.08, h * 0.81)
+    g.rotate(-0.27)
+    for (let i = 0; i < 10; i++) {
+      const x = w * 0.069 * i
+      g.fillStyle = '#752b31'
+      g.fillRect(x, -h * 0.12, w * 0.066, h * 0.36)
+      g.fillStyle = i % 2 ? '#ffe637' : '#3e66b8'
+      g.fillRect(x, -h * 0.12, w * 0.066, h * 0.16)
+      g.fillStyle = '#fff9bb'
+      g.fillRect(x + w * 0.017, -h * 0.12, w * 0.009, h * 0.13)
+      star(g, x, -h * 0.15, h * (i % 3 ? 0.04 : 0.078), cream, 7)
+    }
+    g.restore()
+    title(g, w * 0.5, h * 0.335, w * 0.83, h * 0.199, 'Traca Bambi', '#db1d22', '#221528')
+    band(g, w * 0.49, h * 0.083, w * 0.34, h * 0.052, 'A F T E R F L A R E', cream)
+  } else {
+    const bird = id === 'traca-pajaro'
+    banding(bird ? ['#dfb538', '#d55521', '#651b26'] : ['#14163d', '#27399d', '#d92332'])
+    for (let i = 0; i < 33; i++) {
+      const a = (i / 33) * tau
+      g.fillStyle = i % 3 ? '#11132444' : '#fbe4495c'
+      g.beginPath()
+      g.moveTo(0.73 * w, 0.47 * h)
+      g.lineTo(0.73 * w + w * sin(a), 0.47 * h + h * cos(a))
+      g.lineTo(0.73 * w + w * sin(a + 0.067), 0.47 * h + h * cos(a + 0.067))
+      g.fill()
+    }
+    for (let i = 0; i < 26; i++) {
+      const x = rand() * w,
+        y = rand() * h
+      const r = h * (0.017 + rand() ** 2 * 0.098)
+      star(g, x, y, r, '#ffb017', 9)
+      star(g, x, y, r * 0.58, '#fff4c2')
+    }
+    if (bird) {
+      // Folded foil bird against the flash.
+      g.save()
+      g.scale(w, h)
+      const wing = (c: string, ...v: number[]) => {
+        g.fillStyle = c
+        g.beginPath()
+        for (let i = 0; i < v.length; i += 2) g.lineTo(v[i], v[i + 1])
+        g.closePath()
+        g.fill()
+      }
+      wing('#291c28', 0.1, 0.38, 0.03, 0.065, 0.46, 0.165, 0.58, 0.128, 0.952, 0.301, 0.51, 0.28, 0.327, 0.4)
+      wing('#e0b42b', 0.127, 0.37, 0.056, 0.091, 0.456, 0.189, 0.298, 0.36)
+      wing('#fff3bc', 0.09, 0.129, 0.302, 0.35, 0.459, 0.19)
+      wing('#818c93', 0.27, 0.314, 0.59, 0.145, 0.892, 0.28, 0.519, 0.24)
+      wing('#e6f4fb', 0.59, 0.145, 0.89, 0.28, 0.563, 0.216)
+      wing('#35232d', 0.338, 0.28, 0.58, 0.213, 0.534, 0.247)
+      g.restore()
+      title(g, w * 0.48, h * 0.444, w * 0.54, h * 0.109, 'Traca', cream, black)
+      title(g, w * 0.5, h * 0.637, w * 0.85, h * 0.18, 'Pájaro', '#f25132', black)
+      title(g, w * 0.46, h * 0.804, w * 0.42, h * 0.072, '40 truenos', cream, black)
+    } else {
+      for (let i = 0; i < 3; i++) {
+        g.save()
+        g.translate(w * (0.42 + 0.156 * i), h * 0.927)
+        g.rotate(0.22 * i - 0.263)
+        g.fillStyle = ['#ffd627', '#64b045', '#e83929'][i]
+        g.fillRect(0, -0.309 * h, w * 0.121, h * 0.33)
+        g.fillStyle = '#fff6d2'
+        g.fillRect(w * 0.026, -0.307 * h, w * 0.018, h * 0.273)
+        star(g, 0.065 * w, -h * 0.322, h * 0.062, '#fff4b6')
+        g.restore()
+      }
+      title(g, w * 0.48, h * 0.247, w * 0.763, h * 0.152, 'Traca 20', '#ffdb1e', black)
+      title(g, w * 0.506, h * 0.46, w * 0.831, h * 0.203, 'Chinos', '#ffe43b', black)
+    }
+    g.fillStyle = '#b8c344'
+    g.fillRect(0, 0.881 * h, w, h * 0.12)
+    band(g, w * 0.45, h * 0.937, w * 0.65, h * 0.051, 'TRACA   •   AFTERFLARE', '#241a2d')
+    g.lineWidth = 0.043 * h
+    g.strokeStyle = '#fff9e6'
+    g.strokeRect(0, 0, w, h)
+  }
+  g.restore()
+}
+
 export function printPanel(p: Product, face: Panel, ratio: number) {
   const canvas = document.createElement('canvas')
   const vertical = ratio < 0.73
@@ -428,6 +609,7 @@ export function printPanel(p: Product, face: Panel, ratio: number) {
   g.fillStyle = gradient
   g.fillRect(0, 0, w, h)
   if (back) reverse(g, p, w, h, base, accent)
+  else if (p.kind === 'chain' && id !== 'traca' && id !== 'traca-corta') chains(g, p, w, h, face, rand)
   else {
     if (wood) timber(g, w, h, rand)
     else if (['storm', 'roncador', 'thunder', 'trueno-rojo'].includes(id)) {
@@ -435,7 +617,7 @@ export function printPanel(p: Product, face: Panel, ratio: number) {
       g.fillStyle = id === 'roncador' ? black : tint
       g.fillRect(0, 0, w, h)
       bolts(g, w, h, tint, rand)
-    } else if (id === 'traca' || id === 'apocalypse') {
+    } else if (p.kind === 'chain' || id === 'apocalypse') {
       city(g, w, h, rand, id === 'apocalypse')
     } else {
       const gold = id === 'estrellas'
@@ -483,7 +665,14 @@ export function printPanel(p: Product, face: Panel, ratio: number) {
                     : accent
       const edge = wood ? '#ccb7a4' : cream
       const long = aspect > 4
-      const name = id === 'traca' ? 'Traca valenciana' : id === 'estrellas' ? 'Bengalas de estrellas' : words
+      const name =
+        p.kind === 'chain'
+          ? id === 'traca-corta'
+            ? 'Traca valenciana 10'
+            : 'Traca valenciana'
+          : id === 'estrellas'
+            ? 'Bengalas de estrellas'
+            : words
       if (wood && face === 'spine') {
         title(g, w * 0.328, h * 0.498, w * 0.606, h * 0.56, '10 Cartuchos', '#ef3024', '#2c100f')
         title(g, w * 0.814, h * 0.49, w * 0.31, h * 0.624, 'Nitro', '#ab9b88', '#ded2bd', true)

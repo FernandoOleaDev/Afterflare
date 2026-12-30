@@ -60,6 +60,7 @@ import { renderProductIcon } from './products'
 import { catalog as products, familyName } from './catalog'
 import { assetURL } from './assets'
 import { capture } from './record'
+import type { Pattern } from './batch'
 import type { View } from './camera'
 import { simulator } from './simulator'
 
@@ -93,6 +94,8 @@ function cameraMenu(show: boolean) {
 }
 function viewChanged(next: View) {
   view = next
+  if (next === 'ignite') quantity = 1
+  refreshBatch()
   const manual = view === 'ignite'
   const names = { home: 'Cámara', walk: 'Libre', follow: 'Seguimiento', orbit: 'Órbita', ignite: 'Mechero' }
   $('#viewname', names[view])
@@ -272,7 +275,7 @@ rate.onclick = () => {
   playback(paused)
 }
 const wrap = (idx: number) => (idx + n) % n
-const img = (i: number) => (i === products.length ? designImage : assetURL('icons/' + catalog[i].id + '.png'))
+const img = (i: number) => (i === products.length ? designImage : assetURL('icons/' + catalog[i].id + '.webp'))
 
 function card(i: number, shortcut = 0) {
   const b = document.createElement('button')
@@ -322,7 +325,34 @@ function fitRack() {
   if (wrap(selected - start) >= count) start = selected
   drawRack()
 }
+let quantity = 1,
+  layout: Pattern = 'throw'
+const tools = get('#batch-tools')
+const layouts = document.querySelectorAll<HTMLButtonElement>('[data-layout]')
+function refreshBatch() {
+  const { kind } = catalog[selected],
+    chain = kind === 'chain'
+  tools.hidden = busy || view === 'ignite' || (!chain && kind !== 'cracker')
+  if (tools.hidden) return
+  $('#quantity', quantity + ' ' + (chain ? 'traca' : 'petardo') + (quantity > 1 ? 's' : ''))
+  button('#minus-pack').disabled = quantity === 1
+  button('#plus-pack').disabled = quantity >= (chain ? 3 : 8)
+  get('#layouts').hidden = chain
+  for (const el of layouts) press(el, layout === el.dataset.layout)
+}
+function arrange(n: number, next = layout) {
+  if (!game || tools.hidden || game.lab.active || !Number.isInteger(n)) return
+  quantity = Math.min(catalog[selected].kind === 'chain' ? 3 : 8, Math.max(1, n))
+  layout = next
+  game.arrange(quantity, next)
+  refreshBatch()
+}
+button('#minus-pack').onclick = () => arrange(quantity - 1)
+button('#plus-pack').onclick = () => arrange(quantity + 1)
+for (const el of layouts) el.onclick = () => arrange(quantity, el.dataset.layout as Pattern)
 function select(index: number) {
+  quantity = 1
+  layout = 'throw'
   selected = wrap(index)
   const p = catalog[selected]
   gallery.updateActive()
@@ -334,6 +364,8 @@ function select(index: number) {
   }
   for (const el of rack.children) press(el, (el as HTMLElement).dataset.id === p.id)
   game?.choose(p)
+  if (game && view === 'home' && ['cracker', 'chain', 'smoke', 'fountain'].includes(p.kind)) change('follow')
+  refreshBatch()
   if (document.activeElement instanceof HTMLElement && !keyboard) document.activeElement.blur()
 }
 
@@ -360,6 +392,7 @@ const openLibrary = gallery.libraryOpen,
   openInfo = gallery.infoOpen
 function setBusy(next: boolean) {
   busy = next
+  refreshBatch()
   if (busy && paused) playback(false)
   aim.hidden = busy || view !== 'ignite'
   if (busy) message('')
@@ -487,6 +520,10 @@ function openScene() {
   const ground = ['chain', 'smoke', 'cracker', 'fountain', 'spinner'].includes(catalog[index].kind)
   if (ground) light(true)
   change('follow')
+  const query = new URLSearchParams(location.search)
+  const mode = query.get('modo')
+  if (mode || query.has('cantidad'))
+    arrange(Number(query.get('cantidad') || 1), mode === 'monton' ? 'pile' : mode === 'fila' ? 'row' : 'throw')
 }
 window.addEventListener('hashchange', openScene)
 get('#browse').onclick = openLibrary
@@ -541,7 +578,11 @@ canvas.onpointerup = (e) => {
   if (!preventLaunch && !drag.looking && view !== 'ignite' && !busy) {
     if (e.button === 2 || e.shiftKey) {
       game?.place(e.clientX / innerWidth, e.clientY / innerHeight)
-      message('Pieza colocada · L para encender con el mechero')
+      message(
+        quantity > 1
+          ? 'Grupo colocado · Espacio para encender'
+          : 'Pieza colocada · L para encender con el mechero',
+      )
     } else if (e.button === 0) game?.launch(e.clientX / innerWidth, e.clientY / innerHeight)
   }
   drag = undefined
@@ -605,6 +646,11 @@ window.onkeydown = (e) => {
     }
     return
   }
+  if (!tools.hidden && ['+', '=', '-'].includes(e.key) && !(e.target instanceof HTMLInputElement)) {
+    e.preventDefault()
+    if (!e.repeat) arrange(quantity + (e.key === '-' ? -1 : 1))
+    return
+  }
   if (e.code === 'KeyB' && !e.repeat) {
     enterLab()
     return
@@ -650,7 +696,7 @@ installEditor((p) => {
   try {
     designImage = renderProductIcon(p, 240)
   } catch {
-    designImage = assetURL('icons/color-show.png')
+    designImage = assetURL('icons/color-show.webp')
   }
   start = slot
   drawRack()

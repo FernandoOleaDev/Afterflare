@@ -2,7 +2,7 @@ import * as T from 'three'
 import { centre, site, GranularSurface } from './surface'
 import { stock, N, NX } from './bed'
 import type { Ignition } from '../ignition'
-import type { Ash } from '../world/ash'
+import { Residue } from './residue'
 import type { Flame } from '../world/flame'
 import type { StreetAudio } from '../audio'
 import type { Fireworks } from '../fx'
@@ -11,6 +11,7 @@ export class GrainLab {
   active = false
   mode = 0
   private surface: GranularSurface
+  private residue: Residue
   private pressed = false
   private tap = false
   private orbit = false
@@ -36,12 +37,13 @@ export class GrainLab {
     private audio: StreetAudio,
     private fx: Fireworks,
     private glow: T.PointLight,
-    private ash: Ash,
     private ignition: Ignition,
     private flames: Flame[],
     private resetEffects: () => void,
   ) {
     this.surface = new GranularSurface(scene)
+    this.residue = new Residue(this.surface.bed)
+    this.surface.root.add(this.residue.mesh)
     const handle = (e: PointerEvent) => {
       if (!this.active) return
       e.stopImmediatePropagation()
@@ -97,7 +99,7 @@ export class GrainLab {
     return this.surface.root
   }
   get moving() {
-    return this.surface.bed.moving || this.pressed
+    return this.surface.bed.moving || this.residue.active || this.pressed
   }
   private release() {
     this.pressed = this.orbit = false
@@ -107,6 +109,7 @@ export class GrainLab {
   private clear(sample: boolean) {
     this.release()
     this.tap = false
+    this.residue.clear()
     this.resetEffects()
     if (sample) this.surface.bed.sample()
     else this.surface.bed.clear()
@@ -204,7 +207,7 @@ export class GrainLab {
       if (visible < this.flames.length && energy > 0.081)
         this.flames[visible++].burn(at, 0.052 + energy * 0.107, dt, wind, energy * 1.24)
       this.fx.granules(at, dt, energy, type.glow, type.smoke, type.spray, type.haze)
-      if (Math.random() < dt * energy * 8) this.ash.emit(at, 1, '#59535b', 0.11, 0.7)
+      this.residue.lift(i, energy, dt)
     }
     while (visible < this.flames.length) this.flames[visible++].off()
   }
@@ -241,12 +244,14 @@ export class GrainLab {
       prev.copy(p)
     } else this.previous.set(-1, -1)
     this.tap = false
-    if (b.moving) {
-      b.step(dt, wind.x, wind.z)
+    const changing = b.moving || this.residue.active
+    if (b.moving) b.step(dt, wind.x, wind.z)
+    this.emit(dt, wind)
+    if (changing) {
+      this.residue.step(dt, wind)
       s.sync()
       this.readout()
       this.dirty = true
     }
-    this.emit(dt, wind)
   }
 }

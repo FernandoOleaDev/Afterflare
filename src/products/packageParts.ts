@@ -170,7 +170,7 @@ export function carton(parent: T.Group, p: Product, w: number, h: number, d: num
 
 // Clear, crinkled PET with an analytic studio reflection. Reflections follow
 // the eye and the surface normal, so they also work in the thumbnail rig.
-function film() {
+function film(clear = false) {
   const m = new T.MeshStandardMaterial({
     roughness: 0.23,
     metalness: 0.09,
@@ -180,6 +180,7 @@ function film() {
     side: T.DoubleSide,
   })
   m.forceSinglePass = true
+  m.customProgramCacheKey = () => (clear ? 'wrap' : 'blister')
   m.onBeforeCompile = (shader) => {
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <opaque_fragment>',
@@ -192,7 +193,7 @@ function film() {
       float right=exp(-65.*pow(abs(x-.59),2.));
       float key=.64*left+.21*right+.46*exp(-190.*pow(abs(reflected.y-.71),2.));
       outgoingLight=vec3(.57,.71,.86)+key*.41;
-      diffuseColor.a=clamp(.052+key*.55+grazing*.22,.038,.72);
+      diffuseColor.a=clamp(.052+key*.55+grazing*.22,.038,.72)*${clear ? '.43' : '1.'};
       #include <opaque_fragment>
     `,
     )
@@ -274,4 +275,182 @@ export function lid(parent: T.Group, w: number, d: number, y: number, color: str
     0,
   )
   slab(parent, w, 0.022, d, color, 0, y - 0.011, 0, 0.005)
+}
+
+// A soft folded packet with a printed square pasted over the creased stock.
+// Both sides follow the same deformation, so the lettering hugs the paper.
+function foldedPacket(parent: T.Group, p: Product) {
+  const bird = p.id === 'traca-pajaro'
+  const h = bird ? 0.79 : 1
+  const d = bird ? 0.125 : 0.151
+  const stock = new T.BoxGeometry(1, h, d, 96, 96, 8)
+  const core = new T.Vector3(),
+    curve = new T.Vector3()
+  const inset = new T.Vector3(0.471, h * 0.5 - 0.029, d * 0.5 - 0.029)
+  const min = inset.clone().negate()
+  function wave(x: number, y: number) {
+    const fold = sin(x * 14 + y * 7) * 0.006 + sin(x * 36 - y * 11) * 0.0028
+    const seam = sin(x * 131 - y * 9) * sin(y * 65 + x * 22)
+    const pressure = Math.min(1, Math.pow(2 * x, 8) + Math.pow((2 * y) / h, 8))
+    return fold + pressure * (seam * 0.009 + 0.006 * sin(y * 76 + x * 47))
+  }
+  const ridge = stock.attributes.position
+  for (let i = 0; i < ridge.count; i++) {
+    curve.fromBufferAttribute(ridge, i)
+    core.copy(curve).clamp(min, inset)
+    const { x, y, z } = curve.sub(core).normalize().multiplyScalar(0.029).add(core)
+    ridge.setXYZ(i, x + 0.005 * sin(y * 12), y + 0.005 * cos(x * 18), z + wave(x, y))
+  }
+  stock.computeVertexNormals()
+  const red = new T.MeshStandardMaterial({ color: '#a21128', roughness: 0.43 })
+  add(parent, stock, red, 0, h * 0.5, 0)
+  for (const s of [-1, 1]) {
+    const face = new T.PlaneGeometry(0.881, 0.892 * h, 72, 72)
+    const v = face.attributes.position
+    for (let i = 0; i < v.count; i++) {
+      const x = v.getX(i),
+        y = v.getY(i)
+      v.setZ(i, wave(x * s, y) * s + 0.006 + 0.011 * Math.pow(Math.abs(x) * 2.22, 7))
+    }
+    face.computeVertexNormals()
+    const label = add(parent, face, ink(p, s > 0 ? 'front' : 'back', 0.881 / (0.892 * h)), 0, h * 0.5, s * d * 0.5)
+    label.rotation.y = s > 0 ? 0 : pi
+    const ridge = new T.TubeGeometry(
+      new T.CatmullRomCurve3(
+        Array.from({ length: 24 }, (_, j) => {
+          const x = 0.948 * (j / 23 - 0.5),
+            y = s * (h * 0.5 - 0.021)
+          return new T.Vector3(x, y + 0.005 * cos(x * 18), d * 0.39 + wave(x, y))
+        }),
+      ),
+      64,
+      0.003,
+      6,
+    )
+    add(parent, ridge, '#6d1922', 0, h * 0.5, 0)
+  }
+}
+
+// Concentric crushed paper ends under the circular label. Each ring has a
+// different population. Slight radial runout breaks the mechanical grid.
+function spool(parent: T.Group, p: Product) {
+  const large = p.id === 'luz-5000'
+  const h = large ? 0.274 : 0.381,
+    cover = large ? 0.213 : 0.354
+  const side = ink(p, 'front', Math.PI / h / 3)
+  side.map!.wrapS = T.RepeatWrapping
+  side.map!.repeat.x = 3
+  const outside = new T.CylinderGeometry(0.496, 0.497, h * 0.965, 192, 15, true, -pi)
+  const surface = outside.attributes.position
+  for (let i = 0; i < surface.count; i++) {
+    const a = outside.attributes.uv.getX(i) * 2 * pi
+    const y = surface.getY(i)
+    const r = 1 + 0.0018 * Math.cos(21 * a + 16 * y) + 0.0023 * Math.sin(a * 7 - 4 * y)
+    surface.setXYZ(i, surface.getX(i) * r, y + 0.0011 * sin(a * 13), surface.getZ(i) * r)
+  }
+  outside.computeVertexNormals()
+  const shadow = large ? '#63231e' : '#501723'
+  add(parent, new T.CylinderGeometry(0.494, 0.494, h, 148), shadow, 0, h * 0.5, 0)
+  add(parent, outside, side, 0, h * 0.49, 0)
+  // Place the repeating print on the cylinder, respecting its seam.
+  const positions: number[] = [],
+    colors: number[] = [],
+    triangles: number[] = []
+  const color = new T.Color(large ? '#ac3925' : '#922935')
+  const rows = large ? 15 : 5
+  const spacing = (0.496 - cover + 0.01) / rows
+  const vertex = (a: number, r: number, y: number, brightness: number) => {
+    positions.push(sin(a) * r, y, cos(a) * r)
+    colors.push(color.r * brightness, color.g * brightness, color.b * brightness)
+  }
+  for (let j = 0; j < rows; j++) {
+    const radius = 0.496 - spacing * (j + 0.5)
+    const count = Math.floor((pi * 2 * radius) / spacing)
+    for (let i = 0; i < count; i++) {
+      const base = positions.length / 3,
+        a = (2 * pi * (i + 0.083 * j)) / count,
+        tick = pi / count
+      const light = 0.63 + 0.42 * sin(i * 131 + j * 39) ** 2
+      const lift = 0.006 + 0.0025 * cos(16 * i + j * 14)
+      for (let k = 0; k < 8; k++) {
+        const angle = a + tick * 0.94 * cos((k * pi) / 4 + 0.37)
+        const r = radius + spacing * 0.48 * sin((k * pi) / 4 + 0.37)
+        const rim = 0.001 * sin(k * 20 + i * 9)
+        vertex(angle, r, -0.009, 0.61 * light)
+        vertex(angle, r, lift + rim, light)
+        vertex(
+          a + (angle - a) * 0.64,
+          radius + (r - radius) * 0.61,
+          lift + 0.002 + rim,
+          light * (1.07 + 0.15 * sin(k * 7)),
+        )
+      }
+      vertex(a, radius, lift - 0.0002, light * 0.63)
+      for (let k = 0; k < 8; k++) {
+        const f = base + k * 3,
+          t = base + ((k + 1) % 8) * 3
+        triangles.push(
+          f,
+          f + 1,
+          t,
+          t,
+          f + 1,
+          t + 1,
+          f + 1,
+          f + 2,
+          t + 1,
+          t + 1,
+          f + 2,
+          t + 2,
+          f + 2,
+          base + 24,
+          t + 2,
+        )
+      }
+    }
+  }
+  const paper = new T.BufferGeometry()
+  paper.setAttribute('position', new T.Float32BufferAttribute(positions, 3))
+  paper.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
+  paper.setIndex(triangles)
+  paper.computeVertexNormals()
+  add(
+    parent,
+    paper,
+    new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.58, side: T.DoubleSide }),
+    0,
+    h,
+    0,
+  )
+  const seal = add(parent, new T.CircleGeometry(cover, 124), ink(p, 'board', 1), 0, h + 0.012, 0)
+  seal.rotation.x = -pi * 0.5
+  const underside = add(parent, new T.CircleGeometry(0.476, 92), ink(p, 'back', 1), 0, -0.0001, 0)
+  underside.rotation.x = pi * 0.5
+  // Catch a grazing studio highlight without tinting the paper underneath.
+  const skin = film(true)
+  add(parent, new T.CylinderGeometry(0.499, 0.499, h + 0.017, 168), skin, 0, h * 0.5 + 0.005, 0)
+}
+
+export function stringPack(set: T.Group, p: Product) {
+  switch (p.id) {
+    case 'traca-pajaro':
+    case 'traca-chinos':
+      foldedPacket(set, p)
+      break
+    case 'traca-bambi':
+      carton(set, p, 1, 0.594, 0.161)
+      break
+    case 'traca-corta':
+      carton(set, p, 1, 0.107, 0.099)
+      break
+    case 'luz-500':
+      carton(set, p, 1, 0.11, 0.286)
+      break
+    case 'luz-1500':
+    case 'luz-5000':
+      spool(set, p)
+      break
+    default:
+      carton(set, p, 1, 0.132, 0.115)
+  }
 }

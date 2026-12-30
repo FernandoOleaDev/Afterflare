@@ -1,3 +1,4 @@
+import { foil } from './products/foil'
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {
@@ -394,7 +395,7 @@ function spinner(prop: Prop, product: Product, print: Surface) {
 }
 
 function chain(prop: Prop, product: Product, print: THREE.MeshStandardMaterial) {
-  garland(prop.group, 0, 0, product.shots, product.wrap, prop.detailed, print)
+  garland(prop.group, 0, 0, product.shots, product.wrap, prop.detailed, print, product.id)
 }
 
 function sparkler(prop: Prop, print: Surface) {
@@ -486,8 +487,63 @@ function cracker(prop: Prop, product: Product, print: THREE.MeshStandardMaterial
   print.side = THREE.DoubleSide
   print.roughness = 0.81
   print.vertexColors = true
+  if (product.id === 'bola-atomica') {
+    print.metalness = 0.54
+    print.roughness = 0.37
+    print.flatShading = true
+    const ball = prop.part(foil(prop.detailed), print, 0, 0.32, 0)
+    mark(ball, 'origin')
+    ball.userData.finish = 0.125
+    for (let i = 0; i < 4; i++) prop.trim(0.648 + i * 0.012, 0.065 - 0.003 * i, 0.009, '#b9b5b4')
+    prop.cord(
+      [
+        [0, 0.665, 0],
+        [0.015, 0.747, 0],
+        [0.084, 0.793, 0.02],
+        [0.176, 0.844, 0.017],
+      ],
+      0.016,
+    )
+    return
+  }
+  if (product.id === 'chen-chins') {
+    print.vertexColors = false
+    const tube = prop.tube(0.005, 0.735, 0.085, print, 0.085, true)
+    tube.userData.finish = 0.125
+    mark(tube, 'origin')
+    prop.card(0.006, 0.085, '#695041', true)
+    prop.card(0.742, 0.085, '#5b402a')
+    prop.lip(0.004, 0.085, '#ab8563', true)
+    prop.lip(0.739, 0.085, '#bb956e')
+    prop.cord(
+      [
+        [0, 0.737, 0],
+        [-0.016, 0.847, 0.008],
+        [-0.017, 0.94, 0.011],
+        [-0.029, 1.04, 0.015],
+      ],
+      0.0125,
+    )
+    return
+  }
   const index = product.id === 'nitro' ? 0 : product.id === 'storm' ? 1 : -1
-  const sleeve = prop.part(gatheredSleeve(prop.detailed, index), print, 0, 0.4075, 0)
+  const kraft = product.id === 'mega-folloneros',
+    ochre = product.id === 'terminators'
+  const g = gatheredSleeve(prop.detailed, ochre ? 2 : index)
+  if (kraft || ochre) {
+    const p = g.attributes.position
+    for (let i = 0; i < p.count; i++) {
+      const y = p.getY(i)
+      const shoulder = Math.max(0, y - 0.2) * 3.2
+      const scale = kraft ? 0.535 + 0.16 * shoulder : 0.681 + 0.1 * shoulder
+      p.setXYZ(i, p.getX(i) * scale, y, p.getZ(i) * scale)
+    }
+    g.computeVertexNormals()
+  }
+  const sleeve = prop.part(g, print, 0, 0.4075, 0)
+  if (ochre || kraft)
+    for (let i = 0; i < 5; i++)
+      prop.trim(0.787 + i * 0.007, 0.036 + i * 0.0018, 0.0057, kraft ? '#966b49' : '#e2cb92')
   sleeve.userData.finish = 0.125
   mark(sleeve, 'origin', 0, 0.102, 0)
   const glue = new THREE.MeshStandardMaterial({ color: '#644730', roughness: 0.84, vertexColors: true })

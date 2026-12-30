@@ -29,7 +29,7 @@ try {
     if (resp.status() >= 400) faults.push(resp.url())
   })
   await page.goto(url)
-  await page.waitForSelector('#launch:enabled', { timeout: 20000 })
+  await page.waitForSelector('#launch:enabled', { timeout: 45000 })
   const cpu = await page.evaluate(() => {
     const gl = document.querySelector('#scene').getContext('webgl2')
     const info = gl.getExtension('WEBGL_debug_renderer_info')

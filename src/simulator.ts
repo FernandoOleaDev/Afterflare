@@ -1,4 +1,4 @@
-import { software } from './world/device'
+import { readyCanvas, software } from './world/device'
 import { Instruments } from './instruments'
 import { Smoke } from './fluid/volume'
 import * as T from 'three'
@@ -36,6 +36,7 @@ export async function simulator(
   viewChanged: (view: View) => void,
   meter: (heat: number) => void,
 ) {
+  await readyCanvas(canvas)
   const telemetry = new Instruments()
   const scene = new T.Scene()
   const renderer = new T.WebGLRenderer({ canvas, powerPreference: 'high-performance' })

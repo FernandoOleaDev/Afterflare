@@ -61,8 +61,40 @@ try {
   const total = await page.locator('.grid .card').count()
   assert.equal(total, 32)
   await page.locator('.grid img').evaluateAll((imgs) => Promise.all(imgs.map((img) => img.decode())))
-  await page.locator('[data-group="cracker"]').click()
+  const viewReady = async () =>
+    page.waitForFunction(
+      () => document.querySelector('#poster').hidden && document.querySelector('#model').width > 100,
+      null,
+      { timeout: 16000 },
+    )
+  const choose = async () => page.locator('#choose').click()
+  await viewReady()
+  await snap('catalogo')
+  assert.equal(await page.locator('#photo').getAttribute('src'), null)
+  await page.locator('#find').fill('corazon')
+  assert.equal(await page.locator('.grid .card').count(), 1)
+  await page.locator('#find').fill('no hay nada de esto')
+  assert.ok(await page.locator('#no-results').isVisible())
+  await page.locator('#no-results button').click()
+  await page.locator('#category').selectOption('cracker')
   await page.locator('.grid [data-id="nitro"]').click()
+  await viewReady()
+  assert.equal(await page.locator('[data-variant=pack]').getAttribute('aria-pressed'), 'true')
+  await page.locator('#save-fav').click()
+  await page.locator('#shelf-favs').click()
+  assert.equal(await page.locator('.grid .card').count(), 1)
+  await page.locator('[data-variant=piece]').click()
+  await viewReady()
+  await page.locator('#enlarge').click()
+  await page.locator('#model').focus()
+  await page.keyboard.press('ArrowRight')
+  await page.keyboard.press('+')
+  await page.keyboard.press('Escape')
+  await page.waitForSelector('#library[open]:not(.wide)')
+  await page.locator('#reset-view').click()
+  await choose()
+  assert.equal(await page.locator('#pin').getAttribute('aria-pressed'), 'true')
+  await page.locator('#pin').click()
   await page.waitForTimeout(600)
   await page.mouse.click(800, 530)
   await page.waitForSelector('#launch.stop')
@@ -91,6 +123,9 @@ try {
   await page.waitForSelector('#launch:not(.stop)', { timeout: cpu ? 60000 : 10000 })
   await page.keyboard.press('i')
   await page.waitForSelector('#info[open]')
+  await viewReady()
+  assert.equal(await page.locator('#name').textContent(), 'Nitro')
+  await snap('ficha')
   await page.keyboard.press('Escape')
   await page.keyboard.press('m')
   assert.equal(await page.locator('#sound').getAttribute('aria-pressed'), 'false')
@@ -98,6 +133,7 @@ try {
   await page.locator('#night').click()
   await page.locator('#browse').click()
   await page.locator('.grid [data-id="corazon"]').click()
+  await choose()
   await page.keyboard.press('Space')
   await page.waitForSelector('#launch.stop')
   await page.keyboard.press('j')
@@ -110,6 +146,7 @@ try {
   await page.keyboard.press('2')
   await page.locator('#browse').click()
   await page.locator('.grid [data-id="nitro"]').click()
+  await choose()
   await page.locator('#day').click()
   await page.locator('#ignite').click()
   await page.mouse.move(964, 395)
@@ -177,13 +214,21 @@ try {
   await snap('mobile')
   const box = await page.locator('#breeze').boundingBox()
   assert.ok(box.x >= 0 && box.x + box.width <= 390)
+  await page.keyboard.press('Escape')
+  await page.locator('#browse').click()
+  await page.locator('.grid [data-id="petra"]').click()
+  await viewReady()
+  await page.locator('#catalog-back').click()
+  await page.locator('.grid [data-id="color-show"]').click()
+  await choose()
+  assert.equal(await page.locator('#current').textContent(), 'Color Show')
   assert.deepEqual(faults, [])
   console.log(
     'Chrome WebGL OK · ' +
       url +
       ' · ' +
       total +
-      ' icons, filters, light, launches, wind, sound, manual ignition, slow motion, pause, orbit, cameras, workshop and mobile panels',
+      ' icons, showroom, packs, favorites, filters, light, launches, wind, sound, manual ignition, slow motion, pause, orbit, cameras, workshop and mobile panels',
   )
   if (!remote) {
     const flow = await page.evaluate(async () => (await import('/scripts/flow.mjs')).checkFlow())

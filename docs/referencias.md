@@ -1,5 +1,7 @@
 # Referencias visuales de Afterflare
 
+Para la forma, la presentación comercial y las fotografías, consulta [Piezas y envases](productos.md).
+
 Las fichas de [Petardos CM](https://petardoscm.com/catalogo/) y Petardos Online sirven para identificar efectos que se comercializan en España. El aspecto de los modelos, la escala de la calle, el sonido y las trayectorias son interpretaciones del juego. Hay secuencias abreviadas para poder probar varias piezas seguidas. Las duraciones de las fuentes comerciales que figuran aquí corresponden a sus demostraciones.
 
 ## Comparación con el catálogo

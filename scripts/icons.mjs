@@ -19,7 +19,13 @@ let browser
 try {
   await server.listen()
   const { port } = server.httpServer.address()
-  browser = await chromium.launch({ channel: 'chrome', headless: true })
+  browser = await chromium.launch({
+    channel: 'chrome',
+    headless: true,
+    args: process.env.AFTERFLARE_CPU
+      ? ['--use-angle=swiftshader', '--disable-skia-graphite', '--disable-features=SkiaGraphite']
+      : [],
+  })
   const page = await browser.newPage()
   // Keep the studio independent of game startup, audio and asset loading.
   await page.route('**/studio.html', (route) =>
@@ -28,26 +34,51 @@ try {
       body: '<!doctype html><meta charset="utf-8"><title>Afterflare</title>',
     }),
   )
+  const errors = []
+  page.on('pageerror', (e) => errors.push(String(e)))
   page.on('console', (msg) => {
-    if (msg.type() === 'error') console.error(msg.text())
+    if (msg.type() === 'error') errors.push(msg.text())
   })
   await page.goto(`http://127.0.0.1:${port}/studio.html`)
   const files = await page.evaluate(async () => {
     const { catalog } = await import('/src/catalog.ts')
-    const { renderProductIcon, disposeIconRenderer } = await import('/src/products.ts')
-    try {
-      return catalog.map((item) => [item.id, renderProductIcon(item, 240)])
-    } finally {
-      disposeIconRenderer()
+    const { Studio } = await import('/src/studio.ts')
+    const { hasPackage } = await import('/src/products/package.ts')
+    const viewport = document.createElement('canvas'),
+      result = document.createElement('canvas')
+    result.width = 384
+    result.height = 288
+    const ctx = result.getContext('2d', { willReadFrequently: true })
+    ctx.imageSmoothingQuality = 'high'
+    const studio = await Studio.make(viewport, true)
+    studio.size(1152, 864)
+    const icons = []
+    for (const product of catalog) {
+      for (const pack of hasPackage(product) ? [false, true] : [false]) {
+        studio.display(product, pack)
+        studio.render()
+        ctx.clearRect(0, 0, result.width, result.height)
+        ctx.drawImage(viewport, 0, 0, result.width, result.height)
+        const pixels = ctx.getImageData(0, 0, result.width, result.height).data
+        let count = 0
+        for (let i = 3; i < pixels.length; i += 4) if (pixels[i] > 80) count++
+        if (count < 300) throw new Error('Empty image for ' + product.id)
+        const name = product.id + (pack ? '-pack.webp' : '.png')
+        icons.push([name, result.toDataURL(pack ? 'image/webp' : 'image/png', 0.96)])
+        studio.clear()
+      }
     }
+    return icons
   })
+  if (errors.length) throw new Error(errors.join('\n').slice(0, 2000))
   await mkdir(icons, { recursive: true })
   const ids = new Set()
   for (const [id, url] of files) {
-    if (!/^[a-z0-9-]+$/.test(id) || ids.has(id)) throw new Error(`Invalid icon name: ${id}`)
+    if (!/^[a-z0-9-]+\.(png|webp)$/.test(id) || ids.has(id)) throw new Error(`Invalid icon name: ${id}`)
     ids.add(id)
-    if (!url.startsWith('data:image/png;base64,')) throw new Error(`Rendering failed: ${id}`)
-    await writeFile(new URL(`${id}.png`, icons), Buffer.from(url.split(',')[1], 'base64'))
+    if (!url.startsWith('data:image/' + id.split('.').pop() + ';base64,'))
+      throw new Error(`Rendering failed: ${id}`)
+    await writeFile(new URL(id, icons), Buffer.from(url.split(',')[1], 'base64'))
   }
   console.log(`Rendered ${ids.size} product icons in public/icons`)
 } finally {

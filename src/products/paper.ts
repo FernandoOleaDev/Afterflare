@@ -285,3 +285,129 @@ export function socket(radius: number, height: number) {
   patch.computeVertexNormals()
   return patch
 }
+
+// A continuous kraft sleeve. A compressed paper tail has two flat lips;
+// the waist twists while the central ink plate stays comparatively taut.
+export function gatheredSleeve(detailed: boolean, variant: number) {
+  const sections = detailed ? 132 : 36
+  const shape = new T.CylinderGeometry(0.213, 0.213, 0.815, detailed ? 132 : 48, sections, true, -PI)
+  const { position: p, uv } = shape.attributes
+  const tint = new Float32Array(p.count * 3)
+  const { smoothstep } = T.MathUtils
+  const neck = 0.304 + 0.018 * variant
+  for (let i = 0; i < p.count; i++) {
+    const u = uv.getX(i)
+    const v = uv.getY(i)
+    const a = turn * (u - 0.5)
+    const opening = 1 - smoothstep(v, neck - 0.158, neck + 0.025)
+    const wrap = smoothstep(v, neck + 0.007, neck + 0.124)
+    const shoulder = smoothstep(v, 0.874, 1)
+    const twist = sin(9 * a + 3 * sin(a * 2) + 11 * v)
+    const gathered = sin(a * 23 + v * 5) * 0.8 + cos(13 * a - v * 8) * 0.6
+    const wrinkle = sin(a * 13 + 1.3 * sin(6 * a) + v * 27) * sin(a * 3 + 9 * v)
+    const seam = exp(-134 * Math.abs(u - 0.357 + 0.01 * v))
+    const fold = exp(-36 * Math.abs(v - 0.54 - 0.17 * sin(3 * a + variant)))
+    const width = 0.054 + 0.143 * wrap + 0.184 * opening - 0.162 * shoulder
+    const stress = 0.035 + 0.69 * (1 - wrap) + 0.69 * shoulder
+    const r = width * (1 + 0.066 * stress * gathered + 0.013 * wrinkle + 0.018 * seam - 0.018 * fold)
+    const theta = a + (0.68 + 0.15 * variant) * (1 - wrap) + 0.46 * shoulder
+    const x = r * sin(theta)
+    const z = r * cos(theta) * (1 - 0.83 * opening) + 0.017 * opening * sin(x * 43 + v * 7)
+    const h =
+      0.815 * (v - 0.5) + 0.011 * stress * twist + 0.004 * shoulder * gathered + 0.008 * opening * sin(a * 41)
+    p.setXYZ(i, x + 0.009 * opening * sin(13 * v), h, z)
+    const light = 1 + 0.096 * gathered * stress + 0.046 * wrinkle + 0.096 * seam - 0.152 * fold
+    tint.set([light, light * 0.983, light * 0.949], 3 * i)
+    uv.setXY(i, u + 0.001 * twist, T.MathUtils.clamp((v - neck - 0.099) / (0.901 - neck - 0.114), 0.011, 0.989))
+  }
+  shape.setAttribute('color', new T.BufferAttribute(tint, 3))
+  shape.computeVertexNormals()
+  return shape
+}
+
+// Matched outline for a hexagonal drum and the paper folded over its ends.
+// The zero-angle ray hits the middle of the front face.
+export function facets(mesh: T.BufferGeometry) {
+  const p = mesh.attributes.position
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i),
+      z = p.getZ(i)
+    const a = Math.atan2(x, z)
+    const local = a - (Math.round((a * 3) / PI) * PI) / 3
+    const d = Math.cos(PI / 6) / Math.cos(local)
+    p.setXYZ(i, x * d, p.getY(i), z * d)
+  }
+  mesh.computeVertexNormals()
+}
+
+export function foldedLid(radius: number, detailed: boolean, hexagonal = false) {
+  const rings = [
+    [1, -0.068],
+    [1.003, -0.032],
+    [1, -0.012],
+    [0.995, -0.005],
+    [0.977, 0.001],
+    [0.945, 0.005],
+    [0.89, 0.003],
+    [0.82, 0.003],
+    [0.68, 0.005],
+    [0.55, 0.006],
+    [0.47, 0.007],
+    [0.33, 0.005],
+    [0.18, 0.003],
+    [0.045, 0.001],
+    [0, 0],
+  ]
+  const sections = detailed ? 216 : 48
+  const geo = new T.LatheGeometry(
+    rings.map(([r, y]) => new T.Vector2(radius * r, y)),
+    sections,
+  )
+  const p = geo.attributes.position
+  const colors = new Float32Array(p.count * 3)
+  for (let i = 0; i < p.count; i++) {
+    const a = (turn * Math.floor(i / rings.length)) / sections
+    const [r, y] = rings[i % rings.length]
+    const flute = sin(a * 27 + 5 * r + cos(a * 13)) * sin(a * 15 - 8 * r)
+    const crinkle = 0.57 * cos(17 * a + 2.7 * r) + 0.9 * flute + 0.43 * sin(68 * a - r * 4)
+    const h = crinkle * r * r * (y < -0.01 ? 0.002 : 0.014)
+    const shade = 0.96 + crinkle * r * 0.096
+    p.setY(i, radius * (y + h))
+    colors.set([shade, 0.982 * shade, 0.991 * shade], i * 3)
+  }
+  geo.setAttribute('color', new T.BufferAttribute(colors, 3))
+  if (hexagonal) facets(geo)
+  else geo.computeVertexNormals()
+  return geo
+}
+
+// A small, tileable surface sample generated from the same press marks for
+// colour-independent bump (red) and varnish roughness (green). The macro
+// shader adds heat, abrasion and carbon on top of this stock.
+export function paperGrain() {
+  const size = 256
+  const pixels = new Uint8Array(4 * size * size)
+  let state = 201603
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const i = 4 * (y * size + x)
+      const u = (x * turn) / size,
+        v = (y * turn) / size
+      state = (Math.imul(state, 1664525) + 1013904223) >>> 0
+      const grit = state / 4294967296 - 0.5
+      const ridges = sin(23 * u + 3 * sin(7 * v) + sin(19 * u + 2 * v)) * cos(31 * u + 11 * v)
+      const crease = sin(5 * u + 3 * v + cos(3 * v)) * cos(3 * u + v)
+      pixels[i] = 128 + 53 * grit + 11 * ridges + 6 * crease
+      pixels[i + 1] = 191 + 72 * grit + 15 * ridges + 8 * crease
+      pixels[i + 2] = pixels[i + 3] = 255
+    }
+  }
+  const map = new T.DataTexture(pixels, size, size)
+  map.wrapS = map.wrapT = T.RepeatWrapping
+  map.repeat.set(5, 4)
+  map.generateMipmaps = true
+  map.minFilter = T.LinearMipmapLinearFilter
+  map.magFilter = T.LinearFilter
+  map.needsUpdate = true
+  return map
+}

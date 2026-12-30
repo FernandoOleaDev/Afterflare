@@ -45,6 +45,7 @@ export class SurfaceFire {
   private readonly uv = new T.Vector2()
   private readonly wind = new T.Vector3()
   private readonly attitude = new T.Quaternion()
+  private readonly id: string
   private readonly backing: number
   constructor(
     model: T.Object3D,
@@ -54,6 +55,7 @@ export class SurfaceFire {
     private moveCap: (position: number) => void,
   ) {
     this.prop = model.children[0]
+    this.id = model.name
     this.kind = kind
     this.shots = shots
     this.socket = socket
@@ -61,10 +63,14 @@ export class SurfaceFire {
     this.surface.wrapS = T.RepeatWrapping
     const dims = walls[kind]
     this.bounds = new T.Vector4(...dims)
+    if (this.id === 'kilauea') this.bounds.set(0.079, 0.895, 0.374, 0.374)
+    if (this.id === 'yellowstone') this.bounds.set(0.079, 0.895, 0.235, 0.235)
+    if (this.id === 'amazon') this.bounds.set(0.04, 0.95, 0.1, 0.1)
     if (model.name === 'rafaga') this.bounds.set(...walls.cracker)
     const rows = Math.floor(Math.sqrt(shots)),
       cols = Math.ceil(shots / rows)
     this.size = new T.Vector2(0.54 + 0.18 * cols, 0.38 + 0.17 * rows)
+    if (this.id === 'amazon') this.size.set(0.2, 0.2)
     this.rods = kind === 'sparkler' ? Array.from({ length: 5 }, () => new Textile()) : []
     // Rigid supports retain a carbonized layer. Loose paper tears away.
     this.backing = ['cake', 'smoke', 'sparkler', 'rocket'].includes(kind) ? 0.28 : 0
@@ -131,7 +137,10 @@ export class SurfaceFire {
     this.surface.needsUpdate = true
   }
   port(index: number) {
-    if (this.kind === 'cake') {
+    if (this.id === 'amazon') {
+      this.lid.heat(0.5, 0.5, 10, 1.41)
+      this.heatSkin(Math.random(), 0.99, 6, 0.83)
+    } else if (this.kind === 'cake') {
       const rows = Math.floor(Math.sqrt(this.shots)),
         cols = Math.ceil(this.shots / rows)
       const u = 0.5 + (((index % cols) + 0.5) / cols - 0.5) * (1 - 0.04 / this.size.x)
@@ -166,7 +175,10 @@ export class SurfaceFire {
     const { x: lo, y: hi, z: base, w: rim } = this.bounds
     const a = TAU * (u - 0.5)
     let r = base + (rim - base) * v
-    if (this.kind === 'cake') {
+    if (this.id === 'kilauea') {
+      const facet = TAU / 6
+      r = (base * Math.cos(facet / 2)) / Math.cos(a - Math.round(a / facet) * facet)
+    } else if (this.kind === 'cake' && this.id !== 'amazon') {
       r =
         0.5 *
         Math.min(

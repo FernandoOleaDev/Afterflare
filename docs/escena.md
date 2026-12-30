@@ -1,12 +1,20 @@
 # La calle y los efectos de Afterflare
 
-**Versión 0.4.0** · [Volver al proyecto](../README.md)
+**Versión 0.5.0** · [Volver al proyecto](../README.md)
 
 El barrio del Olivo es un escenario ficticio que Afterflare construye en el navegador. La calzada, las casas, los árboles, los artículos y los restos comparten un sistema de coordenadas 3D. Al caminar junto a una tienda cambia lo que se ve tras el cristal. Al subir con un cohete aparecen las cubiertas, el campanario y las laderas que antes tapaban las fachadas.
 
 La escala, los tiempos, los perfiles de vuelo y las reacciones de los materiales se han ajustado para el juego. La simulación describe el aspecto y el movimiento de los efectos. Sus unidades térmicas y sus parámetros de vuelo carecen de valor predictivo para artículos reales.
 
 ![Primer plano del encendido manual, capturado en Chrome](mechero.webp)
+
+## El visor y las piezas
+
+El [visor 3D](../src/studio.ts) usa una cámara ortográfica, sombras y luces de estudio. La geometría de cada [pieza](../src/products.ts) es la que se coloca en la calle antes de encenderla. El visor crea un ejemplar independiente para poder girarlo sin alterar la posición ni la temperatura del que se está simulando. Al cerrar la ficha se liberan las mallas y texturas de esa copia.
+
+Los [envases](../src/products/package.ts) incluyen estuches con tapas y solapas, cartones troquelados, fundas, blísteres y surtidos. En la vista de una batería cerrada se ve la cubierta de papel. En la pieza se ven las bocas que el juego utiliza durante el disparo. Amazon comparte una única boca entre sus emisiones. La superficie térmica de Kilauea sigue las seis caras del cuerpo y la de Yellowstone, el cilindro.
+
+El [generador de miniaturas](../scripts/icons.mjs) dibuja en WebGL a 1152 × 864 y reduce la imagen con transparencia a 384 × 288. Las [fichas de referencia](productos.md) explican qué pudo comprobarse en fotografías comerciales y qué se interpretó. La comparación de fotografías se activa desde el catálogo y queda separada de las texturas del juego.
 
 ## El barrio, desde el suelo hasta la sierra
 

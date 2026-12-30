@@ -1,10 +1,21 @@
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
-import { carton, creaseLabel, rolledEdge, pressedCard, fray, socket } from './products/paper'
+import {
+  carton,
+  creaseLabel,
+  rolledEdge,
+  pressedCard,
+  fray,
+  socket,
+  gatheredSleeve,
+  paperGrain,
+  foldedLid,
+  facets,
+} from './products/paper'
 import { garland } from './products/garland'
 import { braid, cutEnd } from './products/weave'
 import type { Product } from './catalog'
-import { accent, wingPrint, wrapper } from './products/art'
+import { accent, stock, wingPrint, wrapper } from './products/art'
 
 export { poseChain } from './products/garland'
 
@@ -22,6 +33,20 @@ function paper(texture: THREE.Texture) {
 // Decorative props use local, unitless coordinates. The front of a printed sleeve is always +Z.
 class Prop {
   constructor(readonly detailed: boolean) {}
+  lid(y: number, r: number, color: string, hexagon = false) {
+    const m = new THREE.MeshStandardMaterial({ color, vertexColors: true, roughness: 0.5 })
+    this.part(foldedLid(r, this.detailed, hexagon), m, 0, y, 0).userData.finish = 0.34
+  }
+  trim(y: number, r: number, w: number, color: string) {
+    const trim = this.part(
+      new THREE.TorusGeometry(r, w, this.detailed ? 9 : 5, this.detailed ? 104 : 48),
+      color,
+      0,
+      y,
+      0,
+    )
+    trim.rotation.x = Math.PI / 2
+  }
   group = new THREE.Group()
   palette = new Map<string, THREE.MeshStandardMaterial>()
 
@@ -190,14 +215,23 @@ function cake(prop: Prop, print: Surface, count: number) {
   prop.group.add(rims)
 }
 
-function rocket(prop: Prop, print: Surface, wrap: string) {
-  const shaft = prop.part(
-    new RoundedBoxGeometry(0.035, 0.7, 0.033, 2, prop.detailed ? 0.002 : 0.016),
-    '#deb073',
-    -0.049,
-    0.35,
-    -0.075,
-  )
+function rocket(prop: Prop, print: Surface, product: Product) {
+  const { id } = product
+  const flat = id === 'roncador' || id === 'trueno-rojo' || id === 'carcajada'
+  const color = id === 'color-show'
+  const cap = flat
+    ? id === 'roncador'
+      ? black
+      : stock(product)
+    : color
+      ? '#293b76'
+      : id === 'thunder'
+        ? '#234b87'
+        : id === 'volador'
+          ? '#9c2735'
+          : product.wrap
+  const lower = color ? '#f7d22c' : id === 'trueno-rojo' ? '#962324' : id === 'carcajada' ? '#be1e22' : '#222533'
+  const shaft = prop.part(new RoundedBoxGeometry(0.034, 0.608, 0.032, 2, 0.002), '#deb073', -0.049, 0.304, -0.062)
   shaft.userData.finish = 0.23
   prop.cord(
     [
@@ -208,27 +242,60 @@ function rocket(prop: Prop, print: Surface, wrap: string) {
     ],
     0.012,
   )
-  prop.tube(0.367, 0.058, 0.084, black, 0.105)
-  prop.tube(0.39, 0.418, 0.111, print, 0.111, true)
-  prop.tube(0.379, 0.019, 0.114, gold)
-  prop.tube(0.783, 0.035, 0.114, black)
-  prop.tube(0.797, 0.023, 0.15, gold)
-  prop.tube(0.819, 0.202, 0.154, wrap, 0.005).userData.finish = 0.274
-  prop.tube(0.835, 0.014, 0.145, '#fff3cc', 0.134)
-  prop.lip(0.379, 0.1154, '#c38f48', true)
-  prop.card(0.367, 0.092, '#a77848', true)
-  prop.lip(0.801, 0.15, '#dfa04e')
+  // The sleeve, narrow boot and pressed cap each catch light differently.
+  const collar = flat ? 0.464 : color ? 0.558 : 0.524
+  prop.tube(0.367, collar - 0.349, 0.061, lower, 0.064)
+  prop.trim(0.373, 0.061, 0.003, lower)
+  prop.tube(collar - 0.017, 0.026, 0.064, lower, 0.106)
+  prop.tube(collar, 0.809 - collar, 0.111, print, 0.111, true)
+  prop.lip(collar, 0.111, lower, true)
+  prop.card(0.367, 0.061, '#845e48', true)
+  prop.trim(collar + 0.002, 0.11, 0.003, lower)
+  if (flat) {
+    prop.tube(0.806, 0.019, 0.112, cap)
+    prop.lid(0.826, 0.112, cap)
+    prop.trim(0.818, 0.111, 0.004, cap)
+  } else {
+    prop.tube(0.805, 0.014, 0.114, cap)
+    prop.tube(0.818, id === 'volador' ? 0.133 : 0.113, 0.114, cap, 0.006).userData.finish = 0.274
+    prop.trim(0.818, 0.113, 0.0029, cap)
+    prop.trim(0.804, 0.111, 0.0018, color ? '#be6c65' : '#c3ab8b')
+  }
 }
 
-function fountain(prop: Prop, print: Surface, trim: string) {
-  prop.tube(0, 0.082, 0.463, black, 0.441)
-  prop.tube(0.032, 0.024, 0.469, trim)
-  // A scorched former stays under the printed wrap when it lifts off.
-  if (prop.detailed) prop.tube(0.065, 0.853, 0.401, '#7c5c49', 0.046, true).userData.support = true
-  prop.tube(0.079, 0.816, 0.444, print, 0.055, true)
-  prop.tube(0.891, 0.035, 0.058, gold, 0.052)
-  prop.lip(0.926, 0.053, '#d99c57')
-  prop.card(0.927, 0.053, '#b08260')
+function fountain(prop: Prop, print: Surface, product: Product) {
+  const hexagon = product.id === 'kilauea'
+  if (hexagon || product.id === 'yellowstone') {
+    const r = hexagon ? 0.374 : 0.235
+    const base = prop.tube(0.059, 0.026, r * 1.024, '#ad7f54')
+    const top = prop.tube(0.079, 0.816, r, print, r, true)
+    if (hexagon) {
+      facets(base.geometry)
+      facets(top.geometry)
+    }
+    if (prop.detailed) {
+      const lining = prop.tube(0.069, 0.826, r * 0.961, '#7f5746', r * 0.961, true)
+      if (hexagon) facets(lining.geometry)
+      lining.userData.support = true
+    }
+    prop.lid(0.898, r * 1.03, hexagon ? '#b64236' : '#ac695a', hexagon)
+    prop.tube(0.897, 0.029, 0.035, '#64473a')
+  } else {
+    prop.tube(0, 0.082, 0.463, '#ab5032', 0.441)
+    prop.tube(0.032, 0.024, 0.469, '#efbb17')
+    if (prop.detailed) prop.tube(0.065, 0.853, 0.401, '#7c5c49', 0.046, true).userData.support = true
+    const sleeve = prop.tube(0.079, 0.816, 0.444, print, 0.055, true)
+    // Fit the lettering to a tapered face while leaving the seam fixed.
+    const uv = sleeve.geometry.attributes.uv
+    for (let i = 0; i < uv.count; i++) {
+      const u = uv.getX(i) - 0.5
+      const weight = 1 - THREE.MathUtils.smoothstep(Math.abs(u), 0.12, 0.34)
+      uv.setX(i, 0.5 + u * (1 + weight * (0.5 - uv.getY(i)) * 0.86))
+    }
+    prop.tube(0.891, 0.035, 0.061, '#c4286d', 0.052)
+    prop.lip(0.926, 0.053, '#cd2678')
+    prop.card(0.927, 0.053, '#b71672')
+  }
   prop.cord([
     [0, 0.923, 0],
     [-0.023, 0.975, 0],
@@ -249,52 +316,52 @@ function spinner(prop: Prop, product: Product, print: Surface) {
         ],
         0.02,
       )
-    // Illustrated spinning disc, front towards +Z in the catalogue.
-    const disc = prop.part(new THREE.CylinderGeometry(0.49, 0.49, 0.15, 48), print, 0, 0.49, 0)
+    const disc = prop.part(new THREE.CylinderGeometry(0.49, 0.49, 0.108, 72), print, 0, 0.49, 0)
     disc.rotation.x = Math.PI / 2
-    const ring = prop.part(new THREE.TorusGeometry(0.466, 0.033, 10, 48), gold, 0, 0.49, 0.067)
-    ring.rotation.z = 0.2
-    for (const sign of [-1, 1]) {
-      const eye = prop.part(new THREE.SphereGeometry(0.192, 24, 16), '#ffffef', sign * 0.188, 0.51, 0.092)
-      eye.scale.z = 0.3
-      const center = prop.part(
-        new THREE.SphereGeometry(0.104, 24, 16),
-        black,
-        sign * 0.15,
-        0.51 + sign * 0.055,
-        0.146,
-      )
-      center.scale.z = 0.22
-      prop.part(
-        new THREE.SphereGeometry(0.036, 12, 12),
-        '#ffffff',
-        sign * 0.15 - 0.028,
-        0.54 + sign * 0.055,
-        0.165,
-      )
+    for (const [r, h, tone] of [
+      [0.476, 0.043, '#ffd400'],
+      [0.395, 0.058, '#059dda'],
+      [0.332, 0.064, '#da0c76'],
+    ] as const) {
+      const rim = prop.part(new THREE.TorusGeometry(r, 0.012, 9, 72), tone, 0, 0.49, h)
+      rim.rotation.z = 0.2
     }
+    const crown = prop.part(new THREE.SphereGeometry(0.291, 48, 20), '#ce1366', 0, 0.49, 0.057)
+    crown.scale.z = 0.52
     return
   }
-  const shape = new THREE.Shape()
-    .moveTo(0, 0.31)
-    .lineTo(0.61, 0.036)
-    .quadraticCurveTo(0.95, -0.055, 0.88, 0.342)
-    .bezierCurveTo(1.13, 0.975, 0.99, 1.17, 0.55, 0.9)
-    .lineTo(0, 0.67)
-    .lineTo(0, 0.31)
-  const wing = new THREE.ExtrudeGeometry(shape, { depth: 0.039, bevelEnabled: false })
+  const bee = product.id === 'abejitas'
+  const shape = bee
+    ? new THREE.Shape()
+        .moveTo(0, 0.31)
+        .bezierCurveTo(0.36, 0.113, 0.77, -0.064, 0.84, 0.12)
+        .bezierCurveTo(0.89, 0.271, 0.754, 0.382, 0.565, 0.451)
+        .bezierCurveTo(1.02, 0.468, 1.15, 0.848, 0.847, 0.948)
+        .bezierCurveTo(0.54, 1.07, 0.31, 0.744, 0, 0.624)
+        .lineTo(0, 0.31)
+    : new THREE.Shape().moveTo(0, 0.061).bezierCurveTo(1.37, 0.14, 1.37, 0.838, 0, 0.93).lineTo(0, 0.061)
+  const wing = new THREE.ExtrudeGeometry(shape, {
+    depth: 0.021,
+    bevelEnabled: true,
+    bevelSize: 0.005,
+    bevelThickness: 0.004,
+    bevelSegments: 2,
+    curveSegments: prop.detailed ? 38 : 14,
+  })
   const pattern = paper(wingPrint(product))
   for (const sign of [-1, 1]) {
     const part = prop.part(wing, pattern, 0, 0.06, -0.01)
     part.scale.set(sign * 0.924, 0.82, 1)
-    part.rotation.y = -sign * 0.32
+    part.rotation.y = -sign * (bee ? 0.23 : 0.078)
   }
   prop.tube(0.044, 0.78, 0.154, print, 0.154, true)
-  prop.tube(0, 0.074, 0.158, gold)
+  prop.tube(0, 0.074, 0.158, bee ? '#321e1c' : '#0d535d')
   prop.lip(0.002, 0.1595, '#ca9255', true)
   prop.card(-0.005, 0.154, '#a67850', true)
   if (prop.detailed) prop.tube(-0.008, 0.01, 0.031, black).userData.finish = 0.39
-  prop.tube(0.814, 0.167, 0.159, accent(product), 0.004)
+  prop.tube(0.814, bee ? 0.075 : 0.131, 0.158, accent(product), bee ? 0.14 : 0.053)
+  prop.trim(0.81, 0.157, 0.007, bee ? '#312526' : '#119a7c')
+  if (bee) prop.lid(0.891, 0.141, '#51321a')
   prop.cord([
     [0, 0.016, 0.03],
     [0, -0.061, 0.055],
@@ -341,7 +408,7 @@ function chain(prop: Prop, product: Product, print: Surface) {
 
 function sparkler(prop: Prop, print: Surface) {
   prop.tube(0, 0.54, 0.143, print, 0.143, true)
-  prop.tube(0, 0.022, 0.145, gold)
+  prop.tube(0, 0.022, 0.145, '#bd7537')
   prop.tube(0.519, 0.031, 0.146, black)
   prop.lip(0.549, 0.147, '#845438')
   const rod = new THREE.CylinderGeometry(0.016, 0.017, 0.5, prop.detailed ? 20 : 6, prop.detailed ? 98 : 26)
@@ -361,7 +428,19 @@ function sparkler(prop: Prop, print: Surface) {
     vertices.setXYZ(i, r * vertices.getX(i), height, r * vertices.getZ(i))
   }
   rod.computeVertexNormals()
-  const stick = new THREE.MeshStandardMaterial({ color: '#b5ae9f', flatShading: !prop.detailed })
+  const tone = []
+  for (let i = 0; i < vertices.count; i++) {
+    const grit = 0.24 + 0.69 * Math.abs(Math.sin(127.61 * i) * Math.cos(49.617 * i))
+    tone.push(grit, grit * 0.977, grit * 0.935)
+  }
+  rod.setAttribute('color', new THREE.Float32BufferAttribute(tone, 3))
+  const stick = new THREE.MeshStandardMaterial({
+    color: '#aaa391',
+    vertexColors: true,
+    roughness: 0.74,
+    metalness: 0.22,
+    flatShading: !prop.detailed,
+  })
   for (let i = -2; i < 3; i++) {
     const rodMesh = prop.part(rod, stick, i * 0.11, 0.747 - Math.abs(i) * 0.026, 0.018 * (i % 2))
     rodMesh.rotation.z = -i * 0.22
@@ -379,15 +458,16 @@ function sparkler(prop: Prop, print: Surface) {
   }
 }
 
-function smoke(prop: Prop, print: Surface) {
-  prop.tube(0, 0.05, 0.308, '#bcc4ce')
+function smoke(prop: Prop, print: Surface, product: Product) {
+  const hue = stock(product)
+  prop.tube(0, 0.05, 0.302, hue)
   prop.tube(0.048, 0.7, 0.302, print, 0.302, true)
-  prop.tube(0.744, 0.04, 0.308, '#bcc4ce')
-  prop.tube(0.782, 0.044, 0.289, black, 0.17).userData.finish = 0.44
-  prop.tube(0.824, prop.detailed ? 0.041 : 0.044, 0.109, gold)
-  prop.lip(0.784, 0.309, '#bbbdc4', false, true)
-  prop.lip(0.868, 0.111, '#bc8f5a')
-  prop.card(0.87, 0.111, '#a07352')
+  prop.tube(0.744, 0.098, 0.302, hue)
+  prop.lid(0.848, 0.304, hue)
+  prop.trim(0.818, 0.301, 0.004, hue)
+  prop.lip(0.845, 0.304, hue)
+  prop.tube(0.845, 0.023, 0.042, '#99644b')
+  prop.card(0.867, 0.042, '#765136')
   prop.cord(
     [
       [0, 0.862, 0],
@@ -399,46 +479,108 @@ function smoke(prop: Prop, print: Surface) {
   )
 }
 
-function cylinder(prop: Prop, print: Surface, slender: boolean) {
-  const radius = slender ? 0.102 : 0.213
-  const top = slender ? 0.863 : 0.786
-  prop.tube(0, 0.052, radius, black)
-  if (prop.detailed)
-    prop.tube(0.029, top - 0.009, radius * 0.92, '#785347', radius * 0.92, true).userData.support = true
-  prop.tube(0.048, top - 0.049, radius, print, radius, true)
-  prop.tube(top - 0.012, 0.03, radius * (prop.detailed ? 1.003 : 1.008), gold)
-  prop.tube(top + 0.018, prop.detailed ? 0.002 : 0.01, radius * 0.89, card)
-  prop.lip(top + 0.021, radius * 1.019, '#cd9956')
-  prop.card(top + 0.026, radius, '#be966a')
-  prop.lip(radius * 0.054, radius * 1.01, '#4e3e39', true)
-  if (prop.detailed) {
-    const adhesive = new THREE.MeshStandardMaterial({ color: '#3b3028', roughness: 0.83, vertexColors: true })
-    prop.part(socket(radius * 0.32, 0.009), adhesive, 0, top + 0.028, 0).userData.finish = 0.39
-  } else prop.tube(top + 0.027, 0.009, radius * 0.36, black)
+function cracker(prop: Prop, product: Product, print: THREE.MeshStandardMaterial) {
+  print.side = THREE.DoubleSide
+  print.roughness = 0.81
+  print.vertexColors = true
+  const index = product.id === 'nitro' ? 0 : product.id === 'storm' ? 1 : -1
+  const sleeve = prop.part(gatheredSleeve(prop.detailed, index), print, 0, 0.4075, 0)
+  sleeve.userData.finish = 0.125
+  const glue = new THREE.MeshStandardMaterial({ color: '#644730', roughness: 0.84, vertexColors: true })
+  prop.part(socket(0.037, 0.013), glue, 0, 0.809, 0).userData.finish = 0.39
   prop.cord(
     [
-      [0, top + 0.032, 0],
+      [0, 0.818, 0],
       [0.004, 0.952, 0.024],
       [-0.087, 1.013, 0],
       [-0.171, 1.019, -0.02],
     ],
-    slender ? 0.016 : 0.025,
+    0.025,
   )
+}
+
+function candle(prop: Prop, print: Surface, p: Product) {
+  const amazon = p.id === 'amazon'
+  const heavy = p.id === 'rafaga'
+  const r = amazon ? 0.1 : heavy ? 0.213 : 0.102
+  const top = amazon ? 0.95 : heavy ? 0.786 : 0.863
+  const low = amazon ? 0.04 : 0.048
+  const border = amazon ? '#bb2827' : black
+  if (amazon || heavy) prop.tube(-0.176, 0.208, 0.009, black, r * 0.85)
+  prop.tube(0, 0.052, r * 1.028, border)
+  if (prop.detailed) prop.tube(0.029, top - 0.009, r * 0.92, '#785347', r * 0.92, true).userData.support = true
+  prop.tube(low, top - low, r, print, r, true)
+  prop.tube(top - 0.012, 0.03, r * 1.032, border)
+  prop.lid(top + 0.019, r, '#c9a981')
+  prop.lip(top + 0.021, r * 1.019, '#cd9956')
+  prop.lip(r * 0.054, r * 1.01, border, true)
+  if (prop.detailed) {
+    const adhesive = new THREE.MeshStandardMaterial({ color: '#3b3028', roughness: 0.83, vertexColors: true })
+    prop.part(socket(r * 0.32, 0.009), adhesive, 0, top + 0.023, 0).userData.finish = 0.39
+  } else prop.tube(top + 0.021, 0.009, r * 0.36, black)
+  prop.cord(
+    [
+      [0, top + 0.03, 0],
+      [0.004, top + 0.1, 0.024],
+      [-0.087, top + 0.15, 0],
+      [-0.171, top + 0.156, -0.02],
+    ],
+    heavy ? 0.025 : 0.016,
+  )
+  if (amazon) prop.group.userData.singlePort = { count: p.shots, height: top + 0.021 }
+}
+
+// Horizontal proportions are part of the article. The wrapper, wick,
+// thermal chart and instanced origins share this transform.
+const profiles: Record<string, number> = {
+  'color-show': 0.55,
+  thunder: 0.52,
+  roncador: 0.43,
+  volador: 0.46,
+  carcajada: 0.364,
+  'trueno-rojo': 0.424,
+  sauce: 0.58,
+  halo: 0.52,
+  corazon: 0.54,
+  nitro: 0.521,
+  storm: 0.604,
+  apocalypse: 0.583,
+  jamaica: 0.79,
+  petra: 0.72,
+  bogota: 0.735,
+  plata: 0.94,
+  'xxl-rosa': 1.135,
+  'xxl-verde': 1.135,
+  'xxl-azul': 1.135,
+  'xxl-negro': 1.135,
+  imperial: 0.68,
+  kilauea: 0.99,
+  yellowstone: 0.94,
+  candela: 0.372,
+  rafaga: 0.451,
+  amazon: 0.945,
+  aurora: 0.48,
 }
 
 /** A free-standing, 1 unit tall prop, with the origin on the ground. */
 export function createProduct(product: Product, detailed = true): THREE.Group {
   const prop = new Prop(detailed)
   const print = paper(wrapper(product, detailed))
+  if (detailed) {
+    print.bumpMap = print.roughnessMap = paperGrain()
+    print.bumpScale = 0.00023
+    print.roughness = product.kind === 'smoke' ? 0.43 : 0.64
+  }
   switch (product.kind) {
     case 'rocket':
-      rocket(prop, print, product.wrap)
+      rocket(prop, print, product)
       break
     case 'cake':
-      cake(prop, print, product.shots)
+      if (product.id === 'amazon') candle(prop, print, product)
+      else cake(prop, print, product.shots)
       break
     case 'fountain':
-      fountain(prop, print, accent(product))
+      fountain(prop, print, product)
       break
     case 'spinner':
       spinner(prop, product, print)
@@ -450,15 +592,19 @@ export function createProduct(product: Product, detailed = true): THREE.Group {
       chain(prop, product, print)
       break
     case 'smoke':
-      smoke(prop, print)
+      smoke(prop, print, product)
+      break
+    case 'cracker':
+      cracker(prop, product, print)
       break
     default:
-      cylinder(prop, print, product.kind === 'roman' && product.id !== 'rafaga')
+      candle(prop, print, product)
   }
   const model = new THREE.Group()
   const bounds = new THREE.Box3().setFromObject(prop.group, true)
   const height = bounds.max.y - bounds.min.y
-  prop.group.scale.setScalar(1 / height)
+  const width = profiles[product.id] ?? (product.kind === 'rocket' ? 0.55 : 1)
+  prop.group.scale.set(width / height, 1 / height, width / height)
   prop.group.position.y = -bounds.min.y / height
   model.add(prop.group)
   model.name = product.id
@@ -469,6 +615,12 @@ export function createProduct(product: Product, detailed = true): THREE.Group {
 export function shotPorts(prop: THREE.Object3D, kind: Product['kind']) {
   const ports: THREE.Vector3[] = []
   prop.updateWorldMatrix(true, true)
+  const group = prop.children[0]
+  const single = group.userData.singlePort
+  if (single) {
+    const centre = new THREE.Vector3(0, single.height, 0).applyMatrix4(group.matrixWorld)
+    return Array.from({ length: single.count }, () => centre.clone())
+  }
   const m = new THREE.Matrix4()
   prop.traverse((o) => {
     if (!(o instanceof THREE.InstancedMesh) || !o.userData.ports) return
@@ -495,6 +647,8 @@ export function disposeProduct(model: THREE.Group): void {
   for (const geometry of geometries) geometry.dispose()
   for (const mat of surfaces) {
     mat.map?.dispose()
+    mat.bumpMap?.dispose()
+    if (mat.roughnessMap !== mat.bumpMap) mat.roughnessMap?.dispose()
     mat.dispose()
   }
 }

@@ -167,7 +167,7 @@ export async function simulator(
       o.layers.enable(3)
     })
     street.contact.value.copy(anchor)
-    street.radius.value = preview ? 0 : height * (kind === 'cake' ? 1.13 : 0.66)
+    street.radius.value = preview ? 0 : height * (product.id === 'amazon' ? 0.22 : kind === 'cake' ? 1.13 : 0.66)
     dirty = true
   }
   function getTip(progress: number) {
@@ -414,9 +414,19 @@ export async function simulator(
     audio.transport(speed, hold)
     dirty = true
   }
+  let inspecting = false
+  function inspect(on: boolean) {
+    inspecting = on
+    if (!recording) audio.transport(rate, paused || on)
+    dirty = true
+  }
   function frame(now: number) {
     requestAnimationFrame(frame)
     if (lost) return
+    if (inspecting && !recording) {
+      last = now
+      return
+    }
     const realDt = Math.min(slow ? 0.16 : 0.09, Math.max(0, (now - last) / 1000))
     const dt = paused ? (ticks > 0 ? 1 / 60 : 0) : realDt * rate
     if (ticks > 0) ticks--
@@ -576,6 +586,7 @@ export async function simulator(
     } else rig.keys.delete(code)
   }
   return {
+    inspect,
     transport,
     choose,
     place,
@@ -590,6 +601,7 @@ export async function simulator(
     rig,
     record: (on: boolean) => {
       recording = on
+      if (inspecting) audio.transport(rate, paused || !on)
     },
   }
 }

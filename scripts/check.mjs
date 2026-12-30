@@ -4,6 +4,11 @@ import { Scene, Vector3 } from 'three'
 import { runnerImport } from 'vite'
 
 const { catalog, isAerial, families } = (await runnerImport('./src/catalog.ts')).module
+const { identity } = (await runnerImport('./src/products/identity.ts')).module
+const { hasPackage } = (await runnerImport('./src/products/package.ts')).module
+assert.deepEqual(Object.keys(identity).sort(), catalog.map((p) => p.id).sort())
+assert.equal(catalog.filter(hasPackage).length, 22)
+assert.equal(Object.values(identity).filter((p) => p.photo).length, 23)
 const { Fireworks } = (await runnerImport('./src/fx.ts')).module
 const scene = new Scene()
 const sounds = []
@@ -17,6 +22,17 @@ assert.equal(new Set(catalog.map((p) => p.kind)).size, Object.keys(families).len
 for (const [index, p] of catalog.entries()) {
   const icon = await readFile(new URL('../public/icons/' + p.id + '.png', import.meta.url))
   assert.equal(icon.readUInt32BE(0), 0x89504e47, p.id)
+  assert.equal(icon.readUInt32BE(16), 384, p.id)
+  assert.equal(icon.readUInt32BE(20), 288, p.id)
+  const entry = identity[p.id]
+  if (entry.photo) {
+    assert.equal(entry.status, 'documented')
+    assert.ok(entry.source.startsWith('https://') && entry.photo.startsWith('https://'), p.id)
+  }
+  if (hasPackage(p)) {
+    const cover = await readFile(new URL('../public/icons/' + p.id + '-pack.webp', import.meta.url))
+    assert.equal(cover.toString('ascii', 8, 12), 'WEBP', p.id)
+  }
   assert.ok(p.shots >= 1 && p.duration > 0 && p.colors.length, p.id)
   sounds.length = 0
   const wind = new Vector3(index % 2 === 0 ? -1.2 : 1, 0, 0.2)

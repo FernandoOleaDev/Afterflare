@@ -30,13 +30,29 @@ import {
   Maximize,
   Minimize,
   Flame,
-  Info,
+  Box,
+  Heart,
+  Package,
+  Search,
+  SlidersHorizontal,
+  Columns2,
+  Image,
+  ZoomIn,
+  ZoomOut,
+  Expand,
+  Shrink,
+  Rotate3d,
+  Minus,
+  RotateCcw,
+  Plus,
+  Check,
   X,
   Square,
 } from 'lucide'
+import { showroom, illustration, paint } from './showroom'
 import { installEditor } from './editor'
 import { renderProductIcon } from './products'
-import { catalog as products, families, familyName, type Kind } from './catalog'
+import { catalog as products, familyName } from './catalog'
 import { assetURL } from './assets'
 import { capture } from './record'
 import type { View } from './camera'
@@ -186,7 +202,22 @@ createIcons({
     Maximize,
     Minimize,
     Flame,
-    Info,
+    Box,
+    Heart,
+    Package,
+    Search,
+    SlidersHorizontal,
+    Columns2,
+    Image,
+    ZoomIn,
+    ZoomOut,
+    Expand,
+    Shrink,
+    Rotate3d,
+    Minus,
+    RotateCcw,
+    Plus,
+    Check,
     X,
     Square,
   },
@@ -249,7 +280,8 @@ function card(i: number, shortcut = 0) {
   const image = document.createElement('img')
   image.alt = ''
   image.draggable = false
-  image.src = img(i)
+  image.src = illustration(catalog[i], img(i))
+  paint(b, catalog[i])
   const name = document.createElement('span')
   name.textContent = catalog[i].name
   b.append(image, name)
@@ -284,6 +316,7 @@ function fitRack() {
 function select(index: number) {
   selected = wrap(index)
   const p = catalog[selected]
+  gallery.updateActive()
   $('#family', familyName(p))
   $('#current', p.name)
   if (wrap(selected - start) >= count) {
@@ -299,29 +332,23 @@ function move(delta: number) {
   start = wrap(start + delta)
   drawRack()
 }
-function openInfo() {
-  const p = catalog[selected]
-  $('#name', p.name)
-  $('#type', familyName(p) + (p.shots > 1 ? ' · ' + p.shots + ' disparos' : ''))
-  $('#description', p.description)
-  get<HTMLImageElement>('#photo').src = img(selected)
-  const ref = get<HTMLAnchorElement>('#source')
-  ref.hidden = !p.reference
-  ref.href = p.reference
-  if (!p.reference) $('#type', get('#type').textContent + ' · Afterflare')
-  info.showModal()
-}
-function filter(kind?: Kind) {
-  for (const el of get('.filters').children) press(el, (el as HTMLElement).dataset.group === (kind || ''))
-  const cards = catalog.flatMap((p, i) => (!kind || p.kind === kind ? [card(i)] : []))
-  get('.grid').replaceChildren(...cards)
-  get('.grid').scrollTop = 0
-  $('#total', cards.length)
-}
-function openLibrary() {
-  filter()
-  library.showModal()
-}
+const gallery = showroom({
+  items: catalog,
+  current: () => selected,
+  pick: select,
+  image: img,
+  suspend: (on) => {
+    if (on) {
+      game?.rig.keys.clear()
+      game?.ignition.press(false)
+      drag = undefined
+      canvas.classList.remove('looking')
+    }
+    game?.inspect(on)
+  },
+})
+const openLibrary = gallery.libraryOpen,
+  openInfo = gallery.infoOpen
 function setBusy(next: boolean) {
   busy = next
   if (busy && paused) playback(false)
@@ -397,13 +424,6 @@ document.addEventListener('pointerdown', (e) => {
     windMenu(false)
   }
 })
-for (const kind of ['', ...Object.keys(families)]) {
-  const b = document.createElement('button')
-  b.textContent = kind ? families[kind as Kind][1] : 'Todos'
-  b.dataset.group = kind
-  b.onclick = () => filter(kind ? (kind as Kind) : undefined)
-  get('.filters').append(b)
-}
 for (const dialog of [library, info]) {
   dialog.querySelector('button.close')!.addEventListener('click', () => dialog.close())
   dialog.onclick = (e) => {
@@ -574,6 +594,8 @@ simulator(canvas, catalog[0], setBusy, viewChanged, (p) => aim.style.setProperty
     updateWind()
     launch.disabled = false
     get('#loading').hidden = true
+    if (library.open || info.open) game.inspect(true)
+    else if (location.hash === '#catalogo' && !document.querySelector('dialog[open]')) openLibrary()
   })
   .catch((error) => {
     console.error(error)

@@ -1,10 +1,25 @@
 # Afterflare
 
-**[Jugar en el navegador](https://htmlpreview.github.io/?https://raw.githubusercontent.com/FernandoOleaDev/Afterflare/gh-pages/Afterflare.html)** · [Descargar el HTML autónomo](https://github.com/FernandoOleaDev/Afterflare/raw/refs/heads/gh-pages/Afterflare.html) · [Demo de la versión 0.3](docs/Afterflare.webm) · [Color Show en 0.3](docs/Color-Show.webm) · [Referencias](docs/referencias.md) · [Escena y combustión](docs/escena.md) · [Artículos y pruebas](docs/investigacion.md)
+**[Jugar en el navegador](https://htmlpreview.github.io/?https://raw.githubusercontent.com/FernandoOleaDev/Afterflare/gh-pages/Afterflare.html)** · [Descargar el HTML autónomo](https://github.com/FernandoOleaDev/Afterflare/raw/refs/heads/gh-pages/Afterflare.html) · [Demo de la versión 0.3](docs/Afterflare.webm) · [Color Show en 0.3](docs/Color-Show.webm) · [Piezas y envases](docs/productos.md) · [Referencias](docs/referencias.md) · [Escena y combustión](docs/escena.md) · [Artículos y pruebas](docs/investigacion.md)
 
 Simulador de pirotecnia individual en WebGL 2. Camina por un barrio mediterráneo, elige entre 32 artículos de nueve familias y prueba el encendido manual o automático. El viento afecta a la llama, el vuelo, el humo y las cenizas. Puedes crear tus propios cohetes en el taller. El navegador sintetiza el sonido estéreo y resuelve campos de calor, llama y humo a distintas escalas. Puedes parar el tiempo y caminar entre las chispas.
 
 [![Color Show sobre el barrio del Olivo, captura de la aplicación en Chrome](docs/afterflare.webp)](https://htmlpreview.github.io/?https://raw.githubusercontent.com/FernandoOleaDev/Afterflare/gh-pages/Afterflare.html)
+
+## Abrir en local
+
+Descarga [Afterflare.html](https://github.com/FernandoOleaDev/Afterflare/raw/refs/heads/gh-pages/Afterflare.html), guárdalo y ábrelo con doble clic en un navegador con WebGL 2. El escenario, los modelos, las miniaturas y el sonido funcionan sin conexión. Solo las fotos de las tiendas y los enlaces externos necesitan internet.
+
+## Catálogo y visor 3D
+
+Pulsa **C** y escribe el nombre de una pieza o un efecto. Puedes filtrar por familia y guardar favoritos con el corazón. El navegador los conserva para ese sitio si el almacenamiento local está disponible. Pulsa una tarjeta para inspeccionar el artículo. **Seleccionar**, un doble clic o Intro lo llevan a la calle. Pulsa **I** durante el juego para examinar el modelo que tienes seleccionado. La inspección conserva el estado de la simulación. Durante una grabación el tiempo sigue su curso.
+
+![Catálogo con miniaturas de los modelos y vista de un envase](docs/catalogo.webp)
+
+- **Pieza** muestra la geometría del juego. **Envase** abre la presentación de venta cuando tiene un modelo independiente. Hay 32 piezas y 22 presentaciones adicionales.
+- Arrastra el modelo para girarlo, usa la rueda para acercarte y mantén Mayús al arrastrar para desplazarlo. Un doble clic en el visor recupera el encuadre. En pantalla táctil puedes pellizcar para cambiar el aumento.
+- **Fotos** cambia las miniaturas disponibles por fotografías de las tiendas. **Foto original → Comparar con el 3D** permite ampliar la foto a la vez que giras la pieza o su envase. El juego solo solicita imágenes externas al activar esas vistas. Si una tienda deja de servirlas, el modelo local sigue disponible.
+- De los [32 artículos](docs/productos.md), 25 tienen una presentación comercial identificada, dos se basan en referencias relacionadas y cinco son diseños del juego. Hay 23 enlaces directos a fotografías. Las proporciones se estimaron a partir del material público. Las ilustraciones se redibujaron y las caras ocultas se interpretaron.
 
 ## Para empezar
 
@@ -36,7 +51,9 @@ Simulador de pirotecnia individual en WebGL 2. Camina por un barrio mediterráne
 | 1–8 | Seleccionar una tarjeta visible |
 | ← y → | Recorrer los artículos |
 | C | Abrir el catálogo por familias |
-| I | Consultar la ficha, las referencias y el volumen |
+| I | Examinar el modelo 3D, consultar referencias y ajustar el volumen |
+| / | Buscar dentro del catálogo |
+| Flechas, +, − y 0 | Con el visor enfocado, girar, cambiar el aumento y restablecer la vista |
 | M y F | Silenciar y alternar la pantalla completa |
 | Rueda del ratón | Cambiar el zoom |
 | Esc | Cerrar el panel abierto o limpiar la escena |
@@ -52,11 +69,11 @@ El juego contiene destellos y sonidos intensos. El primer efecto es silencioso. 
 - Los [cohetes y las alas](src/fx/flight.ts) responden al viento y cambian de actitud en vuelo. La [traca](src/fx/chain.ts) transmite la activación entre eslabones que pueden separarse y rodar por el suelo.
 - Web Audio combina ruido filtrado, osciladores, retardos por distancia, reflejos de las fachadas, paneo estéreo y una respuesta al impulso generada para la calle. El juego no descarga muestras de sonido.
 - Se estudiaron [Three.Quarks](https://docs.quarks.art/docs/getting-started) y [GPU Particle Fireworks](https://cdn.charliehoey.com/threejs-demos/gpu-particle-fireworks.html). El motor propio permite ajustar las trayectorias, la persistencia de los trazos y el encendido del humo para cada familia.
-- Las fichas comerciales y los vídeos inspiran los efectos. Los diseños de los envases son originales. Los tiempos, las distancias aparentes y el sonido se han adaptado al juego. La simulación carece de calibración física para usos reales. Consulta las [notas de análisis y sus límites](docs/referencias.md).
+- Las fichas comerciales y los vídeos inspiran los efectos. El juego genera las texturas de los envases a partir de ilustraciones propias. Los tiempos, las distancias aparentes y el sonido se han adaptado al juego. La simulación carece de calibración física para usos reales. Consulta las [notas de análisis y sus límites](docs/referencias.md).
 
 ## Desarrollo
 
-Con Node.js 24 y npm, instala las dependencias con `npm ci` y arranca Vite con `npm run dev`. La aplicación funciona desde una subruta y sirve todos los recursos de juego desde el mismo origen.
+Con Node.js 24 y npm, instala las dependencias con `npm ci` y arranca Vite con `npm run dev`. La aplicación funciona desde una subruta y sirve todos los recursos de juego desde el mismo origen. Añade `#catalogo` a la URL local para abrir el selector al arrancar.
 
 | Comando | Comprobación |
 | --- | --- |
@@ -73,7 +90,7 @@ Las pruebas de navegador y el generador de iconos necesitan Chrome instalado. El
 
 1. Crea una entrada con identificador único en [src/catalog.ts](src/catalog.ts). Asigna familia, patrón, paleta, duración, descripción y referencia.
 2. Para un comportamiento nuevo, amplía [src/fx.ts](src/fx.ts) y, si hace falta, el sintetizador en [src/audio.ts](src/audio.ts). El dibujado se concentra en [src/fx/render.ts](src/fx/render.ts).
-3. Reutiliza o amplía la geometría de [src/products.ts](src/products.ts). Genera las miniaturas, incorpora el nuevo PNG y actualiza la cobertura del catálogo en [scripts/browser.mjs](scripts/browser.mjs).
+3. Reutiliza o amplía la geometría de [src/products.ts](src/products.ts). Registra la referencia en [identity.ts](src/products/identity.ts) y decide si hace falta otro modelo en [package.ts](src/products/package.ts). Ejecuta `npm run icons`, incorpora las nuevas miniaturas y actualiza los recuentos en [check.mjs](scripts/check.mjs) y [browser.mjs](scripts/browser.mjs).
 4. Documenta qué se observó en la referencia y qué se interpretó. Prueba los modos de día y noche, en calma y con viento.
 
 Las licencias de Three.js, Lucide, Manrope y Barlow Condensed se incluyen en [public/licenses](public/licenses).

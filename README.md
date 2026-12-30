@@ -1,8 +1,8 @@
 # Afterflare
 
-**[Jugar en el navegador](https://htmlpreview.github.io/?https://raw.githubusercontent.com/FernandoOleaDev/Afterflare/gh-pages/Afterflare.html)** · [Descargar el HTML autónomo](https://github.com/FernandoOleaDev/Afterflare/raw/refs/heads/gh-pages/Afterflare.html) · [Color Show](docs/color-show-0.8.webm) · [Roncador](docs/roncador-0.8.webm) · [Piezas y envases](docs/productos.md) · [Referencias](docs/referencias.md) · [Escena y combustión](docs/escena.md) · [Artículos y pruebas](docs/investigacion.md)
+**[Jugar en el navegador](https://htmlpreview.github.io/?https://raw.githubusercontent.com/FernandoOleaDev/Afterflare/gh-pages/Afterflare.html)** · [Descargar el HTML autónomo](https://github.com/FernandoOleaDev/Afterflare/raw/refs/heads/gh-pages/Afterflare.html) · [Color Show a 300 m](docs/color-show-300m-0.9.webm) · [Nitro a 600 m](docs/nitro-600m-0.9.webm) · [Piezas y envases](docs/productos.md) · [Referencias](docs/referencias.md) · [Escena y combustión](docs/escena.md) · [Artículos y pruebas](docs/investigacion.md)
 
-Simulador de pirotecnia en WebGL 2. Camina por un barrio mediterráneo, elige entre 43 artículos de nueve familias y prueba el encendido manual o automático. El viento afecta a la llama, el vuelo, el humo y las cenizas. Puedes crear tus propios cohetes en el taller. El navegador sintetiza el sonido estéreo y resuelve campos de calor, llama y humo a distintas escalas. Puedes parar el tiempo y caminar entre las chispas.
+Simulador de pirotecnia en WebGL 2. Camina por un barrio mediterráneo, elige entre 83 artículos de nueve familias y prueba el encendido manual o automático. El viento afecta a la llama, el vuelo, el humo y las cenizas. Puedes crear tus propios cohetes en el taller. El navegador sintetiza el sonido estéreo y resuelve campos de calor, llama y humo a distintas escalas. Puedes parar el tiempo y caminar entre las chispas.
 
 [![Color Show sobre el barrio del Olivo, captura de la aplicación en Chrome](docs/afterflare.webp)](https://htmlpreview.github.io/?https://raw.githubusercontent.com/FernandoOleaDev/Afterflare/gh-pages/Afterflare.html)
 
@@ -10,7 +10,18 @@ Simulador de pirotecnia en WebGL 2. Camina por un barrio mediterráneo, elige en
 
 Descarga [Afterflare.html](https://github.com/FernandoOleaDev/Afterflare/raw/refs/heads/gh-pages/Afterflare.html), guárdalo y ábrelo con doble clic en un navegador con WebGL 2. El escenario, los modelos, las miniaturas y el sonido funcionan sin conexión. Solo las fotos de las tiendas y los enlaces externos necesitan internet.
 
-## Escuchar el despegue en la versión 0.8
+## Ver primero el destello y escuchar después el estallido
+
+1. Elige **Color Show** de noche, activa **Seguimiento** y pulsa **J** para ver la distancia y el retardo estimados desde cada emisión.
+2. Despliega **Escucha** junto al altavoz y selecciona **300 m**. Pulsa **Espacio**. La cámara sube con el cohete y el micrófono virtual se queda a pie de calle. Escucha el golpe cuando la corona ya está abierta. Mira cómo se desplaza el humo entre los últimos destellos.
+3. Prueba **Nitro** a **600 m** de día. A 20 °C y sin viento transcurren unos 1,75 segundos entre el fogonazo y el sonido. Vuelve a **Cámara** y repite desde cerca.
+4. Abre **Catálogo → Nuevos** con **C**. Entre las [40 incorporaciones](docs/modelos-0.9.jpg) puedes comparar el silbido de **Silba Skull**, las salvas de **81 Misiles**, el giro de **Abejas CM**, la apertura de **Space X** y los ritmos de las **Tracas valencianas 30 y 50**.
+
+[![Estela y humo de la corona cuando las estrellas se han apagado](docs/humo-0.9.webp)](docs/color-show-300m-0.9.webm)
+
+[Color Show a 300 m](docs/color-show-300m-0.9.webm) · [Nitro a 600 m](docs/nitro-600m-0.9.webm) · [Silba Skull de cerca](docs/silba-skull-0.9.webm) · [Cómo medimos el desfase](docs/investigacion.md#mediciones-de-imagen-y-sonido-en-09)
+
+## El despegue y la mecha
 
 En **Color Show**, pulsa **Espacio**. Primero se oye el chisporroteo de la mecha. El soplido aumenta al levantarse el cohete, se apaga mientras el cuerpo sigue subiendo y la apertura se oye después de ver el destello. Prueba **Roncador** para escuchar el silbido o **Multicolor** para comparar con una apertura más discreta.
 
@@ -18,7 +29,7 @@ Con **L**, acerca la llama al extremo de la mecha y mantén pulsado. Las chispas
 
 [![Encendido de Color Show en la calle](docs/mecha-color-show.webp)](docs/handcolor-show-0.8.webm)
 
-Grabaciones de Chrome a 1280 × 800 con el sonido del juego, sin normalizar el volumen. Contienen destellos y sonidos intensos.
+Grabaciones de la versión 0.8 en Chrome a 1280 × 800 con el sonido del juego, sin normalizar el volumen. Contienen destellos y sonidos intensos.
 
 | Prueba | Vídeo |
 | --- | --- |
@@ -31,7 +42,7 @@ Grabaciones de Chrome a 1280 × 800 con el sonido del juego, sin normalizar el v
 [Mechero en 0.7](docs/mechero-0.7.webm) · [Lanzamiento de seis petardos y dos tracas en 0.7](docs/strings-0.7.webm)
 
 - En **Chen Chins**, ajusta la cantidad con **+** y **−**. Elige **Tirar**, **Montón** o **En fila** y pulsa **Espacio**. Prueba después **Bola Atómica** para comparar la rodadura con el salto de un tubo. Puedes usar hasta ocho petardos del mismo modelo.
-- Selecciona **Traca 20 Chinos**, añade una segunda tira y pulsa **J**. El contador suma los estallidos de las dos. Hay ocho tipos de traca y caben tres del mismo modelo. En Noches de Luz 500, 1500 y 5000 el motor agrupa el efecto en 48, 72 y 104 secciones por tira.
+- Selecciona **Traca 20 Chinos**, añade una segunda tira y pulsa **J**. El contador suma los estallidos de las dos. Hay diez tipos de traca y caben tres del mismo modelo. En Noches de Luz 500, 1500 y 5000 el motor agrupa el efecto en 48, 72 y 104 secciones por tira.
 - **Mechero** abre una sola pieza. Mantén pulsado a un lado de la mecha y mueve el puntero de izquierda a derecha. La base de la llama sigue la boquilla y la punta se inclina. Prueba en calma y después con viento.
 - En **Imperial**, pulsa **T** para seguir la fuente. La cámara se aparta durante el chorro y se acerca al terminar. Espera a que se enfríe el papel para ver el cartón deformado.
 
@@ -50,12 +61,12 @@ Grabaciones de Chrome a 1280 × 800 con el sonido del juego, sin normalizar el v
 
 Pulsa **C** y escribe el nombre de una pieza o un efecto. Puedes filtrar por familia y guardar favoritos con el corazón. El navegador los conserva para ese sitio si el almacenamiento local está disponible. Pulsa una tarjeta para inspeccionar el artículo. **Seleccionar**, un doble clic o Intro lo llevan a la calle. Pulsa **I** durante el juego para examinar el modelo que tienes seleccionado. La inspección conserva el estado de la simulación. Durante una grabación el tiempo sigue su curso.
 
-![Catálogo con miniaturas de los modelos y vista de un envase](docs/catalogo.webp)
+![Catálogo con miniaturas de los modelos y vista de un envase](docs/catalogo-0.9.webp)
 
-- **Pieza** muestra la geometría del juego. **Envase** abre la presentación de venta cuando tiene un modelo independiente. Hay 43 piezas y 33 presentaciones adicionales.
+- **Pieza** muestra la geometría del juego. **Envase** abre la presentación de venta cuando tiene un modelo independiente. Hay 83 piezas y 57 presentaciones adicionales.
 - Arrastra el modelo para girarlo, usa la rueda para acercarte y mantén Mayús al arrastrar para desplazarlo. Un doble clic en el visor recupera el encuadre. En pantalla táctil puedes pellizcar para cambiar el aumento.
 - **Fotos** cambia las miniaturas disponibles por fotografías de las tiendas. **Foto original → Comparar con el 3D** permite ampliar la foto a la vez que giras la pieza o su envase. El juego solo solicita imágenes externas al activar esas vistas. Si una tienda deja de servirlas, el modelo local sigue disponible.
-- De los [43 artículos](docs/productos.md), 36 tienen una presentación comercial identificada, dos se basan en referencias relacionadas y cinco son diseños del juego. Hay 34 fichas con acceso a 32 fotografías distintas. Las proporciones se estimaron a partir del material público. Las ilustraciones se redibujaron y las caras ocultas se interpretaron.
+- De los [83 artículos](docs/productos.md), 76 tienen una presentación comercial identificada, dos se basan en referencias relacionadas y cinco son diseños del juego. Hay 74 fichas con acceso a 72 fotografías distintas. Las proporciones se estimaron a partir del material público. Las ilustraciones se redibujaron y las caras ocultas se interpretaron.
 
 ## Para empezar
 
@@ -112,15 +123,16 @@ El juego contiene destellos y sonidos intensos. El primer efecto es silencioso. 
 
 ## Desarrollo
 
-Con Node.js 24 y npm, instala las dependencias con `npm ci` y arranca Vite con `npm run dev`. La aplicación funciona desde una subruta y sirve todos los recursos de juego desde el mismo origen. Añade `#catalogo`, `#traca`, `#humo` o `#polvos` a la URL local para abrir directamente una prueba. También puedes usar el identificador de otra pieza, por ejemplo `#nitro`. Para abrir un grupo utiliza `?cantidad=6&modo=monton#chen-chins` o `?cantidad=2#traca-chinos`. Con `modo=fila` los petardos se colocan en paralelo. La opción `?ultra` activa la resolución alta desde el inicio.
+Con Node.js 24 y npm, instala las dependencias con `npm ci` y arranca Vite con `npm run dev`. La aplicación funciona desde una subruta y sirve todos los recursos de juego desde el mismo origen. Añade `#nuevos`, `#catalogo`, `#traca`, `#humo` o `#polvos` a la URL local para abrir directamente una prueba. También puedes usar el identificador de otra pieza, por ejemplo `#nitro`. Con `?escucha=300#color-show` escuchas desde 300 m en modo seguimiento. Para abrir un grupo utiliza `?cantidad=6&modo=monton#chen-chins` o `?cantidad=2#traca-chinos`. Con `modo=fila` los petardos se colocan en paralelo. La opción `?ultra` activa la resolución alta desde el inicio.
 
 | Comando | Comprobación |
 | --- | --- |
-| `npm test` | Catálogo, iconos, ciclos de vida, cámaras, movimiento, traca, conservación de material granular, transferencia de calor y masa desprendida |
+| `npm test` | Catálogo, iconos, ciclos de vida, cámaras, propagación del sonido, movimiento, traca, conservación de material granular, transferencia de calor y masa desprendida |
 | `npm run build` | Verificación de TypeScript y compilación en `dist/` |
 | `npm run browser` | Interacción WebGL en Chrome, origen de cada emisión, contacto de la llama, navegación, control del tiempo, grabación, síntesis estéreo y lectura de densidad de humo con y sin viento |
 | `AFTERFLARE_FLUID=1 npm run browser` | Añade la prueba de continuidad óptica del humo a distintos pasos de tiempo y con dos vientos |
 | `npm run browser -- https://fernandooleadev.github.io/Afterflare/` | Prueba del sitio desplegado |
+| `node scripts/sync.mjs` | Mide el desfase del destello y el sonido en las grabaciones de 0.9 con FFmpeg y ffprobe. |
 | `node scripts/recordings.mjs` | Compara el nivel del despegue con la apertura en tres vídeos guardados. Requiere FFmpeg. |
 | `npm run portable` | Genera `dist/Afterflare.html` con los recursos de juego integrados para abrirlo sin conexión |
 | `npm run icons` | Renderizado de las miniaturas a partir de la geometría 3D |

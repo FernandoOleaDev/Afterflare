@@ -322,7 +322,8 @@ function spaced(b: Binding, i: number, random: () => number, phase: number, kink
   if (!i) knot.copy(b.socket)
   else knot.y += (random() - 0.5) * (open ? 0.025 : 0.014)
   let angle = (random() - 0.5) * (open ? 1.69 : 1.15)
-  const r = radius * (i === count - 1 ? 1.34 : 0.88 + 0.21 * random()) * (open ? 1.44 : 1)
+  const r =
+    radius * (i === count - 1 ? 1.34 : 0.88 + 0.21 * random()) * (open ? 1.44 : Math.min(1, style.body / 0.034))
   const h = style.body * (i === count - 1 ? 1.31 : 0.86 + random() * 0.24)
   const lead = open ? 0.049 + random() * 0.042 : 0.014 + random() * 0.017
   // Avoid starting with two crossed bodies on the same side. Respect the

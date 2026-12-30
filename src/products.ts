@@ -1,3 +1,4 @@
+import { drums, squareDrum } from './products/drums'
 import { foil } from './products/foil'
 import { silhouette, tailPath, displayGuard, bootPaper, grain } from './products/rocketTrim'
 import * as THREE from 'three'
@@ -249,7 +250,19 @@ function rocket(prop: Prop, print: Surface, product: Product) {
         : id === 'volador'
           ? '#9c2735'
           : product.wrap
-  const lower = color ? '#f7d22c' : id === 'trueno-rojo' ? '#962324' : id === 'carcajada' ? '#be1e22' : '#222533'
+  const metallic = id === 'space-x'
+  const kraft = id === 'falcon' || id === 'bomba-triple'
+  const lower = metallic
+    ? '#dca042'
+    : kraft
+      ? product.wrap
+      : color
+        ? '#f7d22c'
+        : id === 'trueno-rojo'
+          ? '#962324'
+          : id === 'carcajada'
+            ? '#be1e22'
+            : '#222533'
   const shaftHeight = collar + 0.016
   const timber = new RoundedBoxGeometry(shaft, shaftHeight, shaft * 0.97, prop.detailed ? 4 : 2, 0.0014)
   grain(timber, id)
@@ -284,7 +297,11 @@ function rocket(prop: Prop, print: Surface, product: Product) {
   if (!short) {
     // The package recolours the illustrated sleeve. Its lower band remains
     // yellow on every variant in the Color Show retail photographs.
-    const paper = prop.detailed ? new THREE.MeshStandardMaterial({ map: bootPaper(id), roughness: 0.61 }) : lower
+    const paper = metallic
+      ? new THREE.MeshStandardMaterial({ color: '#e4b954', metalness: 0.63, roughness: 0.27 })
+      : prop.detailed
+        ? new THREE.MeshStandardMaterial({ map: bootPaper(id), roughness: 0.61 })
+        : lower
     const tube = prop.tube(bottom + 0.001, collar - bottom, boot, paper, boot + 0.002, true)
     tube.userData.finish = 0.125
     prop.tube(collar - 0.009, 0.011, boot, lower, 0.107)
@@ -302,12 +319,31 @@ function rocket(prop: Prop, print: Surface, product: Product) {
   prop.group.userData.rocketShell = [bottom, rim, boot, 0.111]
   prop.tube(collar, rim - collar, 0.111, print, 0.111, true)
   prop.trim(collar + 0.002, 0.11, 0.0015, lower)
-  if (flat) {
+  if (kraft) {
+    // Creases close over the top of the unprinted paper on both kraft models.
+    const tip = new THREE.CylinderGeometry(0.026, 0.111, 0.063, prop.detailed ? 72 : 24, prop.detailed ? 21 : 8)
+    const v = tip.attributes.position
+    for (let i = 0; i < v.count; i++) {
+      const a = Math.atan2(v.getX(i), v.getZ(i)),
+        f = (v.getY(i) + 0.0315) / 0.063
+      const fold = 0.89 + 0.09 * Math.sin(13 * a + f * 7) + 0.042 * Math.cos(21 * a - 2 * f)
+      const radius = 1 + (fold - 1) * f
+      v.setXYZ(i, v.getX(i) * radius, v.getY(i) + f * 0.005 * Math.cos(a * 7), v.getZ(i) * radius)
+    }
+    tip.computeVertexNormals()
+    prop.part(tip, product.wrap, 0, rim + 0.031, 0)
+    prop.trim(rim + 0.002, 0.11, 0.0015, '#815938')
+    prop.trim(rim + 0.061, 0.024, 0.002, '#674329')
+  } else if (flat) {
     prop.tube(rim - 0.002, 0.009, 0.112, cap)
     prop.lid(rim + 0.007, 0.112, cap)
     prop.lip(rim + 0.003, 0.112, cap)
   } else {
-    const plastic = new THREE.MeshStandardMaterial({ color: cap, roughness: 0.26 })
+    const plastic = new THREE.MeshStandardMaterial({
+      color: metallic ? '#faca56' : cap,
+      roughness: metallic ? 0.19 : 0.26,
+      metalness: metallic ? 0.66 : 0.03,
+    })
     prop.tube(rim - 0.003, 0.009, 0.114, plastic)
     const tip = prop.tube(rim + 0.005, id === 'volador' ? 0.096 : 0.089, 0.114, plastic, 0.007)
     tip.userData.finish = 0.274
@@ -317,25 +353,28 @@ function rocket(prop: Prop, print: Surface, product: Product) {
 }
 
 function fountain(prop: Prop, print: Surface, product: Product) {
-  const hexagon = product.id === 'kilauea'
-  if (hexagon || product.id === 'yellowstone') {
-    const r = hexagon ? 0.374 : 0.235
+  const drum = drums[product.id]
+  if (drum) {
+    const hexagon = drum.shape === 'hex'
+    const square = drum.shape === 'square'
+    const r = drum.radius
     const base = prop.tube(0.059, 0.026, r * 1.024, '#ad7f54')
     const top = prop.tube(0.079, 0.816, r, print, r, true)
-    if (hexagon) {
-      facets(base.geometry)
-      facets(top.geometry)
-    }
+    const contour = hexagon ? facets : square ? squareDrum : null
+    contour?.(base.geometry)
+    contour?.(top.geometry)
     if (prop.detailed) {
       const lining = prop.tube(0.069, 0.826, r * 0.961, '#7f5746', r * 0.961, true)
-      if (hexagon) facets(lining.geometry)
+      contour?.(lining.geometry)
       lining.userData.support = true
     }
-    prop.lid(0.898, r * 1.03, hexagon ? '#b64236' : '#ac695a', hexagon)
+    const lid = prop.lid(0.898, r * 1.03, drum.top, hexagon)
+    if (square) squareDrum(lid.geometry)
     prop.mouth(0.897, 0.029, 0.035, '#64473a')
   } else {
-    prop.tube(0, 0.082, 0.463, '#ab5032', 0.441)
-    prop.tube(0.032, 0.024, 0.469, '#efbb17')
+    const mountain = product.id === 'kilimanjaro'
+    prop.tube(0, 0.082, 0.463, mountain ? '#362a25' : '#ab5032', 0.441)
+    prop.tube(0.032, 0.024, 0.469, mountain ? '#b8b39a' : '#efbb17')
     if (prop.detailed) prop.tube(0.065, 0.853, 0.401, '#7c5c49', 0.046, true).userData.support = true
     const sleeve = prop.tube(0.079, 0.816, 0.444, print, 0.055, true)
     // Fit the lettering to a tapered face while leaving the seam fixed.
@@ -345,8 +384,8 @@ function fountain(prop: Prop, print: Surface, product: Product) {
       const weight = 1 - THREE.MathUtils.smoothstep(Math.abs(u), 0.12, 0.34)
       uv.setX(i, 0.5 + u * (1 + weight * (0.5 - uv.getY(i)) * 0.86))
     }
-    prop.mouth(0.891, 0.035, 0.053, '#c4286d')
-    prop.lip(0.926, 0.053, '#cd2678')
+    prop.mouth(0.891, 0.035, 0.053, mountain ? '#bc6841' : '#c4286d')
+    prop.lip(0.926, 0.053, mountain ? '#a37461' : '#cd2678')
   }
   prop.cord([
     [0, 0.923, 0],
@@ -386,15 +425,25 @@ function spinner(prop: Prop, product: Product, print: Surface) {
     return
   }
   const bee = product.id === 'abejitas'
-  const shape = bee
+  const yellow = product.id === 'abejas'
+  const shape = yellow
     ? new THREE.Shape()
-        .moveTo(0, 0.31)
-        .bezierCurveTo(0.36, 0.113, 0.77, -0.064, 0.84, 0.12)
-        .bezierCurveTo(0.89, 0.271, 0.754, 0.382, 0.565, 0.451)
-        .bezierCurveTo(1.02, 0.468, 1.15, 0.848, 0.847, 0.948)
-        .bezierCurveTo(0.54, 1.07, 0.31, 0.744, 0, 0.624)
-        .lineTo(0, 0.31)
-    : new THREE.Shape().moveTo(0, 0.061).bezierCurveTo(1.37, 0.14, 1.37, 0.838, 0, 0.93).lineTo(0, 0.061)
+        .moveTo(-0.04, 0.47)
+        .lineTo(0.84, 0.59)
+        .quadraticCurveTo(0.989, 0.615, 0.96, 0.784)
+        .lineTo(0.946, 0.814)
+        .quadraticCurveTo(0.93, 0.88, 0.79, 0.85)
+        .lineTo(0, 0.583)
+        .closePath()
+    : bee
+      ? new THREE.Shape()
+          .moveTo(0, 0.31)
+          .bezierCurveTo(0.36, 0.113, 0.77, -0.064, 0.84, 0.12)
+          .bezierCurveTo(0.89, 0.271, 0.754, 0.382, 0.565, 0.451)
+          .bezierCurveTo(1.02, 0.468, 1.15, 0.848, 0.847, 0.948)
+          .bezierCurveTo(0.54, 1.07, 0.31, 0.744, 0, 0.624)
+          .lineTo(0, 0.31)
+      : new THREE.Shape().moveTo(0, 0.061).bezierCurveTo(1.37, 0.14, 1.37, 0.838, 0, 0.93).lineTo(0, 0.061)
   const wing = new THREE.ExtrudeGeometry(shape, {
     depth: 0.021,
     bevelEnabled: true,
@@ -407,7 +456,8 @@ function spinner(prop: Prop, product: Product, print: Surface) {
   for (const sign of [-1, 1]) {
     const part = prop.part(wing, pattern, 0, 0.06, -0.01)
     part.scale.set(sign * 0.924, 0.82, 1)
-    part.rotation.y = -sign * (bee ? 0.23 : 0.078)
+    part.rotation.y = -sign * (yellow ? 0.147 : bee ? 0.23 : 0.078)
+    if (yellow) part.rotation.x = 0.095 * sign
   }
   const hub = prop.tube(0.044, 0.78, 0.154, print, 0.154, true)
   mark(hub, 'origin')
@@ -417,12 +467,18 @@ function spinner(prop: Prop, product: Product, print: Surface) {
     edge.position.set(sign * 0.151, 0.415, 0)
     mark(edge, sign < 0 ? 'edge0' : 'edge1', 0, -0.0115)
   }
-  prop.tube(0, 0.074, 0.158, bee ? '#321e1c' : '#0d535d')
+  prop.tube(0, 0.074, 0.158, yellow ? '#b8b7b0' : bee ? '#321e1c' : '#0d535d')
   prop.lip(0.002, 0.1595, '#ca9255', true)
   prop.card(-0.005, 0.154, '#a67850', true)
   if (prop.detailed) prop.tube(-0.008, 0.01, 0.031, black).userData.finish = 0.39
-  prop.tube(0.814, bee ? 0.075 : 0.131, 0.158, accent(product), bee ? 0.14 : 0.053)
-  prop.trim(0.81, 0.157, 0.007, bee ? '#312526' : '#119a7c')
+  prop.tube(
+    0.814,
+    yellow ? 0.024 : bee ? 0.075 : 0.131,
+    0.158,
+    accent(product),
+    yellow ? 0.159 : bee ? 0.14 : 0.053,
+  )
+  prop.trim(0.81, 0.157, 0.007, yellow ? '#c3b9a2' : bee ? '#312526' : '#119a7c')
   if (bee) prop.lid(0.891, 0.141, '#51321a')
   prop.cord([
     [0, 0.016, 0.03],
@@ -563,6 +619,26 @@ function cracker(prop: Prop, product: Product, print: THREE.MeshStandardMaterial
     )
     return
   }
+  if (product.id === 'silba-skull') {
+    print.vertexColors = false
+    const tube = prop.tube(0.018, 0.673, 0.19, print, 0.19, true)
+    mark(tube, 'origin')
+    prop.card(0.016, 0.19, '#88272b', true)
+    prop.lip(0.022, 0.19, '#af1c27', true)
+    for (let i = 0; i < 6; i++)
+      prop.tube(0.691 + 0.021 * i, 0.023, 0.191 - 0.027 * i, '#b8262f', 0.164 - 0.027 * i)
+    prop.trim(0.794, 0.052, 0.009, '#90192a')
+    prop.cord(
+      [
+        [0, 0.818, 0],
+        [-0.016, 0.874, 0],
+        [0.016, 0.938, 0.014],
+        [0.017, 0.993, 0.006],
+      ],
+      0.019,
+    )
+    return
+  }
   const index = product.id === 'nitro' ? 0 : product.id === 'storm' ? 1 : -1
   const kraft = product.id === 'mega-folloneros',
     ochre = product.id === 'terminators'
@@ -602,7 +678,16 @@ function candle(prop: Prop, print: Surface, p: Product) {
   const r = amazon ? 0.1 : heavy ? 0.213 : 0.102
   const top = amazon ? 0.95 : heavy ? 0.786 : 0.863
   const low = amazon ? 0.04 : 0.048
-  const border = amazon ? '#bb2827' : black
+  const border =
+    p.id === 'mini-color'
+      ? '#ad2731'
+      : p.id === 'mini-trueno'
+        ? '#8f225d'
+        : p.id === 'candela-trueno'
+          ? '#1d4b8c'
+          : amazon
+            ? '#bb2827'
+            : black
   if (amazon || heavy) prop.tube(-0.176, 0.208, 0.009, black, r * 0.85)
   prop.tube(0, 0.052, r * 1.028, border)
   if (prop.detailed) prop.tube(0.029, top - 0.009, r * 0.92, '#785347', r * 0.92, true).userData.support = true
@@ -647,10 +732,6 @@ const profiles: Record<string, number> = {
   petra: 0.72,
   bogota: 0.735,
   plata: 0.94,
-  'xxl-rosa': 1.135,
-  'xxl-verde': 1.135,
-  'xxl-azul': 1.135,
-  'xxl-negro': 1.135,
   imperial: 0.68,
   kilauea: 0.99,
   yellowstone: 0.94,
@@ -658,6 +739,33 @@ const profiles: Record<string, number> = {
   rafaga: 0.451,
   amazon: 0.945,
   aurora: 0.48,
+  'mini-color': 0.206,
+  'mini-trueno': 0.265,
+  'candela-trueno': 0.298,
+  'silba-skull': 0.443,
+  nagasaki: 0.563,
+  demolition: 0.473,
+  ragnarok: 0.615,
+  unicorn: 0.32,
+  falcon: 0.293,
+  'bomba-triple': 0.361,
+  'space-x': 0.43,
+  misiles: 0.842,
+  joy: 0.987,
+  fantasy: 0.929,
+  manila: 0.944,
+  'taj-mahal': 0.783,
+  acropolis: 0.613,
+  giza: 0.626,
+  'revelacion-rosa': 0.525,
+  'revelacion-azul': 0.525,
+  formentera: 0.703,
+  kilimanjaro: 0.518,
+  moai: 1.108,
+  atlantis: 1.022,
+  'all-stars': 0.81,
+  'max-gold': 0.52,
+  sunset: 0.704,
 }
 
 /** A free-standing, 1 unit tall prop, with the origin on the ground. */
@@ -701,7 +809,7 @@ export function createProduct(product: Product, detailed = true): THREE.Group {
   const model = new THREE.Group()
   const bounds = new THREE.Box3().setFromObject(prop.group, true)
   const height = bounds.max.y - bounds.min.y
-  const width = profiles[product.id] ?? (product.kind === 'rocket' ? 0.55 : 1)
+  const width = profiles[product.id] ?? (product.kind === 'rocket' ? 0.55 : product.kind === 'smoke' ? 1.135 : 1)
   prop.group.scale.set(width / height, 1 / height, width / height)
   prop.group.position.y = -bounds.min.y / height
   model.add(prop.group)

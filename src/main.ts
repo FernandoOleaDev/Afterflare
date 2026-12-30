@@ -22,6 +22,7 @@ import {
   createIcons,
   createElement,
   ArrowUpRight,
+  AudioLines,
   ArrowUp,
   ChevronDown,
   ChevronLeft,
@@ -63,6 +64,7 @@ import { capture } from './record'
 import type { Pattern } from './batch'
 import type { View } from './camera'
 import { simulator } from './simulator'
+import { sonicSpeed } from './acoustics/propagation'
 
 const get = <E extends HTMLElement = HTMLElement>(selector: string) => document.querySelector<E>(selector)!
 const button = (selector: string) => get<HTMLButtonElement>(selector)
@@ -202,6 +204,7 @@ createIcons({
     Move,
     Rocket,
     ArrowUpRight,
+    AudioLines,
     ChevronDown,
     ChevronLeft,
     ChevronRight,
@@ -364,6 +367,7 @@ function select(index: number) {
   }
   for (const el of rack.children) press(el, (el as HTMLElement).dataset.id === p.id)
   game?.choose(p)
+  if (p.id.startsWith('revelacion-')) light(true)
   if (game && view === 'home' && ['cracker', 'chain', 'smoke', 'fountain'].includes(p.kind)) change('follow')
   refreshBatch()
   if (document.activeElement instanceof HTMLElement && !keyboard) document.activeElement.blur()
@@ -398,7 +402,10 @@ function setBusy(next: boolean) {
   if (busy) message('')
   else if (demo) {
     clearTimeout(saveLater)
-    saveLater = window.setTimeout(() => stopCapture?.(), 1550)
+    saveLater = window.setTimeout(
+      () => stopCapture?.(),
+      catalog[selected].kind === 'rocket' ? 3200 : game?.audio.air.offset ? 3100 : 1550,
+    )
   }
   launch.classList.toggle('stop', busy)
   $('#launchname', busy ? 'Detener' : 'Lanzar')
@@ -429,6 +436,7 @@ function updateWind() {
   $('#speed', speed.value + ' km/h')
   $('#measure', speed.value + ' km/h')
   game?.breeze(+speed.value, direction)
+  refreshEar()
   for (const el of get('#directions').children) press(el, Number((el as HTMLElement).dataset.dir) === direction)
 }
 function windMenu(show: boolean) {
@@ -454,9 +462,49 @@ for (const [dir, desc] of [
   b.append(arrow)
   get('#directions').append(b)
 }
+const listening = get('#acoustics')
+const distance = get<HTMLInputElement>('#distance')
+const temperature = get<HTMLInputElement>('#air-temp')
+function earsMenu(show: boolean) {
+  listening.hidden = !show
+  get('#listen').setAttribute('aria-expanded', String(show))
+}
+function refreshEar() {
+  const metres = Number(distance.value)
+  const celsius = Number(temperature.value)
+  const velocity = sonicSpeed(celsius)
+  if (game) {
+    game.audio.air.offset = metres
+    game.audio.air.temperature = celsius
+  }
+  for (const key of document.querySelectorAll<HTMLButtonElement>('[data-ear]'))
+    press(key, Number(key.dataset.ear) === metres)
+  $('#listen span', metres ? metres + ' m' : 'Escucha')
+  $('#ear-position', metres ? metres + ' m' : 'En cámara')
+  $('#thermometer', celsius + ' °C')
+  const windZ = (+speed.value / 3.6) * Math.sin((direction * Math.PI) / 180)
+  const windX = (+speed.value / 3.6) * Math.cos((direction * Math.PI) / 180)
+  const delay = metres / (Math.sqrt(velocity ** 2 - windX ** 2) + windZ)
+  $('#propagation b', metres ? Math.round(delay * 1000) + ' ms' : Math.round(velocity) + ' m/s')
+  $('#propagation small', metres ? 'a ras de suelo' : 'velocidad del sonido')
+  get('#listen').classList.toggle('remote', !!metres)
+}
+for (const el of document.querySelectorAll<HTMLButtonElement>('[data-ear]'))
+  el.onclick = () => {
+    distance.value = el.dataset.ear!
+    refreshEar()
+  }
+const preset = new URLSearchParams(location.search).get('escucha')
+if (preset && Number.isFinite(+preset)) distance.value = preset
+distance.oninput = temperature.oninput = refreshEar
+button('#listen').onclick = () => earsMenu(!!listening.hidden)
 speed.oninput = updateWind
 get('#wind').onclick = () => windMenu(!!wind.hidden)
 document.addEventListener('pointerdown', (e) => {
+  if (!(e.target as Element).closest('.earbox')) {
+    if (!listening.hidden && e.target === canvas) preventLaunch = true
+    earsMenu(false)
+  }
   if (!(e.target as Element).closest('.cambox')) {
     if (!cameras.hidden && e.target === canvas) preventLaunch = true
     cameraMenu(false)
@@ -510,8 +558,9 @@ function openScene() {
     return
   }
   if (game.lab.active) leaveLab()
-  if (hash === '#catalogo') {
+  if (hash === '#catalogo' || hash === '#nuevos') {
     openLibrary()
+    if (hash === '#nuevos') button('#shelf-new').click()
     return
   }
   const index = catalog.findIndex((p) => p.id === (hash === '#humo' ? 'xxl-azul' : hash.slice(1)))
@@ -551,7 +600,7 @@ function point(e: PointerEvent) {
 canvas.onpointerdown = (e) => {
   if (drag || !e.isPrimary) return
   preventLaunch = false
-  if (!wind.hidden || !cameras.hidden) return
+  if (!wind.hidden || !cameras.hidden || !listening.hidden) return
   canvas.setPointerCapture(e.pointerId)
   drag = { x: e.clientX, y: e.clientY, id: e.pointerId, looking: false }
   if (view === 'ignite' && !busy) {
@@ -636,6 +685,14 @@ document.addEventListener('pointerdown', () => {
   keyboard = false
 })
 window.onkeydown = (e) => {
+  if (!listening.hidden) {
+    if (e.key === 'Escape') {
+      earsMenu(false)
+      button('#listen').focus()
+      return
+    }
+    if (e.target instanceof HTMLInputElement && listening.contains(e.target) && e.key !== ' ') return
+  }
   if (e.code === 'Tab') keyboard = true
   if (document.querySelector('dialog[open]') || e.ctrlKey || e.metaKey || e.altKey) return
   if (e.code === 'KeyU' && !e.repeat) {
@@ -721,6 +778,7 @@ simulator(canvas, catalog[0], setBusy, viewChanged, (p) => aim.style.setProperty
   .then((sim) => {
     game = sim
     if (selected !== 0) game.choose(catalog[selected])
+    refreshEar()
     if (get('#day').getAttribute('aria-pressed') === 'true') game.setDay(true)
     updateWind()
     launch.disabled = false

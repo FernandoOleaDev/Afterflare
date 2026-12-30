@@ -1,6 +1,6 @@
 # La calle y los efectos de Afterflare
 
-**Versión 0.8.0** · [Volver al proyecto](../README.md)
+**Versión 0.9.0** · [Volver al proyecto](../README.md)
 
 El barrio del Olivo es un escenario ficticio que Afterflare construye en el navegador. La calzada, las casas, los árboles, los artículos y los restos comparten un sistema de coordenadas 3D. Al caminar junto a una tienda cambia lo que se ve tras el cristal. Al subir con un cohete aparecen las cubiertas, el campanario y las laderas que antes tapaban las fachadas.
 
@@ -61,7 +61,7 @@ La transición entre noche y día mezcla la luz direccional, la luz del cielo y 
 
 [La mecha](../src/products.ts) sigue una curva tridimensional. El tejido combina relieve helicoidal, hebras cruzadas, tinte irregular y fibras sueltas. El [modelo térmico](../src/world/thermal.ts) separa 112 posiciones longitudinales y 12 hebras. El calor avanza a lo largo de cada hebra y pasa a las contiguas. La posición del frente determina dónde aparecen la llama, las chispas y el humo. Los [remates de papel](../src/products/paper.ts) siguen la curva al acortarse el cordón.
 
-En los nueve cohetes, la longitud de la curva expuesta cambia la escala del cálculo térmico. Dos encendidos de la misma fibra en el mismo estado avanzan igual en vista manual y automática. La densidad varía por secciones y por hebra. La masa que se pierde durante cada paso alimenta el brillo y el siseo. La tangente local del cordón orienta la primera salida de chispas y humo. A continuación los transportan el integrador de partículas y la rejilla de fluido.
+En los trece cohetes, la longitud de la curva expuesta cambia la escala del cálculo térmico. Dos encendidos de la misma fibra en el mismo estado avanzan igual en vista manual y automática. La densidad varía por secciones y por hebra. La masa que se pierde durante cada paso alimenta el brillo y el siseo. La tangente local del cordón orienta la primera salida de chispas y humo. A continuación los transportan el integrador de partículas y la rejilla de fluido.
 
 ![Primer plano del cordón de Color Show aislado en el visor de prueba](cordon-color-show.webp)
 
@@ -119,7 +119,11 @@ La rejilla de primer plano se recentra en pasos enteros conservando las celdas c
 
 ![Humo con luz solar visto en seguimiento](humo-azul.webp)
 
-La [estela de cada cohete](../src/fluid/wake.ts) mantiene una línea de elementos que se desplazan con el aire y envejecen. La sección de cada tramo es gaussiana. El radio de la estela naciente ya no depende del tamaño de las celdas que se usan para la corona. Los segmentos solo enlazan muestras de un mismo vuelo.
+La [estela de cada cohete](../src/fluid/wake.ts) mantiene una línea de elementos que se desplazan con el aire y envejecen. La sección de cada tramo es gaussiana. El radio de la estela naciente ya no depende del tamaño de las celdas que se usan para la corona. Los segmentos solo enlazan muestras del mismo emisor. El rastro del motor se atenúa durante el ascenso. El viento y un campo local de remolinos deforman los tramos después de su emisión. Este campo se obtiene calculando el rotacional de un potencial vectorial sobre una rejilla periódica e interpolando el resultado a dos escalas.
+
+La [apertura](../src/fx.ts) entrega una nube central al volumen superior. Las estrellas con estela depositan trazos nuevos en su trayectoria. Cuando una de ellas se fragmenta, el estallido secundario deja humo justo donde se produjo el destello. La luz de otra apertura puede iluminar el pigmento que aún está en suspensión. El presupuesto visual es de 12.288 segmentos. Si se llena, el dibujado da prioridad a los más recientes.
+
+![Humo tras la apertura](humo-0.9.webp)
 
 ## Chispas, cenizas y restos
 
@@ -135,11 +139,15 @@ La [estela de cada cohete](../src/fluid/wake.ts) mantiene una línea de elemento
 
 [Las fuentes procedurales](../src/acoustics/textures.ts) combinan bandas de ruido, resonancias variables y grupos de impulsos breves. El motor usa una voz continua y recibe nuevas posiciones desde el integrador. La voz se apaga si cesan las actualizaciones. El crepitar de las puntas de Color Show parte de la posición de las estrellas al fragmentarse. En los lanzamientos en grupo, cada mecha tiene su propio canal de control.
 
-La cámara actúa como oyente. En cada emisión se calculan distancia, retardo, panorámica y pérdida de agudos. En las fuentes direccionales, el oído más alejado recibe una señal algo más tardía y filtrada. El silbido en movimiento cambia de tono según la variación de distancia entre emisiones.
+El menú **Escucha** permite seguir a la cámara o fijar un micrófono virtual a una distancia horizontal de hasta 750 m del lugar de salida. El ajuste de temperatura de −10 a 40 °C se aplica al sonido. El valor del panel corresponde a una emisión a ras de suelo. El dato de **J** incluye la altura y el desplazamiento de la pieza en el instante de la emisión.
+
+![Panel de distancia y temperatura](escucha-0.9.webp)
+
+[La propagación](../src/acoustics/propagation.ts) asigna un metro a cada unidad de escena. Cada pulso guarda su lugar de emisión y vuelve a comprobar la posición del oyente hasta entregar el tramo final al reloj de audio. La velocidad se calcula para aire seco. El viento se considera uniforme en cada paso y puede acercar o alejar el frente de onda. Las colas de salida del dispositivo y del compresor se compensan hasta donde permite el navegador. Los sonidos muy próximos tienen como límite la latencia del equipo. En cada emisión se calculan distancia, retardo, panorámica y pérdida de agudos. En las fuentes direccionales, el oído más alejado recibe una señal algo más tardía y filtrada. El silbido en movimiento cambia de tono según la variación de distancia entre emisiones.
 
 Las primeras reflexiones reutilizan la misma señal que el sonido directo. Las fachadas tienen una extensión limitada y el retorno se debilita por encima de los aleros. En los estallidos también intervienen el pavimento y el extremo de la calle. Una respuesta estéreo generada para la sesión aporta la reverberación tardía mediante convolución. El modelo aproxima el espacio acústico sin calcular la propagación entre cada balcón, hoja y ventana.
 
-La pausa suspende el contexto de audio. El cambio de velocidad modifica el tono y la duración de las voces nuevas. El motor, el siseo y el silbido reciben los cambios de velocidad en la siguiente actualización. Los impactos que ya se han emitido conservan su programación. [La grabadora](../src/record.ts) solicita el lienzo WebGL a 30 fotogramas por segundo y añade la mezcla interna disponible. No solicita acceso al micrófono, la cámara ni el escritorio. El archivo se guarda localmente como WebM o MP4 según los formatos que admita MediaRecorder.
+La pausa suspende el contexto de audio. El cambio de velocidad modifica el tono y la duración de las voces nuevas. El motor, el siseo y el silbido reciben los cambios de velocidad en la siguiente actualización. El tiempo que falta para que llegue cada onda pendiente sigue la velocidad de simulación. Los últimos milisegundos ya programados en Web Audio mantienen su horario. [La grabadora](../src/record.ts) solicita el lienzo WebGL a 30 fotogramas por segundo y añade la mezcla interna disponible. No solicita acceso al micrófono, la cámara ni el escritorio. El archivo se guarda localmente como WebM o MP4 según los formatos que admita MediaRecorder.
 
 ## Rendimiento, límites y comprobaciones
 

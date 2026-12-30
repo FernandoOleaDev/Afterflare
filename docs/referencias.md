@@ -4,6 +4,23 @@ Para la forma, la presentación comercial y las fotografías, consulta [Piezas y
 
 Las fichas de [Petardos CM](https://petardoscm.com/catalogo/) y Petardos Online sirven para identificar efectos que se comercializan en España. El aspecto de los modelos, la escala de la calle, el sonido y las trayectorias son interpretaciones del juego. Hay secuencias abreviadas para poder probar varias piezas seguidas. Las duraciones de las fuentes comerciales que figuran aquí corresponden a sus demostraciones.
 
+## Efectos de las 40 novedades
+
+La [tabla de piezas y fotografías](productos.md#las-40-novedades-de-petardos-cm) identifica las 40 fichas consultadas. En esta ampliación se contrastaron las descripciones comerciales y las fotos de los artículos. Los enlaces a demostraciones se extrajeron de las propias fichas. El movimiento de cada estrella, la cadencia y la mezcla sonora son interpretaciones del simulador.
+
+| Variantes | Qué comparar en el juego | Demostración enlazada por la tienda |
+| --- | --- | --- |
+| Unicorn, Space X, Falcon y Bomba Astondoa | Repite el lanzamiento de los dos surtidos para buscar cambios de color y figura. En los otros dos domina el trueno breve. | [Unicorn](https://www.youtube.com/watch?v=ILul4BpFjfE) · [Space X](https://www.youtube.com/watch?v=XrecbrgL3zI) |
+| Silba Skull, Nagasaki, Demolition y Ragnarök | El silbido y la luz verde de Silba Skull preceden al estallido. Los otros tres muestran distintas envolturas de papel. | [Silba Skull](https://www.youtube.com/watch?v=AJ1ugva0iVE) · [Nagasaki](https://www.youtube.com/watch?v=rCdT7NabiMs) · [Demolition](https://www.youtube.com/watch?v=az7Q17uTDo4) · [Ragnarök](https://www.youtube.com/watch?v=OkO0IZaDVnY) |
+| 81 Misiles, Joy y Fantasy | Escucha la alternancia de silbidos y truenos de la primera. En Joy la subida es dorada y en Fantasy las colas de color crepitan. | [81 Misiles](https://www.youtube.com/watch?v=C5hvbsK6p_0) · [Joy](https://www.youtube.com/watch?v=MLUyov9mLSM) |
+| Acrópolis, Manila, Taj Mahal, Giza y Formentera | Las peonías y los destellos cambian de color. En Manila y Taj Mahal, observa cómo descienden las ramas plateadas finales. | [Acrópolis](https://www.youtube.com/watch?v=cmxiTS8av-w) · [Manila](https://www.youtube.com/watch?v=1Kdyx9o7iPc) · [Taj Mahal](https://www.youtube.com/watch?v=On-FZDkUTGw) · [Giza](https://www.youtube.com/watch?v=iFMVe5u4Bc8) · [Formentera](https://www.youtube.com/watch?v=4sTKjD05dPE) |
+| Revelación rosa y azul | Las salidas casi simultáneas forman una cortina de humo alto, más visible contra el cielo diurno. | [Demostración compartida](https://www.youtube.com/watch?v=8DuDCfgiRXY) |
+| Discóbolo, Kilimanjaro, Moái y Etna | Compara los silbidos de Discóbolo, las estrellas de plata de Kilimanjaro, los cambios de color de Moái y la base roja de Etna. | [Discóbolo](https://www.youtube.com/watch?v=s_qlmWx7x_0) · [Kilimanjaro](https://www.youtube.com/watch?v=QcPjZuuxA5g) · [Moái](https://www.youtube.com/watch?v=mFR1ECunZd8) · [Etna](https://www.youtube.com/watch?v=44dOZkbiIJE) |
+| Teide, Vesubio, Atlantis y Krakatoa | El final de Atlantis combina perlas y crisantemos. Vesubio y Krakatoa intercalan silbidos. En Teide destacan las perlas verdes y rojas. | [Teide](https://www.youtube.com/watch?v=4ID9kDXteQo) · [Vesubio](https://www.youtube.com/watch?v=5Zds6c53KuM) · [Atlantis](https://www.youtube.com/watch?v=IC7-IzMPoEg) |
+| Humos XXL | Las cinco nuevas nubes roja, amarilla, blanca, violeta y naranja comparten el cálculo de transporte de las otras cuatro. | [Rojo](https://www.youtube.com/watch?v=-ZA8yPs4GQM) · [Amarillo](https://www.youtube.com/watch?v=nQHiRAtVPHo) · [Blanco](https://www.youtube.com/watch?v=4i4B6Fdeth0) · [Naranja](https://www.youtube.com/watch?v=gLJslNxhBT0) |
+
+Las [Abejas de Petardos CM](https://petardoscm.com/producto/12-abejitas/) añaden un segundo volador de alas amarillas. Las tracas valencianas 30 y 50 se representan mediante 31 y 51 secciones de juego. En las candelas se distinguen la tanda de colores, la de destellos blancos y la de rojo y verde. En las bengalas cambian la duración y la luz, desde las chispas blancas de Estrellas mini hasta los tres tonos sucesivos de Tricolor y la lluvia dorada de Estrellas XXL.
+
 ## Comparación con el catálogo
 
 | Familia | Referencias | Qué observar |

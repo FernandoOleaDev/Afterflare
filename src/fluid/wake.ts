@@ -59,10 +59,12 @@ const fragment = /* glsl */ `
     // Filter subpixel sections without changing their integrated density.
     vec3 footprint=depth*fwidth(ray);
     float sigma=sqrt(width*width+.16*dot(footprint,footprint));
-    vec3 q=(cameraPosition+depth*ray-drift)*.57;
+    // Transport the warp with the wind, including the slow upward
+    // motion shared with the smoke volume. The thinner ends erode first.
+    vec3 q=(cameraPosition+depth*ray-drift)*.44;
     vec4 n=textureLod(detail,q,0.);
     vec4 m=textureLod(detail,q*2.83+n.zxy*.12,0.);
-    vec3 bend=((n.xyz-.5)*1.23+(m.xyz-.5)*.49)*width;
+    vec3 bend=((n.xyz-.5)*1.79+(m.xyz-.5)*.72)*width;
     delta+=bend-ray*dot(ray,bend);
     float value;
     if(L<.02*sigma){
@@ -76,15 +78,62 @@ const fragment = /* glsl */ `
       float integral=.5*(erfApprox(along/sigma)+erfApprox((L-along)/sigma));
       value=length(seg)/L*exp(-dot(r,r))*max(0.,integral);
     }
-    float tau=value*color.a*(width/sigma)*max(.12,.95+1.04*(n.w-.5)+.6*(m.w-.5));
+    float tau=value*color.a*(width/sigma)*max(.024,1.+1.78*(n.w-.5)+1.08*(m.w-.5));
     if(tau<.0002)discard;
     vec3 d=world-lightAt;
-    vec3 ambient=mix(vec3(.091,.118,.18),vec3(.86,.917,.964),day);
+    vec3 ambient=mix(vec3(.164,.181,.227),vec3(.86,.917,.964),day);
     vec3 scattering=ambient+flash/(.83+dot(d,d));
     gl_FragColor=vec4(color.rgb*scattering,1.-exp(-tau));
   }
 `
-const capacity = 4096
+// A small velocity lattice travels with the mean wind. Take the discrete
+// curl of a periodic vector potential once. Nearby moving sources then see
+// the same local eddies, including at the boundary between two voxels.
+const size = 32
+const cell = (x: number, y: number, z: number) => 3 * ((x & 31) + size * ((y & 31) + size * (z & 31)))
+function curlNoise() {
+  let seed = 2409
+  const psi = Float32Array.from({ length: 3 * size ** 3 }, () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
+    return seed / 2147483648 - 1
+  })
+  const field = new Float32Array(psi.length)
+  for (let z = 0; z < size; z++)
+    for (let y = 0; y < size; y++)
+      for (let x = 0; x < size; x++) {
+        const i = cell(x, y, z),
+          xp = cell(x + 1, y, z),
+          xm = cell(x - 1, y, z)
+        const yp = cell(x, y + 1, z),
+          ym = cell(x, y - 1, z),
+          zp = cell(x, y, z + 1),
+          zm = cell(x, y, z - 1)
+        field[i] = psi[yp + 2] - psi[ym + 2] - psi[zp + 1] + psi[zm + 1]
+        field[i + 1] = psi[zp] - psi[zm] - psi[xp + 2] + psi[xm + 2]
+        field[i + 2] = psi[xp + 1] - psi[xm + 1] - psi[yp] + psi[ym]
+      }
+  return field
+}
+const flow = curlNoise()
+function advect(p: T.Vector3, x: number, y: number, z: number, step: number) {
+  const i = Math.floor(x),
+    j = Math.floor(y),
+    k = Math.floor(z)
+  const u = x - i,
+    v = y - j,
+    w = z - k
+  for (let c = 0; c < 8; c++) {
+    const dx = c & 1,
+      dy = (c >> 1) & 1,
+      dz = c >> 2
+    const base = cell(i + dx, j + dy, k + dz)
+    const weight = step * (dx ? u : 1 - u) * (dy ? v : 1 - v) * (dz ? w : 1 - w)
+    p.x += weight * flow[base]
+    p.y += weight * flow[base + 1]
+    p.z += weight * flow[base + 2]
+  }
+}
+const capacity = 12288
 const channel = () =>
   new T.InstancedBufferAttribute(new Float32Array(capacity * 4), 4).setUsage(T.DynamicDrawUsage)
 export class Wake {
@@ -176,6 +225,7 @@ export class Wake {
     if (!this.active) return
     let n = 0
     this.drift.addScaledVector(wind, dt * 0.62)
+    this.drift.y += dt * 0.106
     const drag = Math.exp(-2.2 * dt)
     for (const node of this.points) {
       // Several flight substeps may precede the same draw. Integrate each
@@ -190,10 +240,17 @@ export class Wake {
       }
       const { p, velocity: v } = node
       v.multiplyScalar(step === dt ? drag : Math.exp(-2.2 * step))
-      v.x += step * 0.21 * Math.sin(p.y * 2.45 + p.z * 1.1)
-      v.y += step * (0.24 + 0.12 * Math.sin(p.x * 3.4 + p.z))
-      v.z += step * 0.17 * Math.cos(p.y * 1.73 - p.x)
-      p.addScaledVector(v, step).addScaledVector(wind, 0.62 * step)
+      v.y += step * 0.24
+      const x = p.x - this.drift.x,
+        y = p.y - this.drift.y,
+        z = p.z - this.drift.z
+      const dtAir = Math.min(1, node.age * 1.25) * step
+      // Integrate a broad crossflow and smaller ripples at a different
+      // spatial scale. Newly emitted parcels keep their outlet position.
+      advect(p, x * 0.37 + 5.33, y * 0.37 + 1.57, z * 0.37, dtAir * 0.219)
+      advect(p, x * 0.862 + 18.19, y * 0.862 + 8.23, z * 0.862 + 11.71, dtAir * 0.094)
+      const shear = 0.075 * Math.tanh((y - 16) * 0.064)
+      p.addScaledVector(v, step).addScaledVector(wind, 0.62 * step + shear * dtAir)
       this.points[n++] = node
     }
     this.points.length = n
@@ -202,14 +259,18 @@ export class Wake {
   composite(target: T.WebGLRenderTarget, camera: T.Camera, day: number, glow: T.PointLight) {
     if (!this.active) return
     let n = 0
-    for (const point of this.points) {
+    // On a very dense finale favour the newest sources. Oldest samples
+    // have already lost most of their optical thickness.
+    for (let i = this.points.length - 1; i >= 0; i--) {
+      const point = this.points[i]
       const a = point.prev,
         b = point
       if (!a || a.age >= a.life || a.p.distanceToSquared(b.p) < 1e-8) continue
       const ra = a.radius + a.age * a.growth,
         rb = b.radius + b.age * b.growth
       const fade = 1 - T.MathUtils.smoothstep(b.age / b.life, 0.38, 1)
-      const opacity = (b.amount * fade * b.radius) / rb
+      const thin = b.id < 0 ? 0.69 : 0.61
+      const opacity = b.amount * fade * Math.pow(b.radius / rb, thin)
       this.first.setXYZW(n, a.p.x, a.p.y, a.p.z, ra)
       this.last.setXYZW(n, b.p.x, b.p.y, b.p.z, rb)
       this.ink.setXYZW(n, b.pigment.r, b.pigment.g, b.pigment.b, opacity)
@@ -223,7 +284,9 @@ export class Wake {
       attribute.needsUpdate = true
     }
     this.u.clipFromWorld.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
-    this.u.flash.value.copy(glow.color).multiplyScalar(Math.min(4, glow.intensity * 0.024))
+    this.u.flash.value
+      .copy(glow.color)
+      .multiplyScalar(Math.min(29, glow.intensity * (glow.position.y > 4 ? 0.013 : 0.024)))
     this.u.lightAt.value.copy(glow.position)
     this.u.day.value = day
     const auto = this.renderer.autoClear

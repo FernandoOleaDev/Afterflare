@@ -1,4 +1,4 @@
-import { checkAcoustics } from './acoustics.mjs'
+import { checkAcoustics, checkDelay } from './acoustics.mjs'
 import { origins } from './origins.mjs'
 import { chromium } from 'playwright'
 import { strict as assert } from 'node:assert'
@@ -50,6 +50,17 @@ try {
   await page.evaluate(() => document.fonts.ready)
   await page.waitForTimeout(420)
   await snap('opening')
+  await page.locator('#listen').click()
+  await page.locator('[data-ear="300"]').click()
+  assert.match(await page.locator('#propagation b').innerText(), /87[34] ms/)
+  await page.locator('#air-temp').fill('-10')
+  assert.match(await page.locator('#propagation b').innerText(), /92[123] ms/)
+  await page.locator('#air-temp').fill('20')
+  assert.equal(await page.locator('[data-ear="300"]').getAttribute('aria-pressed'), 'true')
+  await page.waitForTimeout(240)
+  await snap('listen')
+  await page.locator('[data-ear="0"]').click()
+  await page.keyboard.press('Escape')
   await page.locator('#wind').click()
   await page.locator('#velocity').fill('0')
   assert.equal(await page.locator('#speed').innerText(), '0 km/h')
@@ -62,7 +73,7 @@ try {
   await page.locator('#day').click()
   await page.locator('#browse').click()
   const total = await page.locator('.grid .card').count()
-  assert.equal(total, 43)
+  assert.equal(total, 83)
   await page.locator('.grid img').evaluateAll((imgs) => Promise.all(imgs.map((img) => img.decode())))
   const viewReady = async () =>
     page.waitForFunction(
@@ -73,6 +84,14 @@ try {
   const choose = async () => page.locator('#choose').click()
   await viewReady()
   await snap('catalogo')
+  await page.locator('#shelf-new').click()
+  assert.equal(await page.locator('.grid .card').count(), 40)
+  await snap('nuevos')
+  await page.locator('#category').selectOption('rocket')
+  assert.equal(await page.locator('.grid .card').count(), 4)
+  await page.locator('#category').selectOption('')
+  await page.locator('#shelf-all').click()
+  await viewReady()
   assert.equal(await page.locator('#photo').getAttribute('src'), null)
   await page.locator('#find').fill('corazon')
   assert.equal(await page.locator('.grid .card').count(), 1)
@@ -272,6 +291,7 @@ try {
   if (!remote) {
     await origins(page)
     console.log('Rocket mix', await page.evaluate(checkAcoustics))
+    console.log('Web Audio delays', await page.evaluate(checkDelay))
     console.log(
       'Batch ignition and contacts',
       await page.evaluate(async () => (await import('/scripts/batch.mjs')).checkBatch()),

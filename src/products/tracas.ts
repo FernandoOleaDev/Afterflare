@@ -118,6 +118,8 @@ const sizes: Record<string, number> = {
   'traca-bambi': 0.24,
   'traca-chinos': 0.39,
   'traca-pajaro': 0.66,
+  'traca-30': 3.59,
+  'traca-50': 4.81,
   'traca-corta': 1.82,
   'luz-500': 1.22,
   'luz-1500': 1.78,
@@ -184,6 +186,8 @@ const styles: Record<string, ChainStyle> = {
     recoil: 0.82,
     ripple: 0.72,
   },
+  'traca-30': { ...valencia, curve: 0.055, body: 0.025, jacket: 0.0032 },
+  'traca-50': { ...valencia, curve: 0.049, body: 0.018, jacket: 0.0026 },
   'traca-chinos': paired,
   'traca-bambi': {
     ...paired,

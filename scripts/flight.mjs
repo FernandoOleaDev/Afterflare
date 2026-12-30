@@ -17,7 +17,9 @@ function seed(value) {
 const quiet = new Vector3()
 const anchor = new Vector3(0, 0, -24)
 const events = []
-const fx = new Fireworks(new Scene(), (name, at, gain) => events.push({ name, at, gain, time: fx.elapsed }))
+const fx = new Fireworks(new Scene(), (name, at, gain, wrap, tag) =>
+  events.push({ name, at, gain, tag, time: fx.elapsed }),
+)
 const screens = ['home', 'follow', 'orbit'].flatMap((mode) =>
   [16 / 9, 390 / 844].map((aspect) => {
     const rig = new CameraRig(() => {})
@@ -152,6 +154,95 @@ try {
   }
   fx.volume = undefined
   console.log('Rocket liftoff: low light, directed gas, moving sound, single aerial event OK.', flights)
+  // Check world-space sources before GPU integration. A trail to the
+  // opening must survive burnout. Each daughter filament starts at the
+  // actual opening, then deposits through its own moving path. Each split
+  // must leave smoke exactly at its flash, even at a slow render rate.
+  const source = new Vector3(0, 0.35, -24)
+  const wind = new Vector3(1.34, 0, -0.8)
+  const emissions = []
+  const volume = {
+    inject(x, y, z, vx, vy, vz, radius, growth, life, opacity, tint, trail) {
+      emissions.push({ at: new Vector3(x, y, z), trail, life, opacity, tint, time: fx.elapsed })
+      return true
+    },
+  }
+  fx.volume = volume
+  for (const id of ['color-show', 'roncador']) {
+    seed(5423)
+    emissions.length = 0
+    begin(item(id), source)
+    while (fx.inFlight && fx.elapsed < 8) fx.update(0.063, wind, false)
+    const centre = events.find((e) => e.name === 'boom').at
+    const ascent = emissions.filter((e) => e.trail === 0)
+    assert.ok(ascent.at(-1).at.distanceTo(centre) < 1.32, id + ' wake stopped before the opening')
+    assert.ok(ascent[0].life > fx.elapsed + 4)
+    const fragments = fx.embers.filter((s) => s.split && s.aerial)
+    assert.ok(fragments.length > 30)
+    for (let i = 0; i < 36; i++) fx.update(0.081, wind, false)
+    const branches = new Map()
+    const core = emissions.filter((e) => e.trail === undefined)
+    assert.ok(core.some((s) => s.at.distanceTo(centre) < 1e-6 && s.life > 7))
+    for (const e of emissions.filter((e) => e.trail < 0)) {
+      const prev = branches.get(e.trail)
+      if (!prev) assert.ok(e.at.distanceTo(centre) < 1e-6, id + ' floating branch root')
+      else assert.ok(prev.at.distanceTo(e.at) < 6, id + ' discontinuous branch')
+      branches.set(e.trail, e)
+    }
+    assert.ok(branches.size >= 18 && [...branches.values()].some((e) => e.at.distanceTo(centre) > 7))
+    for (const s of fragments)
+      assert.ok(
+        core.some((e) => e.at.distanceTo(s) < 1e-6 && e.life > 6),
+        id + ' fragment did not smoke',
+      )
+    for (const e of events.filter((e) => e.name === 'crackle'))
+      assert.ok(
+        core.some((m) => m.at.distanceTo(e.at) < 1e-6),
+        id + ' ghost crackle',
+      )
+    console.log(id, 'lift samples', ascent.length, 'star wakes', branches.size, 'smoking tips', fragments.length)
+  }
+  for (const id of [
+    'revelacion-rosa',
+    'revelacion-azul',
+    'misiles',
+    'mini-color',
+    'mini-trueno',
+    'candela-trueno',
+  ]) {
+    const p = item(id)
+    seed(78)
+    emissions.length = 0
+    begin(p, source)
+    for (let i = 0; i < Math.ceil((p.duration + 4) * 5); i++) fx.update(0.2, quiet, true)
+    const lift = events.filter((e) => e.name === 'launch')
+    const reports = events.filter((e) => e.name === 'boom')
+    const active = events.filter((e) => e.name === 'whistle')
+    assert.equal(lift.length, p.shots)
+    if (id.startsWith('revelacion-')) {
+      assert.ok(lift.at(-1).time - lift[0].time < 0.18)
+      const high = emissions.filter((m) => m.trail === undefined && m.at.y > 10 && m.opacity >= 1)
+      assert.equal(high.length, p.shots)
+      assert.ok(high.every((m) => (id === 'revelacion-rosa' ? m.tint[0] > m.tint[2] : m.tint[0] < m.tint[2])))
+      assert.ok(Math.max(...high.map((m) => m.at.x)) - Math.min(...high.map((m) => m.at.x)) > 15)
+      assert.equal(reports.length, 0)
+    } else if (id === 'misiles') {
+      assert.equal(reports.length, 40)
+      const voices = new Set(active.map((e) => e.tag))
+      assert.equal(voices.size, 41)
+      for (const voice of voices) {
+        const path = active.filter((e) => e.tag === voice)
+        assert.ok(path.length > 3 && path.at(-1).at.y > path[0].at.y + 4)
+      }
+    } else assert.equal(reports.length, id === 'mini-color' ? 0 : p.shots, id)
+  }
+  fx.volume = undefined
+  // Fallback smoke must remain independently of any live stars.
+  seed(8324)
+  begin(item('color-show'), source)
+  fx.update(fx.flightTime + 4.8, wind, false)
+  assert.ok(fx.fog.some((m) => m.y > 15) && !fx.lights.length)
+  console.log('Coloured curtains, whistling flights, quiet pearls and residual smoke OK.')
   const east = fly(234, new Vector3(3, 0, 0))
   const west = fly(234, new Vector3(-3, 0, 0))
   assert.ok(east.x - west.x > 1)

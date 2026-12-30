@@ -1,6 +1,6 @@
 import { createElement, Heart, Check, ChevronRight } from 'lucide'
 import { assetURL } from './assets'
-import { families, familyName, type Product, type Kind } from './catalog'
+import { families, newIds, familyName, type Product, type Kind } from './catalog'
 import { identity } from './products/identity'
 import { hasPackage as packed } from './products/package'
 import { Studio } from './studio'
@@ -74,6 +74,7 @@ export function showroom({ items, current, pick, image, suspend }: Inventory) {
   let mode: Mode = 'piece',
     index = 0,
     matching: number[] = [],
+    newest = false,
     starred = false
   let studio: Studio | undefined, preparation: Promise<Studio> | undefined
   let ticket = 0,
@@ -415,7 +416,8 @@ export function showroom({ items, current, pick, image, suspend }: Inventory) {
   function filter(top = true) {
     const q = norm(query.value)
     matching = []
-    let count = 0
+    let count = 0,
+      additions = 0
     items.forEach((p, i) => {
       if (category.value && category.value !== p.kind) return
       if (
@@ -428,9 +430,12 @@ export function showroom({ items, current, pick, image, suspend }: Inventory) {
       )
         return
       count++
-      if (!starred || pins.has(p.id)) matching.push(i)
+      if (newIds.has(p.id)) additions++
+      if (newest ? newIds.has(p.id) : !starred || pins.has(p.id)) matching.push(i)
     })
-    press(button('#shelf-all'), !starred)
+    press(button('#shelf-all'), !starred && !newest)
+    press(button('#shelf-new'), newest)
+    label('#new-count', String(additions))
     press(button('#shelf-favs'), starred)
     label('#total', String(count))
     label('#fav-count', String(pins.size))
@@ -460,6 +465,7 @@ export function showroom({ items, current, pick, image, suspend }: Inventory) {
   function all() {
     category.value = ''
     query.value = ''
+    newest = false
     starred = false
     filter()
   }
@@ -476,11 +482,18 @@ export function showroom({ items, current, pick, image, suspend }: Inventory) {
     photos.setAttribute('aria-label', photos.title)
     filter(false)
   }
+  button('#shelf-new').onclick = () => {
+    newest = true
+    starred = false
+    filter()
+  }
   button('#shelf-all').onclick = () => {
+    newest = false
     starred = false
     filter()
   }
   button('#shelf-favs').onclick = () => {
+    newest = false
     starred = true
     filter()
   }

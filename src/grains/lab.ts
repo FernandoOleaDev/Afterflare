@@ -49,6 +49,10 @@ export class GrainLab {
       e.stopImmediatePropagation()
       const box = canvas.getBoundingClientRect()
       if (e.type === 'pointerdown') {
+        if (document.querySelector('#acoustics:not([hidden])')) {
+          document.querySelector<HTMLButtonElement>('#listen')?.click()
+          return
+        }
         if (!document.querySelector<HTMLElement>('#breeze')?.hidden) {
           document.querySelector<HTMLButtonElement>('#wind')?.click()
           return

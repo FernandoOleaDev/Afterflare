@@ -330,9 +330,11 @@ export class Plume {
     u.extinction.value =
       kind === 'wick' ? 42 : this.near ? (kind === 'smoke' ? 31.5 : 18.2) : kind === 'smoke' ? 5.8 : 3.9
     if (this.upper) {
-      u.lift.value = 0.65
-      u.decay.value = 0.54
-      u.extinction.value = 1.27
+      // Aloft, the glow fades much faster than the suspended pigment.
+      // Let the field expand and thin long after the impulse has died.
+      u.lift.value = 0.53
+      u.decay.value = 0.138
+      u.extinction.value = 1.34
     }
     this.ready = true
   }
@@ -422,7 +424,10 @@ export class Plume {
       (this.upper && radius > 0.13 && Math.hypot(vx, vy, vz) > 0.7)
     const connected = wick && this.idle < 0.11
     const length = connected ? this.last.distanceTo(pos) : Infinity
-    this.remaining = Math.max(this.remaining, Math.min(this.near ? 2.45 : 7.5, life + 0.9))
+    this.remaining = Math.max(
+      this.remaining,
+      Math.min(this.upper ? 16 : this.near ? 2.45 : 7.5, life + (this.upper ? 2.45 : 0.9)),
+    )
     this.idle = 0
     const width = this.upper
       ? Math.max(dx * 1.14, radius * 1.39)
@@ -603,7 +608,7 @@ export class Plume {
     if (!this.active) return
     this.accumulator += dt
     if (
-      this.accumulator < (this.upper ? 1 / 38 : 1 / 62) &&
+      this.accumulator < (this.upper ? (this.idle > 1.3 && !this.count ? 1 / 22 : 1 / 38) : 1 / 62) &&
       !this.fresh &&
       this.count < 11 &&
       !this.u.gridMove.value.lengthSq() &&
@@ -646,7 +651,7 @@ export class Plume {
       u.lightAt.value.copy(glow.position)
       u.flash.value
         .copy(glow.color)
-        .multiplyScalar(this.upper ? Math.min(47, glow.intensity * 0.015) : Math.min(4, glow.intensity * 0.29))
+        .multiplyScalar(this.upper ? Math.min(33, glow.intensity * 0.012) : Math.min(4, glow.intensity * 0.29))
       u.day.value = day
       const shadow = this.sun?.shadow
       const cast = shadow?.map?.depthTexture
@@ -666,7 +671,7 @@ export class Plume {
       Math.max(1, Math.round(target.width * scale)),
       Math.max(1, Math.round(target.height * scale)),
     )
-    u.fade.value = T.MathUtils.smoothstep(this.remaining, 0, 1.3)
+    u.fade.value = T.MathUtils.smoothstep(this.remaining, 0, this.upper ? 4.8 : 1.3)
     u.lit.value = this.lit.texture
     u.screenSize.value.set(this.screen.width, this.screen.height)
     u.sceneZ.value = target.depthTexture

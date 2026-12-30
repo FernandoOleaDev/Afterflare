@@ -35,7 +35,25 @@ export class Instruments {
       this.show()
     }
   }
+  private hearing = this.panel.querySelector('output')!
+  sound(metres: number, seconds: number, event: string) {
+    const kind =
+      event === 'boom'
+        ? 'Apertura'
+        : event === 'bang'
+          ? 'Estallido'
+          : event === 'motor'
+            ? 'Motor'
+            : event === 'launch'
+              ? 'Salida'
+              : event === 'whistle'
+                ? 'Silbido'
+                : 'Emisión'
+    const text = kind + ' · ' + one(metres) + ' m · ' + Math.round(seconds * 1000) + ' ms'
+    if (this.hearing.textContent !== text) this.hearing.textContent = text
+  }
   reset() {
+    this.hearing.textContent = ''
     this.history.length = 0
     this.age = this.next = this.max = 0
     this.title = 'Simulación'

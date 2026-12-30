@@ -1,3 +1,4 @@
+import './propagation.mjs'
 import { strict as assert } from 'node:assert'
 import { readFile } from 'node:fs/promises'
 import { Scene, Vector3 } from 'three'
@@ -7,8 +8,8 @@ const { catalog, isAerial, families } = (await runnerImport('./src/catalog.ts'))
 const { identity } = (await runnerImport('./src/products/identity.ts')).module
 const { hasPackage } = (await runnerImport('./src/products/package.ts')).module
 assert.deepEqual(Object.keys(identity).sort(), catalog.map((p) => p.id).sort())
-assert.equal(catalog.filter(hasPackage).length, 33)
-assert.equal(Object.values(identity).filter((p) => p.photo).length, 34)
+assert.equal(catalog.filter(hasPackage).length, 57)
+assert.equal(Object.values(identity).filter((p) => p.photo).length, 74)
 const { Fireworks } = (await runnerImport('./src/fx.ts')).module
 const scene = new Scene()
 const sounds = []

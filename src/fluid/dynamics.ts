@@ -148,11 +148,11 @@ export const correct =
         vec3 local=v.xyz*dt/dx;
         vec3 foot=old-local-air*dt/dx;
         vec4 memory=outside(foot)?vec4(0.):linearCell(displacement,foot);
-        nextOffset.xyz=(memory.xyz+local)*exp(-dt*mix(2.9,6.7,fine));
+        nextOffset.xyz=(memory.xyz+local)*exp(-dt*(dx>.25?.64:mix(2.9,6.7,fine)));
         nextOffset.w=memory.w*exp(-dt*15.);
       }
     }
-    v.xyz*=exp(-dt*(.56+.12*length(v.xyz)));
+    v.xyz*=exp(-dt*((dx>.25?.36:.56)+.12*length(v.xyz)));
     v.w=max(0.,v.w*exp(-dt*.89));
     d*=exp(-dt*decay);
     // Gaussian swept sources stay on a moving emitter even between updates.

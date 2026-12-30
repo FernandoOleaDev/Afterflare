@@ -1279,3 +1279,46 @@ dialog.wide :is(.library-body, .info-body) {
     padding: 8px 6px;
   }
 }
+
+.shelves #new-count {
+  font-size: 11px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  color: var(--gold);
+  background: #ffb32818;
+}
+@media (min-width: 861px) and (max-width: 1260px), (max-width: 675px) {
+  .shelves {
+    gap: 10px;
+  }
+  .shelves #new-count,
+  .shelves #fav-count,
+  .shelves #shelf-favs svg,
+  #real-photos span {
+    display: none;
+  }
+  .shelves button {
+    font-size: 12px;
+  }
+}
+@media (max-width: 510px) {
+  .shelves #total {
+    display: none;
+  }
+  .category-picker {
+    width: 34px;
+  }
+  .category-picker svg:first-child {
+    display: block;
+    left: 8px;
+  }
+  .category-picker svg:last-child {
+    display: none;
+  }
+  #category {
+    color: transparent;
+  }
+  #category option {
+    color: #fff;
+  }
+}

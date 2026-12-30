@@ -40,6 +40,10 @@ const small: Profile = {
 }
 const designs: Record<string, Profile> = {
   'color-show': show,
+  unicorn: { ...small, bottom: 0.47, collar: 0.495, rim: 0.815, shaft: 0.038, guard: '#f56327' },
+  falcon: { ...small, bottom: 0.513, collar: 0.534, rim: 0.859, shaft: 0.041, tail: 0.063, cord: 0.00244 },
+  'bomba-triple': { ...small, bottom: 0.426, collar: 0.458, rim: 0.849, shaft: 0.039, tail: 0.078, cord: 0.00272 },
+  'space-x': { ...show, bottom: 0.527, collar: 0.666, rim: 0.844, guard: '#bf1625' },
   thunder: {
     ...show,
     bottom: 0.49,

@@ -159,7 +159,12 @@ export class CameraRig {
       // to the opening, so frame its live position just like any other shot.
       const following = fx.duration > 0 && (time >= 0 || (rocket && now > 0))
       const rising = following && (rocket || spinner)
-      const release = following ? smoothstep(now, fx.duration - 1.21, fx.duration) : 1
+      // Keep following the drifting plume after the UI is ready to
+      // launch again. A new ignition immediately returns to the product.
+      const linger = aerial && time >= 0 && !home ? (rocket ? 4.2 : 2.55) : 0
+      const release = following
+        ? smoothstep(now, fx.duration + linger - (linger ? 1.84 : 1.21), fx.duration + linger)
+        : 1
       const shot = 1 - release
       const az = this.angle + this.phase * 0.42
       this.phase += dt

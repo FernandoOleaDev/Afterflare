@@ -1,3 +1,5 @@
+import { fountainPlate, wandPlate, rocketPlate, kraftPlate, bee as beePlate } from './plates'
+import { cakePlate } from './landmarks'
 import { Color } from 'three'
 import type { Product } from '../catalog'
 import { identity } from './identity'
@@ -54,6 +56,11 @@ export function stock(p: Product) {
     volador: '#26417a',
     carcajada: '#b31716',
     'xxl-rosa': '#e20069',
+    'xxl-rojo': '#e62c3c',
+    'xxl-amarillo': '#ffdd03',
+    'xxl-naranja': '#ec7626',
+    'xxl-blanco': '#dad8df',
+    'xxl-violeta': '#9b389b',
     'xxl-azul': '#008bd0',
     'xxl-verde': '#64b73a',
     'xxl-negro': '#6d7172',
@@ -101,9 +108,10 @@ function inkCloud(g: Pen, p: Product, rand: Rand) {
   halo.addColorStop(0, color)
   halo.addColorStop(1, color + '00')
   rect(g, halo, 300, 130, 400, 700)
-  word(g, 'BOTE DE HUMO', 500, 385, 242, 73, '#fffaef', [], 0, narrow)
+  const bright = p.id === 'xxl-blanco' || p.id === 'xxl-amarillo'
+  word(g, 'BOTE DE HUMO', 500, 385, 242, 73, '#fffaef', bright ? ['#554338'] : [], 0, narrow)
   word(g, 'XXL', 500, 544, 142, 147, '#221422')
-  word(g, p.name.split(' ').pop()!.toUpperCase(), 500, 685, 76, 26, cream)
+  word(g, p.name.split(' ').pop()!.toUpperCase(), 500, 685, 76, 26, bright ? black : cream)
   rect(g, '#ae2537', 233, 502, 69, 67)
   word(g, 'AF', 267, 535, 42, 37, cream)
   word(g, 'AFTERFLARE', 267, 597, 80, 16, cream)
@@ -111,6 +119,7 @@ function inkCloud(g: Pen, p: Product, rand: Rand) {
 }
 
 function cracker(g: Pen, p: Product, rand: Rand) {
+  if (kraftPlate(g, p, rand)) return
   if (p.id === 'chen-chins') {
     rect(g, p.wrap)
     for (let row = 0; row < 8; row++)
@@ -287,6 +296,7 @@ function treasury(g: Pen, rand: Rand) {
 }
 
 function battery(g: Pen, p: Product, rand: Rand) {
+  if (cakePlate(g, p, rand)) return
   const { id } = p
   if (id === 'petra') {
     treasury(g, rand)
@@ -497,6 +507,7 @@ function eruption(g: Pen, rand: Rand) {
 }
 
 function fountain(g: Pen, p: Product, rand: Rand) {
+  if (fountainPlate(g, p, rand)) return
   if (p.id === 'kilauea') {
     eruption(g, rand)
   } else if (p.id === 'yellowstone') {
@@ -525,6 +536,7 @@ function fountain(g: Pen, p: Product, rand: Rand) {
 }
 
 function rocket(g: Pen, p: Product, rand: Rand) {
+  if (rocketPlate(g, p, rand)) return
   const id = p.id
   const base = stock(p)
   const detail = accent(p)
@@ -615,6 +627,7 @@ function rocket(g: Pen, p: Product, rand: Rand) {
 }
 
 function candle(g: Pen, p: Product, rand: Rand) {
+  if (wandPlate(g, p, rand)) return
   if (p.id === 'amazon') {
     rect(g, gradient(g, ['#123467', '#1c82c5', '#196ab8']))
     for (const x of [287, 678])
@@ -673,7 +686,8 @@ export function wrapper(product: Product, detailed = false) {
     for (let i = 0; i < 66; i++) rect(g, black, i * 17, 714 - random() * 135, 19, 474)
     word(g, 'TRACA', 500, 417, 778, 311, '#94bf3a', [cream, black], -0.055, slab)
     word(g, 'V A L E N C I A N A', 500, 780, 650, 95, cream)
-  } else if (id === 'ojos-locos') {
+  } else if (id === 'abejas') beePlate(g)
+  else if (id === 'ojos-locos') {
     rect(g, '#ffd705')
     oval(g, '#04a8de', 500, 500, 411)
     oval(g, '#db0972', 500, 500, 338)
@@ -690,6 +704,11 @@ export function wrapper(product: Product, detailed = false) {
 
 export function wingPrint(product: Product) {
   const g = sheet(640)
+  if (product.id === 'abejas') {
+    beePlate(g, true)
+    tooth(g, seed(product.id), true)
+    return print(g)
+  }
   const bee = product.id === 'abejitas'
   rect(g, bee ? '#f6bc24' : '#24154f')
   if (bee) {

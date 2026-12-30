@@ -65,11 +65,15 @@ export const scatter = /* glsl */ `
     vec3 ambient=mix(vec3(.042,.062,.105),vec3(.32,.371,.449),day)*bounce*(.35+.65*sky);
     vec3 direct=mix(vec3(.052,.069,.13),vec3(.824,.76,.645),day)*
         (.023+sceneSun*.78*visibility+(.07+.127*sceneSun)*diffuse);
+    // The upper plume is lit from below by the town and from above
+    // by the sky. A later shell illuminates the same advected field.
+    if(dx>.25)ambient+=(1.-day)*vec3(.081,.059,.044)*(.46+.54*sky);
     vec3 toFlash=lightAt-w;
     float dist=length(toFlash)+.0001;
     float through=1.;
     if(dot(flash,flash)>.0001)through=.105+.895*exp(-.91*thickness(p,toFlash/dist,dist/dx));
     vec3 impact=flash/(.11+dist*dist)*through;
+    if(dx>.25)impact=flash/(1.9+dist*dist)*through;
     if(fine>.9) impact=flash*.18/(.0029+dist*dist)*through;
     impact/=1.+.118*max(impact.r,max(impact.g,impact.b));
     float lampZ=clamp(round((w.z+51.)/15.),.0,6.)*15.-51.;
@@ -151,13 +155,13 @@ export const march = /* glsl */ `
         // Use the transported displacement instead of scrolling a mask over
         // smoke. Small curls move with each individual rising billow.
         vec3 offset=linearCell(displacement,p).xyz;
-        vec3 q=((w-drift)-offset*dx)*(.027/min(dx,.086));
+        vec3 q=((w-drift)-offset*dx)*(dx>.25?.161:.027/min(dx,.086));
         vec4 n=textureLod(detail,q,0.);
         vec4 micro=textureLod(detail,q*2.53+n.zxy*.131,0.);
         vec3 twist=((n.xyz-.5)*4.84+(micro.xyz-.5)*2.21)*(1.-.44*fine);
         // Do not optically warp the column off its physical origin.
         float freeFlow=mix(1.,smoothstep(.015,.138,distance(w,mouth.xyz)),mouth.w);
-        v=mix(v,linearCell(lit,p+twist*freeFlow*min(1.,.092/dx)),.91);
+        v=mix(v,linearCell(lit,p+twist*freeFlow*min(1.,(dx>.25?.36:.092)/dx)),.91);
         if(vessel.w>0.){
           // A trilinear footprint at a coarse boundary must not paint
           // pigment through the cylindrical shell or below the lid.

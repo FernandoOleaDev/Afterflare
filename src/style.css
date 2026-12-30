@@ -1243,3 +1243,113 @@ body.clean #instruments {
     padding: 0 7px;
   }
 }
+
+.earbox {
+  position: relative;
+}
+.audio-tools {
+  display: flex;
+  align-items: center;
+}
+.audio-tools button {
+  height: 100%;
+  border-radius: 24px;
+}
+#listen {
+  font-size: 13px;
+  gap: 7px;
+  padding-right: 12px;
+  white-space: nowrap;
+}
+#listen svg {
+  width: 15px;
+}
+#listen[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+#listen.remote,
+#listen[aria-expanded='true'] {
+  color: var(--gold);
+}
+#acoustics {
+  width: min(324px, calc(100vw - 32px));
+  max-height: calc(100dvh - 110px);
+  overflow: auto;
+  font-variant-numeric: tabular-nums;
+}
+#acoustics strong {
+  font-size: 16px;
+}
+#acoustics p {
+  margin: 12px 0 0;
+  color: #c3c6d4;
+  font-size: 12px;
+  line-height: 1.55;
+}
+.mics {
+  display: flex;
+  gap: 5px;
+  margin: 15px 0 20px;
+}
+.mics button {
+  white-space: nowrap;
+  background: #ffffff0d;
+  flex: 1;
+  font-size: 12px;
+  border-radius: 10px;
+  padding: 10px 8px;
+}
+.mics button:hover {
+  background: #ffffff1a;
+}
+.mics button[aria-pressed='true'] {
+  color: #1c1102;
+  background: var(--gold);
+}
+#acoustics label[for='air-temp'] {
+  margin-top: 19px;
+}
+#propagation {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-top: 12px;
+  border-top: 1px solid var(--line);
+  padding-top: 15px;
+  color: var(--gold);
+}
+#propagation b {
+  font-size: 18px;
+}
+#propagation small {
+  color: #d7dae3;
+}
+#instruments output:not(:empty) {
+  display: block;
+  font-size: 11px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+@media (max-width: 1110px) {
+  #listen span {
+    display: none;
+  }
+  #listen {
+    padding-right: 10px;
+  }
+}
+@media (max-width: 500px) {
+  .earbox {
+    position: static;
+  }
+  #acoustics {
+    left: auto;
+    top: 88px;
+    right: 0;
+    max-height: calc(100dvh - 122px);
+  }
+  #listen {
+    padding-right: 7px;
+  }
+}

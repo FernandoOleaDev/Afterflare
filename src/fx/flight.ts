@@ -10,6 +10,12 @@ const turn = Math.PI * 2
 export function score(p: Product) {
   const starts = [0]
   if (p.shots === 1 || p.kind === 'chain') return starts
+  if (p.id.startsWith('revelacion-')) {
+    // A single volley. All ports are retained; a slight irregular onset
+    // spreads the impulse across a few frames without stretching the fan.
+    for (let i = 1; i < p.shots; i++) starts.push(starts[i - 1] + random(0.001, 0.006))
+    return starts
+  }
   let sum = 0
   for (let i = 1; i < p.shots; i++) {
     const finale = smoothstep(i / p.shots, 0.72, 1)
@@ -18,6 +24,12 @@ export function score(p: Product) {
       if (p.id === 'bogota') beat = i % 8 === 0 ? 1.68 : i % 4 === 3 ? 0.57 : 1
       if (p.id === 'plata') beat = i % 3 === 0 ? 1.5 : 0.71
       if (p.id === 'jamaica') beat = i % 5 === 0 ? 1.48 : 0.92
+      if (p.id === 'misiles') beat = i % 9 === 0 ? 2.54 : i % 2 === 1 ? 0.71 : 1.07
+      if (p.id === 'fantasy') beat = i % 6 === 0 ? 2.8 : 0.69
+      if (p.id === 'joy') beat = i % 4 === 0 ? 1.52 : 1
+      if (p.id === 'manila') beat = i % 9 === 0 ? 2.1 : i % 3 === 0 ? 1.36 : 0.77
+      if (p.id === 'taj-mahal' || p.id === 'formentera') beat = i % 5 === 0 ? 1.71 : 0.8
+      if (p.id === 'acropolis' || p.id === 'giza') beat = i % 2 === 0 ? 1.31 : 0.68
       beat *= random(0.86, 1.15) * (1 - finale * 0.38)
     } else beat = random(0.91, 1.09)
     sum += beat
@@ -48,7 +60,22 @@ export class Flight {
     const roman = p.kind === 'roman'
     const high = p.power + random(-0.109, 0.095)
     const lane = 1 - Math.abs((index % 8) - 4) * 0.5
-    const fan = p.id === 'bogota' ? lane : p.id === 'plata' ? (index % 3) - 1 : Math.sin(index * 2.25 + phase)
+    const curtain = p.id.startsWith('revelacion-')
+    const fan = curtain
+      ? ((index % 5) - 2) * 0.94
+      : p.id === 'fantasy'
+        ? ((index % 6) - 2.5) * 0.49
+        : p.id === 'manila'
+          ? (index % 3) - 1
+          : p.id === 'formentera' || p.id === 'taj-mahal'
+            ? 0.61 * ((index % 5) - 2)
+            : p.id === 'misiles'
+              ? ((index % 9) - 4) * 0.21
+              : p.id === 'bogota'
+                ? lane
+                : p.id === 'plata'
+                  ? (index % 3) - 1
+                  : Math.sin(index * 2.25 + phase)
     const bias = p.id === 'petra' ? 0.46 : p.id === 'bogota' ? 1.33 : 1
     this.coast = solo ? random(6.7, 12.9) : roman ? random(4.1, 7.36) : random(6.27, 11.6)
     this.drive = solo ? random(0.81, 0.94) : 0
@@ -62,8 +89,9 @@ export class Flight {
     if (!solo) {
       this.velocity.set(
         fan * bias * (roman ? 3.4 : 5.35) + random(-1.36, 1.36),
-        (roman ? 24.7 : 34.1) * (0.71 + high * 0.29) * random(0.91, 1.09) - Math.abs(fan) * 1.35,
-        random(-3.76, 2.1),
+        (roman ? 24.7 : p.id === 'misiles' ? 30.5 : 34.1) * (0.71 + high * 0.29) * random(0.91, 1.09) -
+          Math.abs(fan) * 1.35,
+        curtain ? (Math.floor(index / 5) - 2) * 1.76 + random(-0.52, 0.52) : random(-3.76, 2.1),
       )
     }
     // Only the still-air preview and the UI need an estimate. Forecast the
@@ -154,7 +182,7 @@ export class Rotor {
     this.support = origin.y
     this.ground = p.id === 'ojos-locos'
     this.reserve = p.duration * random(0.595, 0.706)
-    this.up = (p.id === 'ovni' ? 16.65 : 19.8) * random(0.91, 1.08)
+    this.up = (p.id === 'ovni' ? 16.65 : p.id === 'abejas' ? 20.7 : 19.8) * random(0.91, 1.08)
   }
 
   update(t: number, dt: number, wind: Vector3) {

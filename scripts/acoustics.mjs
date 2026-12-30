@@ -111,3 +111,46 @@ export async function checkAcoustics() {
   check(voices > 1 && active.size === 0, active.size + ' source(s) left playing')
   return metrics
 }
+
+// Compare onsets in PCM rather than a JavaScript timer. Each pass gets the
+// same transient and includes the browser compressor and the whole wet bus.
+export async function checkDelay() {
+  const { StreetAudio } = await import('/src/audio.ts')
+  const original = window.AudioContext,
+    random = Math.random
+  const hz = 48000,
+    results = []
+  let ctx, seed
+  class Recorder extends OfflineAudioContext {
+    constructor() {
+      super(2, 3 * hz, hz)
+      ctx = this
+    }
+    resume() {
+      return Promise.resolve()
+    }
+  }
+  try {
+    window.AudioContext = Recorder
+    Math.random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296
+    for (const metres of [0, 100, 300, 600]) {
+      seed = 1234567
+      const engine = new StreetAudio()
+      engine.start()
+      engine.play('boom', { x: 0, y: 1.65, z: -metres }, 1, 0, 'color-show')
+      const pcm = (await ctx.startRendering()).getChannelData(0)
+      const onset = pcm.findIndex((x) => Math.abs(x) > 1e-5)
+      if (onset < 0 || pcm.some((x) => !Number.isFinite(x) || Math.abs(x) >= 1))
+        throw Error('Missing or clipped report at ' + metres)
+      const measured = (onset - (results[0]?.onset ?? onset)) / hz
+      const expected = metres / (331.3 * Math.sqrt(293.15 / 273.15))
+      if (Math.abs(measured - expected) > 0.001)
+        throw Error('Propagation at ' + metres + ' m: ' + measured + ' s vs ' + expected)
+      results.push({ metres, onset, milliseconds: Math.round(measured * 1000) })
+    }
+  } finally {
+    window.AudioContext = original
+    Math.random = random
+  }
+  return results
+}

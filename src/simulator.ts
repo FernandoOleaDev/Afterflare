@@ -98,18 +98,21 @@ export async function simulator(
   const anchor = new T.Vector3(0, 0, -24),
     fireAt = new T.Vector3(),
     wind = new T.Vector3()
+  const micOrigin = new T.Vector3()
+  audio.air.attach(anchor, wind)
+  audio.onReport = (distance, seconds, kind) => telemetry.sound(distance, seconds, kind)
   const tip = new T.Vector3(),
     tipAxis = new T.Vector3(),
     look = new T.Vector3()
   let windX = 0,
     windZ = 0
-  const fireworks = new Fireworks(scene, (event, at, level, wrap) => {
+  const fireworks = new Fireworks(scene, (event, at, level, wrap, tag) => {
     if (preview) return
     if (event === 'boom' || event === 'bang') {
       shake = Math.max(shake, level * (event === 'bang' ? 0.006 : 0.002))
       const ground = event === 'bang',
         chain = product.kind === 'chain'
-      const small = chain && product.id.startsWith('traca-') && product.id !== 'traca-corta'
+      const small = chain && ['traca-bambi', 'traca-chinos', 'traca-pajaro'].includes(product.id)
       const scale = small
         ? 0.32
         : chain
@@ -130,7 +133,7 @@ export async function simulator(
       )
     }
     if (event === 'launch' && product.kind !== 'rocket') ash.emit(at, 5, product.wrap, 0.36)
-    audio.play(event, at, level, 0, product.id)
+    audio.play(event, at, level, 0, product.id, tag)
   })
 
   const batch = new Batch(scene, fireworks, audio)
@@ -190,6 +193,7 @@ export async function simulator(
     stop()
     mode('home')
     lab.show(on)
+    audio.air.attach(on ? centre : anchor, wind)
     if (on) {
       batch.hide()
       street.contactCount.value = 0
@@ -221,7 +225,14 @@ export async function simulator(
   function rest(fresh = false) {
     const kind = product.kind,
       height =
-        kind === 'chain' ? chainSize(product.id) : kind === 'cracker' ? crackerSize(product.id) : sizes[kind]
+        kind === 'chain'
+          ? chainSize(product.id)
+          : kind === 'cracker'
+            ? crackerSize(product.id)
+            : kind === 'sparkler'
+              ? (({ 'all-stars': 0.61, sunset: 1.06, 'max-gold': 1.42 } as Record<string, number>)[product.id] ??
+                sizes.sparkler)
+              : sizes[kind]
     rig.footprint =
       kind === 'chain'
         ? clamp(0.147 + height * 0.37 + Math.min(0.266, 0.56 * height) * (amount - 1), 0.304, 1.65)
@@ -378,6 +389,8 @@ export async function simulator(
       anchor.x = clamp(anchor.x + noise() * (distant() ? 0.45 : 0.17), -6.4, 6.4)
       anchor.z = clamp(anchor.z + noise() * 0.21, -54, 42)
     }
+    // The remote microphone stays by the launch site even if a spinner lands elsewhere.
+    audio.air.attach(micOrigin.copy(anchor), wind)
     const throwing = product.kind === 'cracker' && !byHand && !placed && pattern === 'throw'
     audio.start()
     if (!byHand && (amount > 1 || throwing)) {
@@ -421,9 +434,12 @@ export async function simulator(
       const hot = (rocket ? 0.21 : 0.39) + material.wick.flux * (rocket ? 0.54 : 0.69)
       // Feed the moving tip and its actual thermal flux to the same audio
       // source throughout the burn. Short pauses in the display are harmless.
+      const skull = product.id === 'silba-skull' && fraction > 0.59
+      if (skull) fireworks.skull(sites.world(fireAt), dt, 0.6 + 0.4 * material.wick.flux)
       wickPulse -= dt
       if (wickPulse <= 0 && !material.wick.end) {
         audio.play('fuse', point, 0.38 + 0.55 * material.wick.flux, 0, product.id)
+        if (skull) audio.play('whistle', fireAt, 0.69 + 0.26 * hot, 0, product.id)
         wickPulse = 0.048
       }
       flame.burn(point, rocket ? 0.008 + 0.012 * hot : 0.026 + hot * 0.012, dt, wind, hot * 1.12)
@@ -440,6 +456,7 @@ export async function simulator(
       if (Math.random() < dt * 12) ash.emit(point, 1, product.wrap, 0.014, undefined, rocket ? 0.31 : 0.64)
       if (material.wick.end) {
         audio.release('fuse')
+        if (skull) audio.release('whistle')
         material.activate()
         pending = false
         glow.intensity = 0
@@ -514,7 +531,16 @@ export async function simulator(
     last = now
     const shifting = Math.abs(street.daytime.value - Number(day)) > 0.0005
     if (lab.active) {
-      if (!dirty && !lab.changed && !shifting && !fireworks.active && !volume?.active && !ash.active && !recording)
+      if (
+        !dirty &&
+        !audio.inTransit &&
+        !lab.changed &&
+        !shifting &&
+        !fireworks.active &&
+        !volume?.active &&
+        !ash.active &&
+        !recording
+      )
         return
       clock += dt
       const gust = 1 + 0.09 * Math.sin(clock * 1.7) + 0.035 * Math.sin(clock * 3.1)
@@ -533,14 +559,16 @@ export async function simulator(
       street.update(camera.position)
       street.shadow(lab.root, street.daytime.value, moving || shifting || lab.moving || dirty)
       render(street.daytime.value, lab.mode === 3 ? ignition.layer : undefined)
+      audio.present()
       dirty = false
       return
     }
     if (!dirty && !dt && !recording && !shifting && !rig.moving) return
-    const tracking = rig.view === 'follow' && flightClock >= 0 && flightClock < life + 1.5
+    const tracking = rig.view === 'follow' && flightClock >= 0 && flightClock < life + (distant() ? 5 : 1.5)
     if (
       !dirty &&
       !busy &&
+      !audio.inTransit &&
       !fireworks.active &&
       !volume?.active &&
       !(model.visible && material.active) &&
@@ -669,6 +697,7 @@ export async function simulator(
     const macro = rig.view === 'ignite'
     const focus = macro ? -getTip(pending ? fuse : 0).applyMatrix4(camera.matrixWorldInverse).z : 0
     render(street.daytime.value, macro && !busy ? ignition.layer : undefined, focus)
+    audio.present()
   }
   let lost = renderer.getContext().isContextLost()
   resize()

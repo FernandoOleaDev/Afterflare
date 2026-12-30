@@ -39,7 +39,20 @@ export function texture(ctx: BaseAudioContext, kind: Flow, id: string) {
     fuse = kind === 'fuse',
     air = kind === 'air'
   const smoke = id.startsWith('xxl-'),
-    thin = id === 'estrellas'
+    thin = ['estrellas', 'all-stars', 'sunset', 'max-gold'].includes(id)
+  const buzzer = id === 'abejas' || id === 'abejitas' || id === 'ovni'
+  const whistleHz: Record<string, number> = {
+    'silba-skull': 3330,
+    discobolo: 2420,
+    vesubio: 2910,
+    krakatoa: 1940,
+    misiles: 3900,
+    abejas: 214,
+    abejitas: 328,
+    ovni: 540,
+  }
+  const deep = id === 'moai' || id === 'teide'
+  const shower = id === 'kilimanjaro' || id === 'etna' || id === 'imperial'
   const whistle = wing || (motor && ['roncador', 'carcajada'].includes(id))
   const sr = ctx.sampleRate
   const n = Math.floor(sr * (motor ? 2.45 : air ? 5.19 : 3.37))
@@ -75,8 +88,10 @@ export function texture(ctx: BaseAudioContext, kind: Flow, id: string) {
     flutterPhase = phase,
     chirp = 0,
     grain = 0
-  const pitch = (wing ? 450 : id === 'roncador' ? 3940 : id === 'carcajada' ? 2230 : 3930) * between(0.94, 1.07)
-  const rough = id === 'roncador'
+  const pitch =
+    (wing ? (whistleHz[id] ?? 450) : id === 'roncador' ? 3940 : id === 'carcajada' ? 2230 : 3930) *
+    between(0.94, 1.07)
+  const rough = id === 'roncador' || buzzer
   const colour = between(0.86, 1.1)
   for (let i = 0; i < a.length; i++) {
     const w = noise(),
@@ -129,7 +144,11 @@ export function texture(ctx: BaseAudioContext, kind: Flow, id: string) {
         ((thin ? 0.013 : 0.067) * body + 0.071 * rush + (smoke ? 0.025 : 0.063) * sizzle + 0.026 * low) *
         heat *
         churn
-    } else if (wing) v = (0.077 * body + 0.029 * rush + 0.014 * sizzle) * churn
+      if (thin) v *= 0.59 + 0.33 * Math.min(1, Math.abs(swirl) * 82)
+      if (shower) v = 0.69 * v + 0.062 * sizzle * churn
+      if (deep) v = (0.64 * v + 0.071 * low + 0.027 * body) * (1 + 0.26 * sin((i / sr) * 17 + slow * 30))
+    } else if (wing)
+      v = (buzzer ? 0.044 * body + 0.029 * rush : 0.012 * body + 0.027 * rush + 0.036 * sizzle) * churn
     else v = (0.008 * body + 0.009 * rush + 0.003 * sizzle) * churn
     if (whistle) {
       // Turbulent air excites a wandering fundamental with weaker upper
@@ -143,16 +162,26 @@ export function texture(ctx: BaseAudioContext, kind: Flow, id: string) {
         id === 'carcajada'
           ? 0.76 + 0.45 * syllable
           : wing
-            ? 0.93 + 0.065 * sin(34 * t) + 0.06 * slow
+            ? buzzer
+              ? 0.97 + 0.11 * sin(41 * t) + 0.06 * sin(17 * t)
+              : id === 'misiles'
+                ? 1 - (0.19 * t) / (0.47 + t) + swirl * 0.86
+                : id === 'silba-skull'
+                  ? 1 + 0.115 * Math.sin(t * 23) + 0.038 * sin(t * 93)
+                  : 0.98 + 0.11 * sin((deep ? 9 : 17) * t) + 0.03 * sin(113 * t)
             : 1 - 0.18 * (1 - exp(-3.65 * t)) - 0.04 * t
       const hz = pitch * sweep * (1 + 0.79 * slow + 0.19 * swirl + fast * 0.051 + (rough ? 0.041 : 0.012) * tremor)
       phase += (TAU * hz) / sr
       const gate = id === 'carcajada' ? Math.max(0.06, sin(PI * syllable) ** 2) : 1
-      const tone = sin(phase) + (0.2 + fast * 0.7) * sin(2 * phase + 0.61) + 0.088 * sin(3 * phase + 1.79)
+      const tone =
+        sin(phase) +
+        ((buzzer ? 0.68 : 0.2) + fast * 0.7) * sin(2 * phase + 0.61) +
+        (buzzer ? 0.42 : 0.088) * sin(3 * phase + 1.79) +
+        (buzzer ? 0.22 * sin(5 * phase) * tremor : 0)
       grain += 0.12 * (b - grain)
       v +=
         gate *
-        (wing ? 0.063 : rough ? 0.054 : 0.053) *
+        (wing ? (id === 'misiles' ? 0.074 : buzzer ? 0.085 : 0.103) : rough ? 0.054 : 0.053) *
         (0.8 + tremor * (rough ? 0.29 : 0.09) + grain * 0.37) *
         tone
     }
@@ -160,7 +189,10 @@ export function texture(ctx: BaseAudioContext, kind: Flow, id: string) {
   }
   if (fuse) flecks(a, sr, between(87, 127), 0.145, 0.0056)
   if (motor) flecks(a, sr, 279, 0.056, 0.0037)
-  if (kind === 'hiss' && !smoke) flecks(a, sr, thin ? 193 : 87, 0.21, 0.012)
+  if (kind === 'hiss' && !smoke) {
+    const density = id === 'max-gold' ? 257 : id === 'all-stars' ? 138 : thin ? 193 : shower ? 412 : deep ? 36 : 89
+    flecks(a, sr, density, shower ? 0.126 : thin ? 0.245 : 0.19, thin ? 0.006 : deep ? 0.045 : 0.012)
+  }
   const output = result.getChannelData(0)
   output.set(a.subarray(0, n))
   if (!motor)
@@ -184,16 +216,32 @@ export function report(ctx: BaseAudioContext, event: string, level: number, id: 
     flecks(burst.getChannelData(0), sr, 145, 0.65, 0.023)
     return burst
   }
-  const heavy = id === 'trueno-rojo' || id === 'thunder'
+  const heavy = ['trueno-rojo', 'thunder', 'falcon', 'bomba-triple'].includes(id)
+  const weight: Record<string, number> = {
+    falcon: 0.91,
+    'bomba-triple': 1.26,
+    'mini-trueno': 0.6,
+    'candela-trueno': 0.8,
+    'silba-skull': 0.74,
+    demolition: 1.32,
+    nagasaki: 1.05,
+    ragnarok: 1.51,
+    misiles: 0.61,
+    'traca-30': 0.94,
+    'traca-50': 1.07,
+    unicorn: 0.85,
+    'space-x': 1.12,
+  }
+  const finalPop = (id.startsWith('traca-') || id.startsWith('luz-')) && level > 0.61
   const light = sky && !heavy
-  const scale = between(0.81, 1.18) * (heavy ? 1.19 : 1)
+  const scale = between(0.81, 1.18) * (weight[id] ?? (heavy ? 1.19 : 1)) * (finalPop ? 1.32 : 1)
   const seconds = (light ? 0.58 : sky ? 0.95 : tube ? 0.18 : compact ? 0.125 : 0.33) * scale
   const result = ctx.createBuffer(1, Math.ceil(sr * seconds), sr)
   const out = result.getChannelData(0)
   const body = pole((light ? 430 : sky ? 286 : tube ? 345 : compact ? 1250 : 815) / scale, sr)
-  const bass = pole((light ? 184 : sky ? 87 : tube ? 122 : compact ? 270 : 170) / scale, sr)
+  const bass = pole((light ? 129 : sky ? 87 : tube ? 122 : compact ? 270 : 170) / scale, sr)
   const edge = pole((light ? 6900 : sky ? 4900 : tube ? 1540 : compact ? 11400 : 7500) / scale, sr)
-  const dc = pole(light ? 123 : sky ? 52 : 62, sr)
+  const dc = pole(light ? 79 : sky ? 45 : 56, sr)
   let bottom = 0,
     center = 0,
     bright = 0,
@@ -203,7 +251,7 @@ export function report(ctx: BaseAudioContext, event: string, level: number, id: 
   const colour = between(0.82, 1.22)
   const topTime = (light ? 0.009 : sky ? 0.015 : tube ? 0.012 : compact ? 0.009 : 0.009) * scale
   const bodyTime = (light ? 0.019 : sky ? 0.041 : tube ? 0.034 : compact ? 0.023 : 0.023) * scale
-  const bassTime = seconds * (light ? 0.065 : sky ? 0.102 : compact ? 0.26 : 0.14)
+  const bassTime = seconds * (light ? 0.104 : sky ? 0.121 : compact ? 0.26 : 0.14)
   const fadeA = exp(-1 / (sr * topTime)),
     fadeB = exp(-1 / (sr * bodyTime)),
     fadeC = exp(-1 / (sr * bassTime))
@@ -218,7 +266,7 @@ export function report(ctx: BaseAudioContext, event: string, level: number, id: 
     bright += edge * (w - bright)
     const x = i / width
     const snap = x < 13 ? (1 - x) * exp(-x) * Math.min(1, 18 * x) : 0
-    const rumble = (light ? 2.27 : sky ? 2.9 : tube ? 0.96 : compact ? 1.36 : 1.43) * bottom
+    const rumble = (light ? 2.75 : sky ? 3.05 : tube ? 0.96 : compact ? 1.36 : 1.43) * bottom
     const roar = (light ? 3.88 : sky ? 3.28 : tube ? 0.93 : compact ? 1.49 : 1.5) * (center - bottom)
     const crack = (bright - center) * air * colour
     // Distinct short positive and negative lobes, followed by turbulent
@@ -229,6 +277,10 @@ export function report(ctx: BaseAudioContext, event: string, level: number, id: 
     a *= fadeA
     b *= fadeB
     c *= fadeC
+  }
+  if (id === 'demolition' || id === 'ragnarok' || finalPop) {
+    // Paper rips and small reflected arrivals around a sharp close report.
+    flecks(out.subarray(Math.floor(0.006 * sr), Math.floor(0.063 * sr)), sr, 156, 0.21, 0.019)
   }
   if (sky) {
     // Sporadic sub-arrivals in the opening, with different brightness
@@ -245,6 +297,35 @@ export function report(ctx: BaseAudioContext, event: string, level: number, id: 
         out[at + i] += f * level
         level *= decay
       }
+    }
+  }
+  return result
+}
+
+// Each fractured tip is one spatial source. Its smaller neighbours form
+// a short irregular cluster, with individual attacks and cooling rates.
+export function crackle(ctx: BaseAudioContext, id: string) {
+  const fine = id === 'color-show' || id === 'volador' || id === 'fantasy'
+  const wide = id === 'roncador' || id === 'atlantis' || id === 'acropolis'
+  const sr = ctx.sampleRate
+  const n = Math.floor(between(3, wide ? 14 : fine ? 6 : 9))
+  const result = ctx.createBuffer(1, Math.ceil(sr * (wide ? 0.215 : 0.132)), sr)
+  const out = result.getChannelData(0)
+  for (let i = 0; i < n; i++) {
+    const at = i ? Math.floor(sr * between(0.002, wide ? 0.168 : 0.092)) : 0
+    const width = sr * between(0.000054, fine ? 0.000118 : 0.00028)
+    const damp = pole(between(2800, 10600), sr)
+    const dark = pole(fine ? 2170 : 978, sr)
+    const decay = exp(-1 / (sr * between(0.0016, 0.0063)))
+    let m = (i ? 0.85 : 1.15) * between(0.22, 0.74),
+      lp = 0,
+      base = 0
+    for (let k = 0; k < 0.038 * sr && at + k < out.length; k++) {
+      const u = k / width
+      lp += damp * (noise() - lp)
+      base += dark * (lp - base)
+      out[at + k] += m * (lp - base + (u < 12 ? 2 * (1 - u) * exp(-u) : 0))
+      m *= decay
     }
   }
   return result

@@ -1,6 +1,6 @@
 # De los artículos al simulador
 
-Afterflare 0.8 combina modelos numéricos de gráficos interactivos y decisiones de dirección artística. El objetivo es que un cambio en el entorno tenga consecuencias observables durante una partida. Los datos del [catálogo visual](referencias.md) sirven para reconocer una familia y su efecto. Los parámetros internos son de juego. No se estiman composiciones, masas de carga, montajes, presiones de explosión ni distancias de seguridad.
+Afterflare 0.9 combina modelos numéricos de gráficos interactivos y decisiones de dirección artística. El objetivo es que un cambio en el entorno tenga consecuencias observables durante una partida. Los datos del [catálogo visual](referencias.md) sirven para reconocer una familia y su efecto. Los parámetros internos son de juego. No se estiman composiciones, masas de carga, montajes, presiones de explosión ni distancias de seguridad.
 
 ## Calor, desgaste y desprendimiento
 
@@ -75,3 +75,26 @@ Resultados en Chrome con WebGL 2 y GPU del Mac el 31 de diciembre de 2026.
 - [Humo y estelas](../scripts/flow.mjs). Durante el arranque del bote, como mínimo el 99,94 % de la opacidad visible medida pertenecía a la región conectada con el orificio. Se repitió la escena en calma y con viento, a pasos de 8,33 y 116 ms. La máscara de dos estelas mostró continuidad en las 450 filas examinadas y una anchura máxima de 15 píxeles por estela en la imagen de prueba de 256 × 512. Es una medición de pantalla que depende del umbral y del encuadre.
 - [Lanzamiento en grupo](../scripts/batch.mjs). Se comprobaron ocho Chen Chins, seis bolas, seis Terminators, tres tracas de 20 y dos de 48 grupos. Se verificaron la ubicación, la separación inicial de las tracas, el número de eventos, el contador y la finalización.
 - [Materiales](../scripts/thermal.mjs). Los ensayos de las tres fuentes siguen el contacto térmico entre tapa, envoltura y cartón, el desprendimiento de papel y la deformación final. Los recortes que quedan fuera del cuerpo y los residuos granulares usan sistemas distintos.
+
+## Mediciones de imagen y sonido en 0.9
+
+Para comparar el sonido lejano usé como referencia la grabación [Distant fireworks de surrey_film](https://freesound.org/people/surrey_film/sounds/83292/) y dos registros de bpayri en València, [en la plaza](https://freesound.org/people/bpayri/sounds/195213/) y [a unos 1.000 m](https://freesound.org/people/bpayri/sounds/195211/). Sirvieron para trabajar la diferencia entre el ataque y la cola difusa, además de la pérdida de definición con la distancia. Se hicieron en condiciones distintas y no permiten estimar el nivel a partir de la distancia. El juego sintetiza el sonido en Web Audio y no distribuye esas grabaciones.
+
+La [relación entre temperatura absoluta y velocidad del sonido](https://www.grc.nasa.gov/www/k-12/VirtualAero/BottleRocket/airplane/sound.html) se aplica a aire seco, con 331,3 m/s a 0 °C. Para el viento se usa una aproximación uniforme a lo largo de cada tramo. La [referencia del NIST sobre mediciones en exteriores](https://www.govinfo.gov/content/pkg/GOVPUB-C13-b5cbb87b2b0d5ded878df2bc887643eb/pdf/GOVPUB-C13-b5cbb87b2b0d5ded878df2bc887643eb.pdf#page=55) da contexto sobre la influencia del medio en la llegada de los impulsos. La [implementación](../src/acoustics/propagation.ts) resuelve la intersección del oyente con una esfera que se desplaza con el viento. La cámara puede moverse durante el trayecto. Se omiten los gradientes verticales de temperatura, la difracción detallada y la dispersión atmosférica por humedad.
+
+Las dos tomas siguientes se grabaron en Chrome con el grabador del simulador, a 1280 × 800, con el tiempo a 1× y a 20 °C. La primera columna identifica la posición horizontal del micrófono. La distancia al destello que indicó **J** incluye altura y deriva. Se conservan las pistas de vídeo y audio sin volver a codificar.
+
+| Prueba | Distancia al destello | Destello | Ataque | Previsto | Grabado |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| [Color Show a 300 m](color-show-300m-0.9.webm) | 302,0 m | 4,931 s | 5,798 s | 880 ms | 867 ms |
+| [Nitro a 600 m](nitro-600m-0.9.webm) | 600,1 m | 1,445 s | 3,190 s | 1.749 ms | 1.745 ms |
+
+Para repetir la medición, ejecuta [`node scripts/sync.mjs`](../scripts/sync.mjs) con FFmpeg y ffprobe. El programa utiliza los tiempos reales de los fotogramas, localiza el máximo de blanco intenso y busca el primer bloque de audio de 5 ms que supera el 10 % de la energía del bloque más fuerte. Ese criterio sirve para estas dos tomas aisladas. Los 13 y 4 ms de diferencia caben en un fotograma a 30 fps. La captura interna mide la sincronización entre pistas. La pantalla, los altavoces y los auriculares pueden añadir su propio retardo.
+
+En otra prueba, [Web Audio a 48 kHz](../scripts/acoustics.mjs) renderiza un mismo impulso con la misma semilla y mide el inicio respecto a una fuente coincidente con el receptor. En calma, las diferencias a 100, 300 y 600 m fueron de 291, 874 y 1.748 ms. Las [pruebas de propagación](../scripts/propagation.mjs) cubren además altura, frío, viento frontal y lateral, movimiento del oyente, cámara lenta, pausa y cancelación.
+
+### Humo que permanece tras la luz
+
+Al revisar fotogramas de [Fireworks in summer](https://commons.wikimedia.org/wiki/File:Fireworks_in_summer.webm) se distingue el humo que vuelve a iluminarse cuando abre otra corona. En el juego se mantienen separados el brillo, el trazo de las estrellas y el pigmento que entregan al aire. El viento deforma las estelas mientras el volumen de la apertura se expande y pierde densidad. La referencia guio el aspecto de la dispersión. Los tiempos se ajustaron en el simulador y varían entre vuelos.
+
+Con la semilla de las [pruebas de vuelo](../scripts/flight.mjs), Color Show emitió 108 muestras en el ascenso, 41 estelas de estrellas y 92 desprendimientos de humo en puntas. Roncador produjo 106, 29 y 143 respectivamente. Se comprueba que la última sección llegue a la apertura y que cada nube secundaria nazca en su destello. La [prueba de orígenes](../scripts/origins.mjs) revisó los 83 modelos en 166 poses, con 474 muestras de mecha, 2.561 inyecciones y 1.798 puntos de salida. Son comprobaciones del simulador y sus modelos virtuales.

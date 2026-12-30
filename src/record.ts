@@ -12,7 +12,7 @@ export function capture(
     MediaRecorder.isTypeSupported(t),
   )
   const stream = canvas.captureStream(30)
-  const tap = audio.recording()
+  const tap = audio.recording(type?.includes('opus'))
   if (tap) stream.addTrack(tap.track)
   const data: Blob[] = []
   const release = () => {

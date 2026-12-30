@@ -1,9 +1,13 @@
+import { drums, rimScale } from '../products/drums'
 import * as T from 'three'
 import { HEIGHT, WIDTH, ROWS, TOP, LINKS, LINING, Textile, Sheet, type Loss } from './thermal'
 import type { ChainUnit } from '../fx/chain'
 import type { Kind } from '../catalog'
 
 const TAU = Math.PI * 2
+// A common thermal grid covers shorter and longer wire silhouettes.
+// Scale propagation through its cells, letting individual fronts vary.
+const wireRate: Record<string, number> = { 'all-stars': 0.19, estrellas: 0.127, sunset: 0.104, 'max-gold': 0.067 }
 const walls: Record<Kind, [number, number, number, number]> = {
   // Lowest exposed edge, highest edge and the approximate radii there,
   // in the coordinates of the unscaled prop.
@@ -57,6 +61,9 @@ export class SurfaceFire {
   private readonly id: string
   private readonly backing: number
   private readonly cap: boolean
+  private get tapered() {
+    return this.kind === 'fountain' && !drums[this.id]
+  }
   get peak() {
     return Math.max(this.paper.peak, this.lid.peak, this.lining?.peak ?? 0)
   }
@@ -77,8 +84,8 @@ export class SurfaceFire {
     this.surface.wrapS = T.RepeatWrapping
     const dims = walls[kind]
     this.bounds = new T.Vector4(...dims)
-    if (this.id === 'kilauea') this.bounds.set(0.079, 0.895, 0.374, 0.374)
-    if (this.id === 'yellowstone') this.bounds.set(0.079, 0.895, 0.235, 0.235)
+    const drum = drums[this.id]
+    if (drum) this.bounds.set(0.079, 0.895, drum.radius, drum.radius)
     if (this.id === 'amazon') this.bounds.set(0.04, 0.95, 0.1, 0.1)
     if (model.name === 'rafaga') this.bounds.set(...walls.cracker)
     const rows = Math.floor(Math.sqrt(shots)),
@@ -100,7 +107,7 @@ export class SurfaceFire {
     if (kind === 'fountain') {
       this.lining = new Sheet(ROWS, true, 0.32, 0, 'core')
       this.supportBounds.set(0.069, 0.895, this.bounds.z * 0.961, this.bounds.w * 0.961)
-      if (this.id === 'imperial') this.supportBounds.set(0.065, 0.918, 0.401, 0.046)
+      if (this.tapered) this.supportBounds.set(0.065, 0.918, 0.401, 0.046)
       else this.size.multiplyScalar(1.03)
       this.fold = new Int32Array(WIDTH)
       this.capMask = new Uint8Array(WIDTH * WIDTH)
@@ -119,9 +126,7 @@ export class SurfaceFire {
     this.reset()
   }
   private radial(a: number) {
-    if (this.id !== 'kilauea') return 1
-    const facet = TAU / 6
-    return Math.cos(facet / 2) / Math.cos(a - Math.round(a / facet) * facet)
+    return rimScale(drums[this.id]?.shape, a)
   }
   reset() {
     this.paper.reset()
@@ -221,7 +226,7 @@ export class SurfaceFire {
     if (this.kind === 'sparkler') {
       for (const rod of this.rods) rod.light(false)
     } else if (this.cap) {
-      this.lid.heat(0.5, 0.5, this.kind === 'smoke' ? 4 : this.id === 'imperial' ? 37 : 8, 1.39)
+      this.lid.heat(0.5, 0.5, this.kind === 'smoke' ? 4 : this.tapered ? 37 : 8, 1.39)
     } else if (this.kind !== 'cracker' && this.kind !== 'chain' && this.kind !== 'cake') {
       const angle = Math.atan2(this.socket.x, this.socket.z) / TAU + 0.5
       const low = this.kind === 'spinner' || this.kind === 'rocket'
@@ -236,7 +241,7 @@ export class SurfaceFire {
     const { x: lo, y: hi, z: base, w: rim } = lining ? this.supportBounds : this.bounds
     const a = TAU * (u - 0.5)
     let r = base + (rim - base) * v
-    if (this.id === 'kilauea') {
+    if (drums[this.id]?.shape) {
       r = base * this.radial(a)
     } else if (this.kind === 'cake' && this.id !== 'amazon') {
       r =
@@ -285,7 +290,7 @@ export class SurfaceFire {
   private atLid(u: number, v: number, point: T.Vector3) {
     point.set(
       (u - 0.5) * this.size.x,
-      this.kind === 'fountain' && this.id !== 'imperial'
+      this.kind === 'fountain' && !this.tapered
         ? 0.899
         : this.cap
           ? Math.max(this.bounds.y, this.socket.y)
@@ -314,7 +319,7 @@ export class SurfaceFire {
     z *= draft
     while (this.reserve >= h) {
       this.reserve -= h
-      if (emitting) this.lid.heat(0.5, 0.5, this.id === 'imperial' ? 36 : 8, h * 12)
+      if (emitting) this.lid.heat(0.5, 0.5, this.tapered ? 36 : 8, h * 12)
       this.paper.joint(this.lid, this.fold!, h)
       lining.joint(this.lid, this.fold!, h * 0.51)
       lining.contact(this.paper, h)
@@ -371,7 +376,7 @@ export class SurfaceFire {
         this.lid.write(this.pixels, TOP)
       }
       this.rods.forEach((rod, i) => {
-        rod.step(dt * 0.127, wind.length())
+        rod.step(dt * (wireRate[this.id] ?? wireRate.estrellas), wind.length())
         rod.writeRod(this.pixels, i)
       })
     }

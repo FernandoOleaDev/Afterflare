@@ -242,7 +242,10 @@ export class Batch {
       const point = fuseTip(u.prop, fraction, u.point)
       if (point) {
         const heat = 0.39 + u.material.wick.flux * 0.41
+        const skull = u.product.id === 'silba-skull' && fraction > 0.59
+        if (skull) this.fx.skull(point, dt, 0.6 + 0.4 * u.material.wick.flux)
         if (this.elapsed >= u.soundDue) {
+          if (skull) this.audio.play('whistle', point, 0.81 / Math.sqrt(this.count), 0, u.product.id, u.tag)
           this.audio.play('fuse', point, heat / Math.sqrt(this.count), 0, u.product.id, u.tag)
           u.soundDue = this.elapsed + 0.063
         }
@@ -252,6 +255,7 @@ export class Batch {
       if (!u.material.wick.end) continue
       u.flame.off()
       this.audio.release('fuse', u.tag)
+      if (u.product.id === 'silba-skull') this.audio.release('whistle', u.tag)
       if (!chain) this.afterglow = 1.3
       u.material.activate()
       u.spent = u.body.spent = true

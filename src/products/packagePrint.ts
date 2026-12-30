@@ -1,6 +1,7 @@
 import { CanvasTexture, Color, SRGBColorSpace } from 'three'
 import { families, type Product } from '../catalog'
 import { identity } from './identity'
+import { cartonPlate } from './plates'
 
 type Pen = CanvasRenderingContext2D
 export type Panel = 'front' | 'back' | 'spine' | 'leaf' | 'board'
@@ -609,7 +610,9 @@ export function printPanel(p: Product, face: Panel, ratio: number) {
   g.fillStyle = gradient
   g.fillRect(0, 0, w, h)
   if (back) reverse(g, p, w, h, base, accent)
-  else if (p.kind === 'chain' && id !== 'traca' && id !== 'traca-corta') chains(g, p, w, h, face, rand)
+  else if (cartonPlate(g, p, w, h, rand, side)) {
+    /* Artwork is already on this plate. */
+  } else if (p.kind === 'chain' && id !== 'traca' && id !== 'traca-corta') chains(g, p, w, h, face, rand)
   else {
     if (wood) timber(g, w, h, rand)
     else if (['storm', 'roncador', 'thunder', 'trueno-rojo'].includes(id)) {

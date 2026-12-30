@@ -1,3 +1,4 @@
+import { collection } from './products/collection'
 import { tracas } from './products/tracas'
 import { crackers } from './products/crackers'
 export const families = {
@@ -57,6 +58,7 @@ function piece(
 ): Product {
   return { id, name, kind, pattern, wrap, colors, power, shots, duration, description, reference, label }
 }
+export const newIds = new Set<string>(collection.map((p) => p.id))
 export const catalog = [
   piece(
     'color-show',
@@ -487,6 +489,7 @@ export const catalog = [
   ),
   ...tracas,
   ...crackers,
+  ...collection,
 ]
 export const isAerial = (p: Product) => ['rocket', 'cake', 'roman'].includes(p.kind)
 

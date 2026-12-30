@@ -1,0 +1,59 @@
+// Fixed Chrome captures from the game, one isolated burst per video.
+// Keep packet timestamps because the video track has variable frame spacing.
+import { execFileSync } from 'node:child_process'
+import { strict as assert } from 'node:assert'
+const read = (app, args) => execFileSync(app, ['-v', 'error', ...args], { maxBuffer: 48e6 })
+function measure(file) {
+  const probe = (type, entries) =>
+    String(read('ffprobe', ['-select_streams', type, '-show_entries', entries, '-of', 'csv=p=0', file])).trim()
+  const pts = probe('v', 'frame=best_effort_timestamp_time').split('\n').map(parseFloat)
+  const frames = read('ffmpeg', [
+    '-i',
+    file,
+    '-an',
+    '-vf',
+    'scale=200:125,format=gray',
+    '-fps_mode',
+    'passthrough',
+    '-enc_time_base',
+    '1:1000',
+    '-f',
+    'rawvideo',
+    '-',
+  ])
+  const pixels = 200 * 125
+  assert.equal(pts.length * pixels, frames.length)
+  let flash = 0,
+    light = 0
+  for (let f = 0; f < pts.length; f++) {
+    let white = 0
+    for (let i = pixels * f; i < pixels * (f + 1); i++) white += Math.max(0, frames[i] - 224)
+    if (white > light) {
+      light = white
+      flash = pts[f]
+    }
+  }
+  const rate = 24000
+  const samples = read('ffmpeg', ['-i', file, '-vn', '-ar', String(rate), '-ac', '1', '-f', 'f32le', '-'])
+  const pcm = new Float32Array(samples.buffer, samples.byteOffset, samples.length / 4)
+  const energies = []
+  const block = rate / 200
+  for (let i = 0; i < pcm.length - block; i += block) {
+    let energy = 0
+    for (let j = 0; j < block; j++) energy += pcm[i + j] ** 2
+    energies.push(energy)
+  }
+  const peak = Math.max(...energies)
+  assert.ok(peak > 0 && light > 0)
+  const impact = Number(probe('a', 'stream=start_time')) + energies.findIndex((e) => e > peak * 0.1) / 200
+  return { flash, impact, ms: Math.round((impact - flash) * 1000) }
+}
+for (const [id, prediction] of [
+  ['color-show-300m', 880],
+  ['nitro-600m', 1749],
+]) {
+  const result = measure('docs/' + id + '-0.9.webm')
+  console.log(id, { ...result, prediction })
+  // Allow for video sampling (30 fps), 5 ms audio bins and Opus onset.
+  assert.ok(Math.abs(result.ms - prediction) < 50, id + ' A/V outside 50 ms')
+}

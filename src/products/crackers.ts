@@ -87,6 +87,10 @@ const lengths: Record<string, number> = {
   terminators: 0.265,
   'bola-atomica': 0.156,
   nitro: 0.239,
+  'silba-skull': 0.211,
+  nagasaki: 0.295,
+  demolition: 0.277,
+  ragnarok: 0.324,
   storm: 0.283,
   apocalypse: 0.32,
 }

@@ -1,3 +1,4 @@
+import { collectionIdentity } from './collection'
 import { crackerIdentity } from './crackers'
 import { tracas } from './tracas'
 
@@ -46,6 +47,7 @@ const tracaPrints: Record<string, [string, string, string, string]> = {
 
 export const identity: Record<string, Identity> = {
   ...crackerIdentity,
+  ...collectionIdentity,
   ...Object.fromEntries(
     tracas.map((p) => {
       const [format, base, accent, photo] = tracaPrints[p.id]

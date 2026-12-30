@@ -1,5 +1,5 @@
-// One world unit is a metre in the acoustic model. Uniform moving air,
-// straight paths, dry gas. This is separate from the presentation clock.
+// Scene units are metres for sound travel. The sound speed is relative to
+// the moving air, not the camera. The lens and its zoom play no part.
 export interface Site {
   x: number
   y: number
@@ -9,29 +9,33 @@ export const sonicSpeed = (celsius: number) => 331.3 * Math.sqrt(1 + celsius / 2
 const still = { x: 0, y: 0, z: 0 }
 
 export class AirPath {
-  temperature = 20
-  offset = 0
+  private degrees = 20
+  private c = sonicSpeed(20)
+  get speed() {
+    return this.c
+  }
+  set temperature(value: number) {
+    this.degrees = value
+    this.c = sonicSpeed(value)
+  }
+  get temperature() {
+    return this.degrees
+  }
   wind: Site = still
-  private anchor: Site = still
-  attach(anchor: Site, wind: Site) {
-    this.anchor = anchor
-    this.wind = wind
-  }
-  receiver(camera?: Site): Site {
-    if (!this.offset) return camera ?? { x: 0, y: 1.65, z: 0 }
-    return { x: this.anchor.x, y: 1.65, z: this.anchor.z + this.offset }
-  }
-  // With uniform wind w, a pulse expands from origin + w*t. Solve
-  // |listener - origin - w*t| = c*t for the positive time of flight.
   seconds(a: Site, b: Site) {
-    const dx = b.x - a.x,
-      dy = b.y - a.y,
-      dz = b.z - a.z
-    const w = this.wind
-    const c = sonicSpeed(this.temperature)
-    const k = c * c - w.x * w.x - w.y * w.y - w.z * w.z
-    const dot = dx * w.x + dy * w.y + dz * w.z
-    return (Math.sqrt(dot * dot + k * (dx * dx + dy * dy + dz * dz)) - dot) / k
+    return this.intercept(b.x - a.x, b.y - a.y, b.z - a.z, 0, still)
+  }
+  // Remaining time until a pulse of current radius r reaches a moving
+  // listener. |delta - (wind - listenerVelocity) * t| = r + c * t.
+  intercept(x: number, y: number, z: number, r: number, motion: Site) {
+    const todo = x * x + y * y + z * z - r * r
+    if (todo <= 0) return 0
+    const u = this.wind.x - motion.x,
+      v = this.wind.y - motion.y,
+      w = this.wind.z - motion.z
+    const k = this.c * this.c - u * u - v * v - w * w
+    const dot = x * u + y * v + z * w + r * this.c
+    return (Math.sqrt(dot * dot + k * todo) - dot) / k
   }
 }
 
@@ -42,33 +46,55 @@ export type Signal = {
   id: string
   tag: number
   stamp: number
-  due: number
+  after: number
+  updated: number
+  radius: number
+  dx: number
+  dy: number
+  dz: number
   end?: boolean
 }
 
-// The scene publishes transient sources after presenting the frame. A
-// moving listener is sampled again while the wave is travelling. Hand off
-// only the last few milliseconds to the sample-accurate Web Audio clock.
 export class Wavefronts {
   private waves: Signal[] = []
   private now = 0
   private last = -1
   private rate = 1
+  private frame = -1
+  private previous = { ...still }
+  private velocity = { ...still }
+  // Scratch result consumed synchronously by the mixer, never a second
+  // listener. The final short step accounts for movement in the device queue.
+  private atEar = { ...still }
   get active() {
     return this.waves.length > 0
   }
   clear() {
     this.waves.length = 0
-    this.last = -1
+    this.last = this.frame = -1
     this.now = 0
   }
   clock(at: number, rate: number) {
     if (this.last >= 0) this.now += Math.max(0, at - this.last) * this.rate
+    if (this.rate !== rate) this.frame = -1
     this.last = at
     this.rate = rate
   }
   emit(event: string, p: Site, intensity: number, after: number, id: string, tag: number) {
-    this.waves.push({ event, position: { x: p.x, y: p.y, z: p.z }, intensity, id, tag, stamp: NaN, due: after })
+    this.waves.push({
+      event,
+      position: { x: p.x, y: p.y, z: p.z },
+      intensity,
+      id,
+      tag,
+      stamp: NaN,
+      after,
+      updated: 0,
+      radius: 0,
+      dx: 0,
+      dy: 0,
+      dz: 0,
+    })
   }
   end(event: string, tag: number) {
     for (let i = this.waves.length - 1; i >= 0; i--) {
@@ -85,22 +111,70 @@ export class Wavefronts {
     speed: number,
     air: AirPath,
     eye: Site,
-    receive: (s: Signal, remaining: number, travel: number) => void,
-    observe?: (s: Signal, metres: number, seconds: number) => void,
-    lookahead = 0.062,
+    receive: (s: Signal, remaining: number, travel: number, ear: Site) => void,
+    lookahead = 0.024,
+    predict?: (s: Signal, remaining: number, travel: number, ear: Site) => void,
   ) {
     this.clock(at, speed)
+    if (speed <= 0) return
+    const dt = this.frame < 0 ? 0 : this.now - this.frame
+    const old = this.previous,
+      v = this.velocity
+    if (dt > 0.0001 && dt < 0.12) {
+      v.x = (eye.x - old.x) / dt
+      v.y = (eye.y - old.y) / dt
+      v.z = (eye.z - old.z) / dt
+      // A camera cut is a new listener position, never a very fast flight.
+      if (v.x * v.x + v.y * v.y + v.z * v.z > 95 * 95) v.x = v.y = v.z = 0
+    } else v.x = v.y = v.z = 0
+    old.x = eye.x
+    old.y = eye.y
+    old.z = eye.z
+    this.frame = this.now
+
     let n = 0
     for (const s of this.waves) {
-      const p = s.position
-      const travel = air.seconds(p, eye)
+      // Freeze the source at the flash. Advect and expand the wave on
+      // each step, using the current wind only for the new part of the path.
       if (!Number.isFinite(s.stamp)) {
-        s.stamp = this.now + s.due
-        observe?.(s, Math.hypot(p.x - eye.x, p.y - eye.y, p.z - eye.z), travel)
+        s.stamp = this.now + s.after
+        s.updated = s.stamp
       }
-      const lead = (travel - (this.now - s.stamp)) / speed
-      if (lead <= lookahead) receive(s, Math.max(0, lead), travel)
-      else this.waves[n++] = s
+      if (s.stamp > this.now) {
+        this.waves[n++] = s
+        continue
+      }
+      const step = this.now - s.updated
+      s.updated = this.now
+      s.radius += step * air.speed
+      s.dx += step * air.wind.x
+      s.dy += step * air.wind.y
+      s.dz += step * air.wind.z
+      const p = s.position
+      const remaining = air.intercept(eye.x - p.x - s.dx, eye.y - p.y - s.dy, eye.z - p.z - s.dz, s.radius, v)
+      const lead = remaining / speed
+      if (lead > lookahead) {
+        this.waves[n++] = s
+        if (!predict || (s.event !== 'boom' && s.event !== 'bang' && s.event !== 'launch')) continue
+        this.atEar.x = eye.x + v.x * remaining
+        this.atEar.y = eye.y + v.y * remaining
+        this.atEar.z = eye.z + v.z * remaining
+        predict(s, lead, this.now - s.stamp + remaining, this.atEar)
+        continue
+      }
+      const ear = this.atEar
+      ear.x = eye.x + v.x * remaining
+      ear.y = eye.y + v.y * remaining
+      ear.z = eye.z + v.z * remaining
+      const age = this.now - s.stamp
+      // If the wave crossed between two frames retain the interpolated
+      // arrival time, never a full extra frame of apparent distance.
+      const overshoot =
+        remaining === 0
+          ? Math.max(0, s.radius - Math.hypot(eye.x - p.x - s.dx, eye.y - p.y - s.dy, eye.z - p.z - s.dz)) /
+            air.speed
+          : 0
+      receive(s, lead, Math.max(0, age + remaining - overshoot), ear)
     }
     this.waves.length = n
   }

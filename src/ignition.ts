@@ -35,10 +35,19 @@ export class Ignition {
   aim(x: number, y: number) {
     this.pointer.set(x * 2 - 1, 1 - y * 2)
   }
+  private placeLighter() {
+    const eye = this.eye,
+      h = 0.035
+    const scale = (0.2 * Math.tan((eye.fov * Math.PI) / 360)) / eye.zoom
+
+    this.lighter.position.set(this.pointer.x * scale * eye.aspect, this.pointer.y * scale - h * 0.354, -0.2)
+    eye.localToWorld(this.lighter.position)
+  }
   press(pressed: boolean) {
     if (pressed && !this.pressed) {
       this.audio.start()
-      this.audio.play('click', this.eye.position, 0.64)
+      this.placeLighter()
+      this.audio.play('click', this.lighter.position, 0.64)
     }
     if (!pressed && this.pressed) this.audio.release('flame')
     this.pressed = pressed
@@ -54,10 +63,8 @@ export class Ignition {
   tick(dt: number, tip: T.Vector3, wind: T.Vector3, glow: T.PointLight) {
     const eye = this.eye
     this.clock += dt
-    const scale = (0.2 * Math.tan((eye.fov * Math.PI) / 360)) / eye.zoom
     const h = 0.035
-    this.lighter.position.set(this.pointer.x * scale * eye.aspect, this.pointer.y * scale - h * 0.354, -0.2)
-    eye.localToWorld(this.lighter.position)
+    this.placeLighter()
     this.lighter.quaternion.copy(eye.quaternion)
     this.lighter.userData.press?.(this.pressed ? 1 : 0)
     this.hit.copy(tip).project(eye)
@@ -78,7 +85,7 @@ export class Ignition {
       glow.intensity = 0.003 + 0.012 * accuracy
       if (this.clock >= this.next) {
         this.audio.play('flame', this.flameAt, 0.34 * this.fire.brightness)
-        this.next = this.clock + 0.153
+        this.next = this.clock + 0.048
       }
     } else {
       this.flameLight.intensity = 0

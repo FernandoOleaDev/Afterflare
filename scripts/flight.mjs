@@ -102,14 +102,14 @@ try {
         assert.equal(fx.crownRadius, 0)
       }
       const motor = events.filter((s) => s.name === 'motor')
-      assert.ok(motor.length >= 10 && motor.length <= 14, p.id + ' motor cadence')
+      assert.ok(motor.length >= 25 && motor.length <= 29, p.id + ' motor cadence')
       assert.ok(motor[0].at.distanceTo(origin) < 1e-6 && motor[0].gain < 0.1, p.id + ' first sound')
       assert.ok(
         motor.every((s, i) => s.gain > 0 && s.gain <= 1 && (!i || s.at.y >= motor[i - 1].at.y)),
         p.id + ' moving sound',
       )
       assert.ok(
-        motor.every((s, i) => Math.abs(i * 0.075 - s.time) < 1 / 60 + 0.00001),
+        motor.every((s, i) => Math.abs(i / 30 - s.time) < 1 / 60 + 0.00001),
         p.id + ' timing',
       )
       assert.ok(
@@ -232,7 +232,7 @@ try {
       assert.equal(voices.size, 41)
       for (const voice of voices) {
         const path = active.filter((e) => e.tag === voice)
-        assert.ok(path.length > 3 && path.at(-1).at.y > path[0].at.y + 4)
+        assert.ok(path.length > 12 && path.at(-1).at.y > path[0].at.y + 4)
       }
     } else assert.equal(reports.length, id === 'mini-color' ? 0 : p.shots, id)
   }
@@ -293,6 +293,11 @@ try {
       track(p, false)
     }
     assert.ok(!fx.inFlight && Math.abs(fx.emitter.y - start.y) < 0.001, p.id)
+    const calls = events.filter((s) => s.name === 'hiss' || s.name === 'whistle')
+    assert.ok(
+      calls.length > 10 && calls.every((s, i) => !i || s.time - calls[i - 1].time < 0.065),
+      p.id + ' fast moving source',
+    )
     if (p.id === 'ojos-locos') assert.ok(!tumble && top < 0.06)
     else assert.ok(tumble && top > 5, p.id)
   }

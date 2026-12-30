@@ -1,0 +1,64 @@
+import { strict as assert } from 'node:assert'
+
+// An old bookmark must listen from the real camera too. Exercise actual
+// controls in the production player, without importing simulator state.
+export async function checkListener(page, base, snap) {
+  const u = new URL(base)
+  u.searchParams.set('escucha', '600')
+  u.searchParams.set('mediciones', '')
+  u.hash = 'color-show'
+  await page.goto(u.href)
+  await page.waitForSelector('#launch:enabled', { timeout: 90000 })
+  const press = (key) => page.keyboard.press(key)
+  const read = async () =>
+    page.evaluate(() => {
+      const text = (sel) => document.querySelector(sel).textContent
+      return {
+        name: text('#ear-source'),
+        metres: parseFloat(text('#ear-distance').replace(',', '.')),
+        ms: parseFloat(text('#ear-delay')),
+      }
+    })
+  await page.locator('#listen').click()
+  await page.waitForFunction(() => parseFloat(document.querySelector('#ear-distance').textContent) < 5)
+  await page.waitForTimeout(420)
+  const near = await read()
+  assert.ok(near.metres < 5 && near.ms < 16)
+  await page.locator('#scene').hover({ position: { x: 140, y: 205 } })
+  await page.mouse.wheel(0, -340)
+  await page.waitForTimeout(270)
+  assert.ok(Math.abs((await read()).metres - near.metres) < 0.2, 'lens zoom moved the ear')
+  await page.keyboard.down('s')
+  await page.waitForTimeout(840)
+  await page.keyboard.up('s')
+  const back = await read()
+  assert.ok(back.metres > near.metres + 1 && back.ms > near.ms + 2, 'walking away did not increase travel time')
+  await press('r')
+  await page.waitForTimeout(1000)
+  const street = await read()
+  assert.ok(street.metres > 21 && street.ms > 60, 'home camera')
+  await press('t')
+  await page.waitForTimeout(940)
+  await press('Space')
+  await page.waitForFunction(() => document.querySelector('#ear-source').textContent === 'Mecha')
+  const fuse = await read()
+  await page.waitForFunction(
+    () =>
+      document.querySelector('#ear-source').textContent === 'En vuelo' &&
+      parseFloat(document.querySelector('#ear-distance').textContent) > 15,
+  )
+  const flight = await read()
+  await page.waitForFunction(() => document.querySelector('#instruments output').textContent.includes('Apertura'))
+  const burst = await read()
+  assert.ok(
+    fuse.ms < 18 && flight.ms > fuse.ms && burst.ms > flight.ms && burst.ms < 330,
+    'camera range during launch',
+  )
+  for (const s of [near, back, street, fuse, flight, burst])
+    assert.ok(Math.abs(s.ms - (s.metres * 1000) / 343.2) < 2.2, JSON.stringify(s))
+  await page.waitForTimeout(630)
+  await snap('camera-audio')
+  await press('Escape')
+  await press('Escape')
+  console.log('Camera distances', { near, back, street, fuse, flight, burst })
+}

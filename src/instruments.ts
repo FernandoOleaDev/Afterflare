@@ -1,8 +1,23 @@
+import type { AirPath, Site } from './acoustics/propagation'
 import { WIDTH } from './world/thermal'
 import type { Product } from './catalog'
 import type { Fireworks } from './fx'
 import type { SurfaceFire } from './world/material'
 
+const names: Record<string, string> = {
+  bang: 'Estallido',
+  boom: 'Apertura',
+  launch: 'Salida',
+  motor: 'Motor',
+  whistle: 'Silbido',
+  hiss: 'Emisión',
+  fuse: 'Mecha',
+  flame: 'Llama',
+  click: 'Mechero',
+  flight: 'Vuelo',
+  piece: 'Pieza',
+}
+const milliseconds = (t: number) => (t > 0 && t < 0.0005 ? '<1 ms' : Math.round(t * 1000) + ' ms')
 const one = (n: number) => n.toFixed(1).replace('.', ',')
 const percent = (n: number) => Math.round(n * 100) + ' %'
 
@@ -36,23 +51,46 @@ export class Instruments {
     }
   }
   private hearing = this.panel.querySelector('output')!
+  private acoustics = document.querySelector<HTMLElement>('#acoustics')!
+  private metres = document.querySelector<HTMLElement>('#ear-distance')!
+  private delay = document.querySelector<HTMLElement>('#ear-delay')!
+  private sourceName = document.querySelector<HTMLElement>('#ear-source')!
+  private spot = { x: 0, y: 0, z: 0 }
+  private event = ''
+  private nextReading = 0
+  get watching() {
+    return !this.acoustics.hidden || !this.panel.hidden
+  }
+  source(point: Site, event: string) {
+    this.spot.x = point.x
+    this.spot.y = point.y
+    this.spot.z = point.z
+    if (this.event !== event) this.nextReading = 0
+    this.event = event
+  }
+  listen(eye: Site, air: AirPath, live: Site | undefined, base: Site, force: boolean) {
+    const time = performance.now()
+    if (!force && time < this.nextReading) return
+    this.nextReading = time + 50
+    const p = live ?? (this.event ? this.spot : base)
+    const metres = Math.hypot(p.x - eye.x, p.y - eye.y, p.z - eye.z)
+    const seconds = air.seconds(p, eye)
+    if (!this.acoustics.hidden) {
+      this.sourceName.textContent = live ? 'En vuelo' : names[this.event || 'piece']
+      this.metres.textContent = one(metres) + ' m'
+      this.delay.textContent = milliseconds(seconds)
+    }
+    // Leave the actual measured arrival in J after the burst. The sound
+    // panel keeps measuring from the camera even if it moves away later.
+    if (live) this.sound(metres, seconds, 'flight')
+  }
   sound(metres: number, seconds: number, event: string) {
-    const kind =
-      event === 'boom'
-        ? 'Apertura'
-        : event === 'bang'
-          ? 'Estallido'
-          : event === 'motor'
-            ? 'Motor'
-            : event === 'launch'
-              ? 'Salida'
-              : event === 'whistle'
-                ? 'Silbido'
-                : 'Emisión'
-    const text = kind + ' · ' + one(metres) + ' m · ' + Math.round(seconds * 1000) + ' ms'
+    const text = names[event] + ' · ' + one(metres) + ' m · ' + milliseconds(seconds)
     if (this.hearing.textContent !== text) this.hearing.textContent = text
   }
   reset() {
+    this.event = ''
+    this.nextReading = 0
     this.hearing.textContent = ''
     this.history.length = 0
     this.age = this.next = this.max = 0

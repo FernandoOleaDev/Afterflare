@@ -1,6 +1,6 @@
 import type { PerspectiveCamera, Vector3 } from 'three'
 import { report as renderReport, crackle, texture, type Flow } from './acoustics/textures'
-import { AirPath, Wavefronts, sonicSpeed, type Site, type Signal } from './acoustics/propagation'
+import { AirPath, Wavefronts, type Site, type Signal } from './acoustics/propagation'
 type Stream = {
   source: AudioBufferSourceNode
   gain: GainNode
@@ -10,12 +10,13 @@ type Stream = {
   first: number
   time: number
   last: number
-  distance: number
+  travel: number
   base: number
   shift: number
   until: number
 }
 
+const offlineOrigin = { x: 0, y: 1.65, z: 0 }
 const range = (a: number, b: number) => a + Math.random() * (b - a)
 
 const clamp = (x: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, x))
@@ -75,6 +76,7 @@ export class StreetAudio {
   private level = 0.65
   readonly air = new AirPath()
   private waves = new Wavefronts()
+  onSource?: (p: Site, event: string) => void
   onReport?: (metres: number, seconds: number, name: string) => void
   get inTransit() {
     return this.waves.active
@@ -214,6 +216,7 @@ export class StreetAudio {
     balance: number,
     behind: number,
     level: number,
+    travel = 0,
   ) {
     const ctx = this.ctx!
     const motor = kind === 'motor',
@@ -259,7 +262,7 @@ export class StreetAudio {
         first: emitted,
         time: emitted,
         last: start,
-        distance,
+        travel,
         base,
         shift: 1,
         until: start,
@@ -271,18 +274,18 @@ export class StreetAudio {
       }
     }
     const v = voice
-    const elapsed = (emitted - v.time) * speed
-    // Avoid pitch jumps on a camera cut. Distance already includes
-    // movement of the listener, even while the follow rig ascends.
-    if ((motor || wing) && elapsed > 0.012 && elapsed < 0.66) {
-      const propagation = sonicSpeed(this.air.temperature)
-      const radial = (distance - v.distance) / elapsed
-      const target = Math.abs(radial) < 100 ? propagation / (propagation + radial) : 1
-      v.shift += (target - v.shift) * 0.43
+    // Successive emissions arrive closer together on approach. Derive
+    // Doppler from the actual travel times, including camera motion and
+    // wind. Exclude discontinuities when switching between views.
+    const elapsed = emitted - v.time
+    if ((motor || wing) && elapsed > 0.008 && elapsed < 0.66) {
+      const rate = (travel - v.travel) / elapsed
+      const target = Math.abs(rate) < 0.35 ? 1 / (1 + rate) : 1
+      v.shift += (target - v.shift) * (1 - Math.exp(-elapsed / 0.096))
     }
     const t = Math.max(v.last, arrival, ctx.currentTime + 0.002)
     v.time = emitted
-    v.distance = distance
+    v.travel = travel
     v.last = t
     const cutoff = (motor ? 18200 : 16600) / (1 + distance * (motor ? 0.015 : 0.024) + behind * 0.72)
     const hold =
@@ -302,7 +305,7 @@ export class StreetAudio {
     const rate =
       (wing && id === 'silba-skull' ? 0.016 : motor ? 0.071 : wick ? 0.023 : fire ? 0.02 : 0.041) /
       Math.sqrt(speed)
-    const attack = motor ? 0.27 + 0.73 * (1 - Math.exp(-Math.max(0, emitted - v.first) * speed * 5.5)) : 1
+    const attack = motor ? 0.27 + 0.73 * (1 - Math.exp(-Math.max(0, emitted - v.first) * 5.5)) : 1
     const amplitude =
       level * attack * (air ? 1 : (wick ? 0.76 : 1) / (1 + distance * (motor ? 0.044 : wick ? 0.21 : 0.066)))
     v.gain.gain.cancelScheduledValues(t)
@@ -333,6 +336,8 @@ export class StreetAudio {
 
   play(event: string, position: Vector3, intensity = 1, after = 0, id = '', tag = 0) {
     const ctx = this.ctx
+    if (!this.paused && intensity && event !== 'paper' && event !== 'crackle' && event !== 'tap')
+      this.onSource?.(position, event)
     if (!ctx || this.paused || this.muted || !intensity) return
     this.dirty = true
     if (this.listener) {
@@ -343,26 +348,65 @@ export class StreetAudio {
     this.renderSignal(event, position, intensity, after, id, tag)
   }
 
-  private observe = (s: Signal, metres: number, seconds: number) => {
-    if (
-      s.event === 'bang' ||
-      s.event === 'boom' ||
-      s.event === 'launch' ||
-      s.event === 'motor' ||
-      s.event === 'hiss' ||
-      s.event === 'whistle'
-    )
-      this.onReport?.(metres, seconds, s.event)
+  // Reserve the transient on the audio thread at the flash, before the
+  // GPU starts drawing the burst. A late frame cannot delay that sound.
+  // If the ear changes trajectory, retime the same waveform while it is
+  // still silent. Never trigger a second report after playback has begun.
+  private pending = new WeakMap<Signal, { player: AudioBufferSourceNode; start: number; ear: Site; pan: number }>()
+  private predict = (s: Signal, lead: number, travel: number, ear: Site) => {
+    this.schedule(s, lead, travel, ear, true)
   }
-  private arrive = (s: Signal, lead: number, travel: number) => {
-    this.renderSignal(s.event, s.position, s.intensity, 0, s.id, s.tag, lead, travel)
+  private arrive = (s: Signal, lead: number, travel: number, ear: Site) => {
+    this.schedule(s, lead, travel, ear, false)
     if (s.end) this.endVoice(s.event, s.tag)
   }
-  // Call once after submitting the image. Expensive simulation and drawing
-  // work must not eat the time between the visible flash and its sound.
+  private schedule(s: Signal, lead: number, travel: number, ear: Site, provisional: boolean) {
+    const p = s.position
+    const dx = p.x - ear.x,
+      dy = p.y - ear.y,
+      dz = p.z - ear.z
+    const distance = Math.hypot(dx, dy, dz)
+    if (!provisional && ['boom', 'bang', 'launch', 'whistle', 'hiss', 'fuse', 'motor'].includes(s.event))
+      this.onReport?.(distance, travel, s.event)
+    const previous = this.pending.get(s)
+    let pan = 0
+    if (previous || provisional) {
+      const axes = this.listener!.matrixWorld.elements
+      pan = (dx * axes[0] + dy * axes[1] + dz * axes[2]) / Math.max(0.26, distance)
+      if (previous) {
+        const now = this.ctx!.currentTime
+        const shifted = Math.abs(previous.start - (now + lead - this.leadTime)) > 0.003
+        const turned = Math.abs(previous.pan - pan) > 0.05
+        const moved = Math.hypot(previous.ear.x - ear.x, previous.ear.y - ear.y, previous.ear.z - ear.z) > 1.1
+        if (previous.start <= now + 0.006 || (!shifted && !turned && !moved)) return
+        previous.player.stop(now)
+      }
+    }
+    const job = this.renderSignal(
+      s.event,
+      p,
+      s.intensity,
+      0,
+      s.id,
+      s.tag,
+      lead,
+      travel,
+      ear,
+      s.stamp,
+      previous?.player.buffer,
+    )
+    if (provisional && job) this.pending.set(s, { ...job, ear: { ...ear }, pan })
+  }
+  // Sample the same eye and orientation as the upcoming WebGL frame.
   present() {
-    if (!this.ctx || this.paused || !this.waves.active) return
+    if (!this.ctx || this.paused || !this.listener) return
     const ctx = this.ctx
+    // Retain camera history through silent intervals such as rocket coast.
+    // Once a wave comes near, only schedule the last frame and device lag.
+    if (!this.waves.active) {
+      this.waves.advance(ctx.currentTime, this.speed, this.air, this.listener.position, this.arrive)
+      return
+    }
     const timestamp = ctx.getOutputTimestamp?.()
     const output =
       timestamp?.contextTime && timestamp.performanceTime !== undefined && timestamp.contextTime > 0
@@ -375,10 +419,10 @@ export class StreetAudio {
       ctx.currentTime,
       this.speed,
       this.air,
-      this.air.receiver(this.listener?.position),
+      this.listener.position,
       this.arrive,
-      this.observe,
-      0.075 + this.leadTime,
+      0.023 + this.leadTime,
+      this.predict,
     )
   }
   private renderSignal(
@@ -390,22 +434,24 @@ export class StreetAudio {
     tag: number,
     lead?: number,
     travelSeconds?: number,
+    receiver: Site = offlineOrigin,
+    stamp?: number,
+    waveform?: AudioBuffer | null,
   ) {
     const ctx = this.ctx!
     const eye = this.listener
-    const receiver = this.air.receiver(eye?.position)
     const { x: ox, y: oy, z: oz } = receiver
     const dx = position.x - ox,
       dy = position.y - oy,
       dz = position.z - oz
-    const axes = this.air.offset ? undefined : eye?.matrixWorld.elements
+    const axes = eye?.matrixWorld.elements
     const distance = Math.hypot(dx, dy, dz)
     const direct = travelSeconds ?? this.air.seconds(position, receiver)
     const t =
       ctx.currentTime +
       after +
       (lead === undefined ? 0.004 + direct / this.speed : Math.max(0.002, lead - this.leadTime))
-    const emitted = t - direct / this.speed
+    const emitted = stamp ?? t * this.speed - direct
     if (event === 'crackle') {
       if (Math.abs(t - this.lastTick) < 0.012) return
       this.lastTick = t
@@ -423,7 +469,7 @@ export class StreetAudio {
     )
     const balance = bearing(dx, dy, dz)
     if (event === 'motor' || event === 'flame' || event === 'fuse' || event === 'hiss' || event === 'whistle') {
-      this.follow(event, id, tag, emitted, t, distance, balance, behind, intensity)
+      this.follow(event, id, tag, emitted, t, distance, balance, behind, intensity, direct)
       if (event === 'motor' || (event === 'fuse' && !tag)) this.follow('air', '', 0, t, t, 0, 0, 0, 0.7)
       return
     }
@@ -546,11 +592,12 @@ export class StreetAudio {
     const pitch = Math.sqrt(this.speed)
     if (report || event === 'launch' || event === 'crackle') {
       const player = this.track(ctx.createBufferSource())
-      player.buffer = event === 'crackle' ? crackle(ctx, id) : renderReport(ctx, event, intensity, id)
+      player.buffer =
+        waveform ?? (event === 'crackle' ? crackle(ctx, id) : renderReport(ctx, event, intensity, id))
       player.playbackRate.value = pitch
       player.connect(gain)
       player.start(t)
-      return
+      return { player, start: t }
     }
     const rate = range(0.86, 1.15) * pitch
     const stretch = 1 / pitch

@@ -38,6 +38,7 @@ const phase = /* glsl */ `
     vec3 sum=vec3(.0);
     float transmit=1.;
     float previous=0.;
+    bool lit=any(greaterThan(flash,vec3(0.)));
     const int steps=54;
     float reach=sqrt(distanceLimit);
     for(int i=1;i<=steps;i++){
@@ -59,9 +60,11 @@ const phase = /* glsl */ `
         float forwardLight=.49+.51*phaseHG(dot(d,dir),.43);
         radiance+=(1.-day)*vec3(8.15,4.52,1.96)*forwardLight*shade/r2;
       }
-      vec3 ff=flashAt-p;
-      float r2=.39+dot(ff,ff);
-      radiance+=flash*(.5+.5*phaseHG(dot(d,ff*inversesqrt(r2)),.32))/r2;
+      if(lit){
+        vec3 ff=flashAt-p;
+        float r2=.39+dot(ff,ff);
+        radiance+=flash*(.5+.5*phaseHG(dot(d,ff*inversesqrt(r2)),.32))/r2;
+      }
       sum+=transmit*(1.-tau)*radiance;
       transmit*=tau;
     }

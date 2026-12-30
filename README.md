@@ -1,6 +1,6 @@
 # Afterflare
 
-**[Jugar en el navegador](https://htmlpreview.github.io/?https://raw.githubusercontent.com/FernandoOleaDev/Afterflare/gh-pages/Afterflare.html)** · [Descargar el HTML autónomo](https://github.com/FernandoOleaDev/Afterflare/raw/refs/heads/gh-pages/Afterflare.html) · [Color Show a 300 m](docs/color-show-300m-0.9.webm) · [Nitro a 600 m](docs/nitro-600m-0.9.webm) · [Piezas y envases](docs/productos.md) · [Referencias](docs/referencias.md) · [Escena y combustión](docs/escena.md) · [Artículos y pruebas](docs/investigacion.md)
+**[Jugar en el navegador](https://htmlpreview.github.io/?https://raw.githubusercontent.com/FernandoOleaDev/Afterflare/gh-pages/Afterflare.html)** · [Descargar el HTML autónomo](https://github.com/FernandoOleaDev/Afterflare/raw/refs/heads/gh-pages/Afterflare.html) · [En seguimiento](docs/seguimiento-0.10.webm) · [Desde la calle](docs/calle-0.10.webm) · [Piezas y envases](docs/productos.md) · [Referencias](docs/referencias.md) · [Escena y combustión](docs/escena.md) · [Artículos y pruebas](docs/investigacion.md)
 
 Simulador de pirotecnia en WebGL 2. Camina por un barrio mediterráneo, elige entre 83 artículos de nueve familias y prueba el encendido manual o automático. El viento afecta a la llama, el vuelo, el humo y las cenizas. Puedes crear tus propios cohetes en el taller. El navegador sintetiza el sonido estéreo y resuelve campos de calor, llama y humo a distintas escalas. Puedes parar el tiempo y caminar entre las chispas.
 
@@ -10,16 +10,16 @@ Simulador de pirotecnia en WebGL 2. Camina por un barrio mediterráneo, elige en
 
 Descarga [Afterflare.html](https://github.com/FernandoOleaDev/Afterflare/raw/refs/heads/gh-pages/Afterflare.html), guárdalo y ábrelo con doble clic en un navegador con WebGL 2. El escenario, los modelos, las miniaturas y el sonido funcionan sin conexión. Solo las fotos de las tiendas y los enlaces externos necesitan internet.
 
-## Ver primero el destello y escuchar después el estallido
+## Escuchar desde la cámara
 
-1. Elige **Color Show** de noche, activa **Seguimiento** y pulsa **J** para ver la distancia y el retardo estimados desde cada emisión.
-2. Despliega **Escucha** junto al altavoz y selecciona **300 m**. Pulsa **Espacio**. La cámara sube con el cohete y el micrófono virtual se queda a pie de calle. Escucha el golpe cuando la corona ya está abierta. Mira cómo se desplaza el humo entre los últimos destellos.
-3. Prueba **Nitro** a **600 m** de día. A 20 °C y sin viento transcurren unos 1,75 segundos entre el fogonazo y el sonido. Vuelve a **Cámara** y repite desde cerca.
+1. Elige **Color Show** de noche, pulsa **T** para seguirlo y abre **Sonido** junto al altavoz. Pulsa **Espacio**. Fíjate en la distancia y el retardo mientras se consume la mecha, sube el cohete y se abre la corona.
+2. Pulsa **R** para volver a la calle y repite el lanzamiento. Con **J** puedes consultar el recorrido del último estallido incluso después de moverte. El panel **Sonido** sigue calculando la distancia desde tu posición actual.
+3. Prueba **Nitro** de día. Camina con **WASD** y vuelve a lanzarlo desde más lejos. La rueda cambia el zoom sin desplazar el punto de escucha.
 4. Abre **Catálogo → Nuevos** con **C**. Entre las [40 incorporaciones](docs/modelos-0.9.jpg) puedes comparar el silbido de **Silba Skull**, las salvas de **81 Misiles**, el giro de **Abejas CM**, la apertura de **Space X** y los ritmos de las **Tracas valencianas 30 y 50**.
 
-[![Estela y humo de la corona cuando las estrellas se han apagado](docs/humo-0.9.webp)](docs/color-show-300m-0.9.webm)
+[![Distancia a la apertura de Color Show desde la cámara de seguimiento](docs/escucha-0.10.webp)](docs/seguimiento-0.10.webm)
 
-[Color Show a 300 m](docs/color-show-300m-0.9.webm) · [Nitro a 600 m](docs/nitro-600m-0.9.webm) · [Silba Skull de cerca](docs/silba-skull-0.9.webm) · [Cómo medimos el desfase](docs/investigacion.md#mediciones-de-imagen-y-sonido-en-09)
+[En seguimiento](docs/seguimiento-0.10.webm) · [Desde la calle](docs/calle-0.10.webm) · [Silba Skull de cerca](docs/silba-skull-0.9.webm) · [Cómo medimos el desfase](docs/investigacion.md#escucha-desde-la-cámara-en-010)
 
 ## El despegue y la mecha
 
@@ -95,7 +95,7 @@ Pulsa **C** y escribe el nombre de una pieza o un efecto. Puedes filtrar por fam
 | V | Alternar 1×, 0,5×, 0,25× y 0,1× |
 | P | Pausar o reanudar la simulación. La cámara sigue disponible |
 | . | Avanzar 1/60 s y quedar en pausa |
-| J | Abrir las mediciones de vuelo, avance o pérdida de masa de la pieza activa |
+| J | Ver la evolución de la pieza y la distancia y el retardo de sus sonidos |
 | H | Ocultar o recuperar la interfaz |
 | Espacio | Lanzar o detener el efecto |
 | 1–8 | Seleccionar una tarjeta visible |
@@ -123,7 +123,7 @@ El juego contiene destellos y sonidos intensos. El primer efecto es silencioso. 
 
 ## Desarrollo
 
-Con Node.js 24 y npm, instala las dependencias con `npm ci` y arranca Vite con `npm run dev`. La aplicación funciona desde una subruta y sirve todos los recursos de juego desde el mismo origen. Añade `#nuevos`, `#catalogo`, `#traca`, `#humo` o `#polvos` a la URL local para abrir directamente una prueba. También puedes usar el identificador de otra pieza, por ejemplo `#nitro`. Con `?escucha=300#color-show` escuchas desde 300 m en modo seguimiento. Para abrir un grupo utiliza `?cantidad=6&modo=monton#chen-chins` o `?cantidad=2#traca-chinos`. Con `modo=fila` los petardos se colocan en paralelo. La opción `?ultra` activa la resolución alta desde el inicio.
+Con Node.js 24 y npm, instala las dependencias con `npm ci` y arranca Vite con `npm run dev`. La aplicación funciona desde una subruta y sirve todos los recursos de juego desde el mismo origen. Añade `#nuevos`, `#catalogo`, `#traca`, `#humo` o `#polvos` a la URL local para abrir directamente una prueba. También puedes usar el identificador de otra pieza, por ejemplo `#nitro`. Con `?mediciones#color-show` entras en seguimiento con las mediciones visibles. Los enlaces antiguos con `escucha` usan la posición de la cámara. Para abrir un grupo utiliza `?cantidad=6&modo=monton#chen-chins` o `?cantidad=2#traca-chinos`. Con `modo=fila` los petardos se colocan en paralelo. La opción `?ultra` activa la resolución alta desde el inicio.
 
 | Comando | Comprobación |
 | --- | --- |
@@ -132,7 +132,8 @@ Con Node.js 24 y npm, instala las dependencias con `npm ci` y arranca Vite con `
 | `npm run browser` | Interacción WebGL en Chrome, origen de cada emisión, contacto de la llama, navegación, control del tiempo, grabación, síntesis estéreo y lectura de densidad de humo con y sin viento |
 | `AFTERFLARE_FLUID=1 npm run browser` | Añade la prueba de continuidad óptica del humo a distintos pasos de tiempo y con dos vientos |
 | `npm run browser -- https://fernandooleadev.github.io/Afterflare/` | Prueba del sitio desplegado |
-| `node scripts/sync.mjs` | Mide el desfase del destello y el sonido en las grabaciones de 0.9 con FFmpeg y ffprobe. |
+| `node scripts/sync.mjs` | Mide el desfase del destello y el sonido en las grabaciones de 0.9 y 0.10 con FFmpeg y ffprobe. |
+| `node scripts/benchmark.mjs` | Mide el rendimiento de Color Show y Humo azul XXL en Chrome con un paso fijo de simulación. |
 | `node scripts/recordings.mjs` | Compara el nivel del despegue con la apertura en tres vídeos guardados. Requiere FFmpeg. |
 | `npm run portable` | Genera `dist/Afterflare.html` con los recursos de juego integrados para abrirlo sin conexión |
 | `npm run icons` | Renderizado de las miniaturas a partir de la geometría 3D |

@@ -85,12 +85,34 @@ export const scatter = /* glsl */ `
   }
 `
 
+// One texel per 8³ block. Pad the block by one voxel on all sides for
+// the trilinear footprint at its faces. A bilinear tap touches four
+// nonnegative densities, so its value is at least 1/4 of their maximum.
+// Keep the cutoff well below one fourth of the eye-ray threshold.
+export const occupancy = /* glsl */ `
+  uniform sampler2D lit;
+  out float result;
+  void main(){
+    vec2 k=floor(gl_FragCoord.xy);
+    float zTile=floor(gl_FragCoord.x*8./cells.x);
+    vec3 base=8.*vec3(k.x-zTile*(cells.x/8.),k.y,zTile);
+    result=0.;
+    for(int z=-1;z<=8;z++){
+      float slice=clamp(base.z+float(z),0.,cells.z-1.);
+      for(int y=0;y<=8;y+=2)for(int x=0;x<=8;x+=2){
+        vec2 xy=clamp(base.xy+vec2(float(x),float(y)),vec2(.5),cells.xy-.5);
+        if(textureLod(lit,sliceUV(xy,slice),0.).a>.00002){result=1.;return;}
+      }
+    }
+  }
+`
+
 // A separate ray from each visible receiver finds its path to the sun or
 // nearest lantern, even when the eye ray misses the cloud completely.
 export const march = /* glsl */ `
   precision highp sampler3D;
   uniform sampler3D detail;
-  uniform sampler2D lit,sceneZ;
+  uniform sampler2D lit,sceneZ,occupied;
   uniform vec2 screenSize;
   uniform vec3 cameraEye,drift;
   uniform mat4 unproject;
@@ -139,7 +161,10 @@ export const march = /* glsl */ `
     }
     if(span.y<=span.x){result=vec4(0.,0.,0.,shade);return;}
     float stride=max(dx*mix(.66,.44,fine),(span.y-span.x)/mix(156.,202.,fine));
-    float t=span.x+mix(jitter,.5,.5*fine)*stride;
+    float first=span.x+mix(jitter,.5,.5*fine)*stride;
+    vec3 side=step(vec3(0.),ray);
+    vec3 inverseStep=(2.*side-1.)/max(abs(ray*stride/dx),vec3(1e-8));
+    float sampleIndex=0.,inspect=0.;
     float transmit=1.;
     vec3 color=vec3(0.);
     // Anisotropic forward lobe (Henyey-Greenstein) over an isotropic
@@ -147,9 +172,24 @@ export const march = /* glsl */ `
     float mu=dot(ray,sun);
     float phase=1.+day*.17*(.7399/pow(1.2601-1.02*mu,1.5)-1.);
     for(int i=0;i<204;i++){
+      float t=first+sampleIndex*stride;
       if(t>=span.y||transmit<.006)break;
       vec3 w=cameraEye+ray*t;
       vec3 p=(w-minCorner)/dx;
+      if(sampleIndex>=inspect){
+        // Visit the next block just before its first lattice sample. Keep
+        // the original jitter and stride; never march a longer distance
+        // through a nonempty block, even for rays travelling backwards.
+        vec3 block=clamp(floor(p/8.),vec3(0.),cells/8.-1.);
+        vec3 toFace=(8.*(block+side)-p)*inverseStep;
+        float steps=min(toFace.x,min(toFace.y,toFace.z));
+        inspect=sampleIndex+max(1.,ceil(steps-.002));
+        ivec2 at=ivec2(block.x+block.z*(cells.x/8.),block.y);
+        if(texelFetch(occupied,at,0).r==0.){
+          sampleIndex=inspect;
+          continue;
+        }
+      }
       vec4 v=linearCell(lit,p);
       if(v.a>.00025){
         // Use the transported displacement instead of scrolling a mask over
@@ -179,7 +219,7 @@ export const march = /* glsl */ `
         color+=transmit*scatter*(v.rgb/max(.0001,v.a))*phase*relief;
         transmit*=1.-scatter;
       }
-      t+=stride;
+      sampleIndex+=1.;
     }
     result=vec4(color,1.-transmit*(1.-shade));
   }

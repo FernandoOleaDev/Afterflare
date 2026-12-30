@@ -192,12 +192,28 @@ export async function checkContinuity({ winds = [0, 1.11], frames = [1 / 120, 0.
   const glow = new PointLight(0xffcc88, 0)
   const results = []
   renderer.setClearColor(0, 0)
-  function measure() {
+  function drawMask() {
     renderer.setRenderTarget(target)
     renderer.clear()
     smoke.composite(target, camera, 1, glow)
     gl.readPixels(0, 0, w, h, gl.RGBA, gl.FLOAT, mask)
     if (gl.getError() !== gl.NO_ERROR || gl.isContextLost()) throw Error('Failed to read projected plume')
+  }
+  function measure(final) {
+    drawMask()
+    if (final) {
+      // Mark every block occupied. The exact same camera and voxel data
+      // must render the same image when no samples can be skipped.
+      const accelerated = mask.slice()
+      for (const field of [smoke.wick, smoke.ground]) {
+        renderer.setRenderTarget(field.blocks)
+        gl.clearBufferfv(gl.COLOR, 0, new Float32Array([1, 0, 0, 1]))
+      }
+      drawMask()
+      for (let i = 0; i < mask.length; i++)
+        if (Math.abs(accelerated[i] - mask[i]) > 1e-5)
+          throw Error('Empty space skipping changed a pixel at ' + Math.floor(i / 4))
+    }
     let sum = 0,
       connected = 0,
       peak = 0,
@@ -262,7 +278,7 @@ export async function checkContinuity({ winds = [0, 1.11], frames = [1 / 120, 0.
           smoke.update(step, wind)
           elapsed += step
           if (elapsed + 0.00001 >= next || elapsed + 0.00001 >= duration) {
-            samples.push(measure())
+            samples.push(measure(elapsed + 0.00001 >= duration))
             next += 0.42
             await new Promise((resolve) => setTimeout(resolve, 0))
           }

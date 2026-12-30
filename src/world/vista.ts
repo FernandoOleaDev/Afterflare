@@ -206,8 +206,8 @@ function mountains(details: THREE.Texture, occlusion: THREE.DataTexture) {
   geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3))
   geo.setIndex(index)
   geo.computeVertexNormals()
-  const mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true }))
-  mesh.material.onBeforeCompile = (shader) => {
+  const material = new THREE.MeshLambertMaterial({ vertexColors: true })
+  material.onBeforeCompile = (shader) => {
     shader.uniforms.details = { value: details }
     shader.uniforms.occlusion = { value: occlusion }
     shader.fragmentShader =
@@ -223,8 +223,64 @@ function mountains(details: THREE.Texture, occlusion: THREE.DataTexture) {
     `,
       )
   }
-  mesh.name = 'Sierra'
-  return mesh
+  // The viewer is inside the single sphere bounding this mountain range.
+  // Sort triangles by azimuth once, retaining the shared vertex buffers and
+  // normals from the uncut ring. Two radial bands and two half-circles keep
+  // each visible arc contiguous with at most four draw calls.
+  const range = new THREE.Group()
+  range.name = 'Sierra'
+  const width = slices / 48,
+    depth = rows / 2,
+    perSector = width * depth * 6
+  const point = new THREE.Vector3()
+  const clip = new THREE.Matrix4()
+  const frustum = new THREE.Frustum()
+  for (let i = 0; i < slices; i += slices / 2) {
+    for (let j = 0; j < rows; j += depth) {
+      const tile = new THREE.BufferGeometry()
+      tile.setAttribute('position', geo.attributes.position)
+      tile.setAttribute('color', geo.attributes.color)
+      tile.setAttribute('normal', geo.attributes.normal)
+      const bounds = new THREE.Box3()
+      const sectors: THREE.Box3[] = []
+      const cells = new Uint32Array((slices / 2) * depth * 6)
+      for (let slice = i; slice < i + slices / 2; slice += width) {
+        const sector = new THREE.Box3()
+        for (let row = j; row <= j + depth; row++) {
+          if (row < j + depth) {
+            const start = (row * slices + slice) * 6
+            cells.set(
+              geo.index!.array.subarray(start, start + width * 6),
+              sectors.length * perSector + (row - j) * width * 6,
+            )
+          }
+          for (let k = slice; k <= slice + width; k++) {
+            point.fromBufferAttribute(geo.attributes.position, row * slices + (k % slices))
+            sector.expandByPoint(point)
+          }
+        }
+        sectors.push(sector)
+        bounds.union(sector)
+      }
+      tile.setIndex(new THREE.BufferAttribute(cells, 1))
+      tile.boundingBox = bounds
+      tile.boundingSphere = bounds.getBoundingSphere(new THREE.Sphere())
+      const mesh = new THREE.Mesh(tile, material)
+      mesh.onBeforeRender = (_renderer, _scene, camera) => {
+        // Clip the two ends of the arc conservatively for this camera. Even
+        // if multiple patches are visible, their intervening mesh stays intact.
+        clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(mesh.matrixWorld)
+        frustum.setFromProjectionMatrix(clip)
+        let first = 0,
+          end = sectors.length
+        while (first < end && !frustum.intersectsBox(sectors[first])) first++
+        while (end > first && !frustum.intersectsBox(sectors[end - 1])) end--
+        tile.setDrawRange(first * perSector, (end - first) * perSector)
+      }
+      range.add(mesh)
+    }
+  }
+  return range
 }
 
 // Batch static surfaces by district. The local +Z axis points out of the street-facing wall.

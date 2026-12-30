@@ -671,6 +671,7 @@ export class Fireworks {
     if (rotor) {
       rotor.update(time, dt, wind)
       this.emitter.copy(rotor.position)
+      this.exhaust.copy(rotor.position)
       this.emitterRotation.copy(rotor.rotation)
       this.emitterAngle = rotor.angle
       this.inFlight = !rotor.landed && (!groundSpinner || time + dt < duration)
@@ -703,7 +704,7 @@ export class Fireworks {
       )
       if (stage?.whistle) this.audio('whistle', x, y, z, pulse * fade * 0.53)
       if (fountain && crackling) this.audio('crackle', x, y, z, 0.37 * pulse)
-      job.nextSound += 0.4
+      job.nextSound += spinner ? 1 / 24 : 0.4
     }
     if (smoke) {
       // A flux at the rim, integrated over time even on sub-frame steps.
@@ -1000,7 +1001,7 @@ export class Fireworks {
         const at = this.soundPoint.lerpVectors(motor.previous, this.emitter, t)
         this.audio('motor', at.x, at.y, at.z, gain * (0.96 + 0.04 * Math.sin(flight.phase + motor.nextSound * 29)))
       }
-      motor.nextSound += 0.075
+      motor.nextSound += motor.soundStep
     }
     motor.advance(dt, this.emitter, v, wind, power)
     // Gas stops with the motor but the hot outlet sheds a weaker,
@@ -1078,7 +1079,7 @@ export class Fireworks {
       if (shell.age >= shell.nextAccent) {
         if (special === 'whistle' && flight.velocity.y > 11) {
           this.audio('whistle', jet.x, jet.y, jet.z, 0.49 * clamp(flight.velocity.y / 24), shell.index + 1)
-          shell.nextAccent += 0.2
+          shell.nextAccent += 1 / 20
         }
         if (special === 'rattle' && shell.age > 0.13) {
           this.specks(jet.x, jet.y, jet.z, rand(8, 12), 2.27, jet.color, 0.017, 0.32, false)

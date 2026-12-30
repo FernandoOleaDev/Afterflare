@@ -402,10 +402,7 @@ function setBusy(next: boolean) {
   if (busy) message('')
   else if (demo) {
     clearTimeout(saveLater)
-    saveLater = window.setTimeout(
-      () => stopCapture?.(),
-      catalog[selected].kind === 'rocket' ? 3200 : game?.audio.air.offset ? 3100 : 1550,
-    )
+    saveLater = window.setTimeout(() => stopCapture?.(), catalog[selected].kind === 'rocket' ? 3200 : 1550)
   }
   launch.classList.toggle('stop', busy)
   $('#launchname', busy ? 'Detener' : 'Lanzar')
@@ -463,40 +460,22 @@ for (const [dir, desc] of [
   get('#directions').append(b)
 }
 const listening = get('#acoustics')
-const distance = get<HTMLInputElement>('#distance')
 const temperature = get<HTMLInputElement>('#air-temp')
 function earsMenu(show: boolean) {
   listening.hidden = !show
   get('#listen').setAttribute('aria-expanded', String(show))
+  if (show) game?.showDistance(true)
 }
 function refreshEar() {
-  const metres = Number(distance.value)
   const celsius = Number(temperature.value)
-  const velocity = sonicSpeed(celsius)
   if (game) {
-    game.audio.air.offset = metres
     game.audio.air.temperature = celsius
+    game.showDistance(true)
   }
-  for (const key of document.querySelectorAll<HTMLButtonElement>('[data-ear]'))
-    press(key, Number(key.dataset.ear) === metres)
-  $('#listen span', metres ? metres + ' m' : 'Escucha')
-  $('#ear-position', metres ? metres + ' m' : 'En cámara')
   $('#thermometer', celsius + ' °C')
-  const windZ = (+speed.value / 3.6) * Math.sin((direction * Math.PI) / 180)
-  const windX = (+speed.value / 3.6) * Math.cos((direction * Math.PI) / 180)
-  const delay = metres / (Math.sqrt(velocity ** 2 - windX ** 2) + windZ)
-  $('#propagation b', metres ? Math.round(delay * 1000) + ' ms' : Math.round(velocity) + ' m/s')
-  $('#propagation small', metres ? 'a ras de suelo' : 'velocidad del sonido')
-  get('#listen').classList.toggle('remote', !!metres)
+  $('#sound-speed', Math.round(sonicSpeed(celsius)) + ' m/s')
 }
-for (const el of document.querySelectorAll<HTMLButtonElement>('[data-ear]'))
-  el.onclick = () => {
-    distance.value = el.dataset.ear!
-    refreshEar()
-  }
-const preset = new URLSearchParams(location.search).get('escucha')
-if (preset && Number.isFinite(+preset)) distance.value = preset
-distance.oninput = temperature.oninput = refreshEar
+temperature.oninput = refreshEar
 button('#listen').onclick = () => earsMenu(!!listening.hidden)
 speed.oninput = updateWind
 get('#wind').onclick = () => windMenu(!!wind.hidden)
@@ -691,7 +670,8 @@ window.onkeydown = (e) => {
       button('#listen').focus()
       return
     }
-    if (e.target instanceof HTMLInputElement && listening.contains(e.target) && e.key !== ' ') return
+    if (e.target === temperature && ['Space', 'KeyJ', 'KeyR', 'KeyO', 'KeyT', ...walking].includes(e.code))
+      temperature.blur()
   }
   if (e.code === 'Tab') keyboard = true
   if (document.querySelector('dialog[open]') || e.ctrlKey || e.metaKey || e.altKey) return
@@ -778,7 +758,6 @@ simulator(canvas, catalog[0], setBusy, viewChanged, (p) => aim.style.setProperty
   .then((sim) => {
     game = sim
     if (selected !== 0) game.choose(catalog[selected])
-    refreshEar()
     if (get('#day').getAttribute('aria-pressed') === 'true') game.setDay(true)
     updateWind()
     launch.disabled = false
@@ -786,6 +765,8 @@ simulator(canvas, catalog[0], setBusy, viewChanged, (p) => aim.style.setProperty
     get('#loading').hidden = true
     if (library.open || info.open) game.inspect(true)
     else openScene()
+    if (new URLSearchParams(location.search).has('mediciones') && get('#instruments').hidden)
+      button('#instrument-switch').click()
     press(get('#ultra'), game.ultra)
   })
   .catch((error) => {

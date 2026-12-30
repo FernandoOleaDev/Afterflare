@@ -1,6 +1,6 @@
 # De los artículos al simulador
 
-Afterflare 0.9 combina modelos numéricos de gráficos interactivos y decisiones de dirección artística. El objetivo es que un cambio en el entorno tenga consecuencias observables durante una partida. Los datos del [catálogo visual](referencias.md) sirven para reconocer una familia y su efecto. Los parámetros internos son de juego. No se estiman composiciones, masas de carga, montajes, presiones de explosión ni distancias de seguridad.
+Afterflare 0.10 combina modelos numéricos de gráficos interactivos y decisiones de dirección artística. El objetivo es que un cambio en el entorno tenga consecuencias observables durante una partida. Los datos del [catálogo visual](referencias.md) sirven para reconocer una familia y su efecto. Los parámetros internos son de juego. No se estiman composiciones, masas de carga, montajes, presiones de explosión ni distancias de seguridad.
 
 ## Calor, desgaste y desprendimiento
 
@@ -82,7 +82,7 @@ Para comparar el sonido lejano usé como referencia la grabación [Distant firew
 
 La [relación entre temperatura absoluta y velocidad del sonido](https://www.grc.nasa.gov/www/k-12/VirtualAero/BottleRocket/airplane/sound.html) se aplica a aire seco, con 331,3 m/s a 0 °C. Para el viento se usa una aproximación uniforme a lo largo de cada tramo. La [referencia del NIST sobre mediciones en exteriores](https://www.govinfo.gov/content/pkg/GOVPUB-C13-b5cbb87b2b0d5ded878df2bc887643eb/pdf/GOVPUB-C13-b5cbb87b2b0d5ded878df2bc887643eb.pdf#page=55) da contexto sobre la influencia del medio en la llegada de los impulsos. La [implementación](../src/acoustics/propagation.ts) resuelve la intersección del oyente con una esfera que se desplaza con el viento. La cámara puede moverse durante el trayecto. Se omiten los gradientes verticales de temperatura, la difracción detallada y la dispersión atmosférica por humedad.
 
-Las dos tomas siguientes se grabaron en Chrome con el grabador del simulador, a 1280 × 800, con el tiempo a 1× y a 20 °C. La primera columna identifica la posición horizontal del micrófono. La distancia al destello que indicó **J** incluye altura y deriva. Se conservan las pistas de vídeo y audio sin volver a codificar.
+Estas tomas históricas usan el antiguo micrófono fijo, retirado en 0.10. Se grabaron en Chrome con el grabador del simulador, a 1280 × 800, con el tiempo a 1× y a 20 °C. La primera columna identifica la posición horizontal del micrófono. La distancia al destello que indicó **J** incluye altura y deriva. Se conservan las pistas de vídeo y audio sin volver a codificar.
 
 | Prueba | Distancia al destello | Destello | Ataque | Previsto | Grabado |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -98,3 +98,45 @@ En otra prueba, [Web Audio a 48 kHz](../scripts/acoustics.mjs) renderiza un mism
 Al revisar fotogramas de [Fireworks in summer](https://commons.wikimedia.org/wiki/File:Fireworks_in_summer.webm) se distingue el humo que vuelve a iluminarse cuando abre otra corona. En el juego se mantienen separados el brillo, el trazo de las estrellas y el pigmento que entregan al aire. El viento deforma las estelas mientras el volumen de la apertura se expande y pierde densidad. La referencia guio el aspecto de la dispersión. Los tiempos se ajustaron en el simulador y varían entre vuelos.
 
 Con la semilla de las [pruebas de vuelo](../scripts/flight.mjs), Color Show emitió 108 muestras en el ascenso, 41 estelas de estrellas y 92 desprendimientos de humo en puntas. Roncador produjo 106, 29 y 143 respectivamente. Se comprueba que la última sección llegue a la apertura y que cada nube secundaria nazca en su destello. La [prueba de orígenes](../scripts/origins.mjs) revisó los 83 modelos en 166 poses, con 474 muestras de mecha, 2.561 inyecciones y 1.798 puntos de salida. Son comprobaciones del simulador y sus modelos virtuales.
+
+## Escucha desde la cámara en 0.10
+
+La [prueba de interfaz](../scripts/listener.mjs) abre Color Show con un enlace antiguo que pedía escuchar a 600 m. En Chrome, la pieza apareció a 4,0 m de la cámara, con 12 ms de recorrido. El zoom mantuvo la distancia. Al caminar hacia atrás pasó a 7,1 m y 21 ms. Con **R** la cámara regresó al inicio de la calle, a 24,0 m y 70 ms. Se comprueba también que las lecturas cambien en vuelo y al abrirse la corona.
+
+![Prueba en seguimiento con la corona a 40,2 m](escucha-0.10.webp)
+
+La [prueba de Web Audio](../scripts/acoustics.mjs) mide el ataque en las muestras de la señal estéreo a 48 kHz. El emisor está a 75 m en el momento del destello. Durante el trayecto se mueve la cámara y se cambia la posición del objeto emisor para comprobar que la onda sigue saliendo del lugar del destello.
+
+| Cámara durante el recorrido | Llegada del sonido |
+| --- | ---: |
+| Inmóvil | 219 ms |
+| Acercándose a 12 m/s | 211 ms |
+| Alejándose a 12 m/s | 226 ms |
+| Inmóvil, con 583 ms entre actualizaciones del mezclador | 219 ms |
+| Corte a una cámara a 101 m | 294 ms |
+
+La prueba del fotograma lento comprueba la programación anticipada del sonido. Una pausa de imagen sigue siendo visible. El audio ya entregado al dispositivo queda fuera del control de la simulación.
+
+### Dos lanzamientos de Color Show
+
+Son dos vuelos diferentes con la grabadora de la aplicación a velocidad normal. Las lecturas de ascenso son instantáneas tomadas durante el vuelo. La última columna mide directamente el intervalo entre el máximo de luz y el ataque en el WebM mediante [FFmpeg y ffprobe](../scripts/sync.mjs). No se ha vuelto a codificar ninguna pista.
+
+| Cámara | Mecha | Ascenso | Apertura | Intervalo grabado |
+| --- | ---: | ---: | ---: | ---: |
+| [Seguimiento](seguimiento-0.10.webm) | 4,0 m · 12 ms | 26,4 m · 77 ms | 46,3 m · 135 ms | 128 ms |
+| [Calle](calle-0.10.webm) | 24,0 m · 70 ms | 32,5 m · 95 ms | 49,5 m · 144 ms | 126 ms |
+
+La diferencia de 7 y 18 ms cabe en el intervalo nominal de un fotograma a 30 fps. La captura interna no mide la latencia de los altavoces o los auriculares.
+
+### Rendimiento en Chrome
+
+Se usó [la misma prueba](../scripts/benchmark.mjs) para las dos versiones, con Chrome sin interfaz, Apple M4 Pro, ANGLE sobre Metal, 2560 × 1440 píxeles y la escena de noche. Cada prueba calienta 70 fotogramas, fija el paso de simulación a 1/60 s y mide el tiempo real de 645 fotogramas para el cohete y 520 para el humo. Para repetirla desde otra versión, ejecuta el script de 0.10 con el directorio de trabajo situado en la versión que se quiere medir.
+
+| Prueba | 0.9, fps | 0.10, fps |
+| --- | ---: | ---: |
+| Color Show, primera pasada | 54,82 | 58,29 |
+| Color Show, segunda pasada | 40,24 | 46,06 |
+| Humo azul XXL, primera pasada | 42,47 | 41,91 |
+| Humo azul XXL, segunda pasada | 28,28 | 30,23 |
+
+Las medias de las dos pasadas fueron 47,5 y 52,2 fps para Color Show, y 35,4 y 36,1 fps para Humo azul XXL. La variación entre pasadas es considerable. El cohete mejoró en ambas. Para el humo la diferencia media es menor que la variación observada y una pasada fue algo más lenta. La [prueba de imagen del humo](../scripts/flow.mjs) compara la misma proyección con y sin descarte de bloques vacíos y comprueba los canales de cada píxel con una tolerancia de 0,00001.

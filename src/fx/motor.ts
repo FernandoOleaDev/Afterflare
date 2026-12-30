@@ -19,7 +19,9 @@ export class Exhaust {
   private free: Parcel[] = []
   private axis = new Vector3()
   private samplingClock = 0
-  nextSound = 0.075
+  // Reposition a single continuous jet voice along the interpolated path.
+  readonly soundStep = 1 / 30
+  nextSound = this.soundStep
   flecks = 0
   residual = 0
   constructor(readonly previous: Vector3) {}

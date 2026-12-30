@@ -1267,7 +1267,6 @@ body.clean #instruments {
 #listen[aria-expanded='true'] svg {
   transform: rotate(180deg);
 }
-#listen.remote,
 #listen[aria-expanded='true'] {
   color: var(--gold);
 }
@@ -1286,43 +1285,51 @@ body.clean #instruments {
   font-size: 12px;
   line-height: 1.55;
 }
-.mics {
-  display: flex;
-  gap: 5px;
-  margin: 15px 0 20px;
-}
-.mics button {
-  white-space: nowrap;
-  background: #ffffff0d;
-  flex: 1;
-  font-size: 12px;
-  border-radius: 10px;
-  padding: 10px 8px;
-}
-.mics button:hover {
-  background: #ffffff1a;
-}
-.mics button[aria-pressed='true'] {
-  color: #1c1102;
-  background: var(--gold);
-}
-#acoustics label[for='air-temp'] {
-  margin-top: 19px;
-}
 #propagation {
+  margin: 16px 0 20px;
+  padding: 13px 15px 15px;
+  border: 1px solid var(--line);
+  background: #0709145e;
+  border-radius: 14px;
+}
+#propagation .source {
   display: flex;
   align-items: center;
-  gap: 9px;
-  margin-top: 12px;
-  border-top: 1px solid var(--line);
-  padding-top: 15px;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 700;
   color: var(--gold);
 }
-#propagation b {
-  font-size: 18px;
+#propagation .source svg {
+  width: 17px;
+  height: 17px;
 }
-#propagation small {
-  color: #d7dae3;
+.meters {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  margin-top: 14px;
+}
+.meters div + div {
+  border-left: 1px solid var(--line);
+  padding-left: 17px;
+}
+.meters b {
+  font-weight: 750;
+  font-size: clamp(17px, 5vw, 21px);
+  line-height: 1.2;
+  white-space: nowrap;
+  letter-spacing: -0.03em;
+}
+.meters small {
+  display: block;
+  font-size: 11px;
+  color: #c1c5d0;
+  margin-bottom: 4px;
+}
+#acoustics kbd {
+  font: inherit;
+  font-weight: 700;
+  color: white;
 }
 #instruments output:not(:empty) {
   display: block;

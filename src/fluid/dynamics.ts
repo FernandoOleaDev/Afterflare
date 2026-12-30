@@ -86,6 +86,7 @@ export const correct =
   /* glsl */ `
   layout(location=2) out vec4 nextOffset;
   uniform int eventCount;
+  uniform vec3 emissionMin,emissionMax;
   const int capacity=${sourceCapacity};
   uniform vec4 source[capacity], tail[capacity], momentum[capacity], pigment[capacity];
   uniform float lift, decay;
@@ -158,7 +159,11 @@ export const correct =
     // Gaussian swept sources stay on a moving emitter even between updates.
     // Impart a toroidal return flow about each jet, from curl(u × r exp(-r²)).
     // A compact directional lobe carries the impulse of a spreading report.
+    // The swept Gaussian has compact support out to three widths. Most
+    // of a plume sees none of the active emitters, especially at a burst.
+    bool affected=all(greaterThanEqual(world,emissionMin))&&all(lessThanEqual(world,emissionMax));
     for(int i=0;i<capacity;++i){
+      if(!affected)break;
       if(i>=eventCount)break;
       vec3 delta=world-source[i].xyz;
       vec3 segment=tail[i].xyz;
@@ -260,11 +265,21 @@ export const divergence = /* glsl */ `
 export const pressure = /* glsl */ `
   out vec4 result;
   void main(){
-    vec3 p=voxel();
-    float sum=getCell(pressureMap,p+X).r+getCell(pressureMap,p-X).r+
-      getCell(pressureMap,p+Y).r+getCell(pressureMap,p-Y).r+
-      getCell(pressureMap,p+Z).r+getCell(pressureMap,p-Z).r;
-    result=vec4((sum-getCell(curlMap,p).a)/6.,0.,0.,1.);
+    // This stencil runs 10–14 times per step. Walk the atlas directly
+    // instead of converting each of seven taps back to 3D and retiling.
+    // Clamp X and Y locally; only Z crosses a tile row or column.
+    ivec2 p=ivec2(gl_FragCoord.xy);
+    vec2 tile=floor(gl_FragCoord.xy/cells.xy);
+    ivec2 lo=ivec2(tile*cells.xy),hi=lo+ivec2(cells.xy)-1;
+    ivec2 row=ivec2(cells.x,0.),wrap=ivec2((1.-tiles.x)*cells.x,cells.y);
+    ivec2 front=tile.x<tiles.x-1.?p+row:tile.y<tiles.y-1.?p+wrap:p;
+    ivec2 back=tile.x>0.?p-row:tile.y>0.?p-wrap:p;
+    float sum=texelFetch(pressureMap,min(p+ivec2(1,0),hi),0).r+
+      texelFetch(pressureMap,max(p-ivec2(1,0),lo),0).r+
+      texelFetch(pressureMap,min(p+ivec2(0,1),hi),0).r+
+      texelFetch(pressureMap,max(p-ivec2(0,1),lo),0).r+
+      texelFetch(pressureMap,front,0).r+texelFetch(pressureMap,back,0).r;
+    result=vec4((sum-texelFetch(curlMap,p,0).a)/6.,0.,0.,1.);
   }
 `
 export const project = /* glsl */ `

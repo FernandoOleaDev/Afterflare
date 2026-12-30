@@ -48,11 +48,13 @@ function measure(file) {
   const impact = Number(probe('a', 'stream=start_time')) + energies.findIndex((e) => e > peak * 0.1) / 200
   return { flash, impact, ms: Math.round((impact - flash) * 1000) }
 }
-for (const [id, prediction] of [
+for (const [id, prediction, version = '0.9'] of [
   ['color-show-300m', 880],
   ['nitro-600m', 1749],
+  ['seguimiento', 135, '0.10'],
+  ['calle', 144, '0.10'],
 ]) {
-  const result = measure('docs/' + id + '-0.9.webm')
+  const result = measure('docs/' + id + '-' + version + '.webm')
   console.log(id, { ...result, prediction })
   // Allow for video sampling (30 fps), 5 ms audio bins and Opus onset.
   assert.ok(Math.abs(result.ms - prediction) < 50, id + ' A/V outside 50 ms')

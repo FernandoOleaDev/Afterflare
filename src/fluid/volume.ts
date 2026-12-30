@@ -2,7 +2,7 @@ import { software } from '../world/device'
 import * as T from 'three'
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js'
 import { grid, advect, correct, sourceCapacity, curl, confine, divergence, pressure, project } from './dynamics'
-import { march, scatter } from './optics'
+import { march, scatter, occupancy } from './optics'
 import { Wake } from './wake'
 import type { Kind } from '../catalog'
 
@@ -132,6 +132,8 @@ export class Plume {
     curlMap: uniform<T.Texture | null>(null),
     pressureMap: uniform<T.Texture | null>(null),
     eventCount: uniform(0),
+    emissionMin: uniform(new T.Vector3()),
+    emissionMax: uniform(new T.Vector3()),
     source: uniform(this.source),
     momentum: uniform(this.momentum),
     pigment: uniform(this.pigment),
@@ -141,6 +143,7 @@ export class Plume {
     lightAt: uniform(new T.Vector3()),
     flash: uniform(new T.Color()),
     lit: uniform<T.Texture | null>(null),
+    occupied: uniform<T.Texture | null>(null),
     sceneZ: uniform<T.Texture | null>(null),
     screenSize: uniform(new T.Vector2()),
     unproject: uniform(new T.Matrix4()),
@@ -171,6 +174,7 @@ export class Plume {
   private readonly solve = this.shader(pressure)
   private readonly subtract = this.shader(project)
   private readonly lighting = this.shader(scatter)
+  private readonly classify = this.shader(occupancy)
   private readonly view = this.shader(march)
   private readonly w = this.cells.x * this.tiles.x
   private readonly h = this.cells.y * this.tiles.y
@@ -182,6 +186,7 @@ export class Plume {
   private p = attachments(this.w, this.h, 1, T.RedFormat)
   private q = attachments(this.w, this.h, 1, T.RedFormat)
   private lit = attachments(this.w, this.h)
+  private readonly blocks = attachments((this.cells.x * this.cells.z) / 64, this.cells.y / 8, 1, T.RedFormat)
   private screen = attachments(1, 1)
   private readonly over = new FullScreenQuad(
     new T.ShaderMaterial({
@@ -212,7 +217,17 @@ export class Plume {
     const r = this.renderer,
       target = r.getRenderTarget()
     const stub = new T.WebGLRenderTarget(1, 1, { depthTexture: new T.DepthTexture(1, 1) })
-    const blocks = [this.a, this.b, this.projected, this.spin, this.predicted, this.p, this.q, this.lit]
+    const blocks = [
+      this.a,
+      this.b,
+      this.projected,
+      this.spin,
+      this.predicted,
+      this.p,
+      this.q,
+      this.lit,
+      this.blocks,
+    ]
     for (const block of blocks) {
       block.scissorTest = true
       block.scissor.set(0, 0, 1, 1)
@@ -236,7 +251,8 @@ export class Plume {
   private readonly last = new T.Vector3()
   private readonly shift = new T.Vector3()
   private readonly desired = new T.Vector3()
-  private flashActive = false
+  private flashIntensity = 0
+  private readonly flashColor = new T.Color()
   clear() {
     this.remaining = this.count = this.accumulator = this.idle = 0
     this.ready = false
@@ -493,7 +509,9 @@ export class Plume {
   }
   private simulate(dt: number, wind: T.Vector3) {
     const u = this.u
-    const flow = wind.clone().multiplyScalar(this.kind === 'wick' ? 0.138 : this.kind === 'smoke' ? 0.43 : 0.62)
+    const flow = u.air.value
+      .copy(wind)
+      .multiplyScalar(this.kind === 'wick' ? 0.138 : this.kind === 'smoke' ? 0.43 : 0.62)
     u.dt.value = dt
     u.seconds.value += dt
     this.idle += dt
@@ -506,7 +524,7 @@ export class Plume {
         : T.MathUtils.smoothstep(this.idle, 0.15, 0.65)
     this.minCorner.addScaledVector(flow, dt * travel)
     u.drift.value.addScaledVector(flow, dt)
-    u.air.value.copy(flow).multiplyScalar(1 - travel)
+    flow.multiplyScalar(1 - travel)
     const moved = u.gridMove.value.lengthSq() > 0 || u.gridRatio.value !== 1
     if (this.fresh || moved) {
       // Alpha is optical density in the second attachment, not opacity of
@@ -524,13 +542,23 @@ export class Plume {
     u.eventCount.value = this.count
     const vent = u.vessel.value
     u.inlet.value.setScalar(0)
-    if (vent.w > 0) {
-      for (let j = 0; j < this.count; j++) {
-        const s = this.source[j],
-          v = this.momentum[j]
-        if (Math.hypot(s.x - vent.x, s.y - vent.y, s.z - vent.z) < 0.00001 && v.y > u.inlet.value.y)
-          u.inlet.value.set(v.x, v.y, v.z, s.w)
-      }
+    // Bound the complete swept source region after any coalescing.
+    // Include a small margin for conversion from JS doubles to GPU floats.
+    const lo = u.emissionMin.value.setScalar(1e9)
+    const hi = u.emissionMax.value.setScalar(-1e9)
+    for (let j = 0; j < this.count; j++) {
+      const s = this.source[j],
+        v = this.momentum[j],
+        d = this.tail[j],
+        r = 3 * s.w + 0.0001
+      lo.x = Math.min(lo.x, s.x + Math.min(0, d.x) - r)
+      lo.y = Math.min(lo.y, s.y + Math.min(0, d.y) - r)
+      lo.z = Math.min(lo.z, s.z + Math.min(0, d.z) - r)
+      hi.x = Math.max(hi.x, s.x + Math.max(0, d.x) + r)
+      hi.y = Math.max(hi.y, s.y + Math.max(0, d.y) + r)
+      hi.z = Math.max(hi.z, s.z + Math.max(0, d.z) + r)
+      if (vent.w > 0 && Math.hypot(s.x - vent.x, s.y - vent.y, s.z - vent.z) < 0.00001 && v.y > u.inlet.value.y)
+        u.inlet.value.set(v.x, v.y, v.z, s.w)
     }
     // The outlet is used solely to suppress optical distortion at contact.
     // Inter-grid transport is defined over the physical overlap volume.
@@ -647,7 +675,11 @@ export class Plume {
       u = this.u,
       auto = r.autoClear
     r.autoClear = false
-    if (this.lightDirty || day !== u.day.value || this.flashActive || glow.intensity > 0.01) {
+    // Orbiting a paused flash changes eye rays but not in-scattering.
+    const flashChanged =
+      this.flashIntensity !== glow.intensity ||
+      (glow.intensity > 0 && (!u.lightAt.value.equals(glow.position) || !this.flashColor.equals(glow.color)))
+    if (this.lightDirty || day !== u.day.value || flashChanged) {
       u.lightAt.value.copy(glow.position)
       u.flash.value
         .copy(glow.color)
@@ -655,12 +687,16 @@ export class Plume {
       u.day.value = day
       const shadow = this.sun?.shadow
       const cast = shadow?.map?.depthTexture
-      this.flashActive = glow.intensity > 0.01
+      this.flashIntensity = glow.intensity
+      this.flashColor.copy(glow.color)
       if (cast && shadow && day > 0.001) {
         u.sunlight.value = cast
         u.fromLight.value.copy(shadow.matrix)
         this.pass(this.shadowLighting, this.lit)
       } else this.pass(this.lighting, this.lit)
+      u.lit.value = this.lit.texture
+      // Only an updated simulation can change where pigment is present.
+      if (this.lightDirty) this.pass(this.classify, this.blocks)
       this.lightDirty = false
     }
     const scale = Math.min(
@@ -672,7 +708,7 @@ export class Plume {
       Math.max(1, Math.round(target.height * scale)),
     )
     u.fade.value = T.MathUtils.smoothstep(this.remaining, 0, this.upper ? 4.8 : 1.3)
-    u.lit.value = this.lit.texture
+    u.occupied.value = this.blocks.texture
     u.screenSize.value.set(this.screen.width, this.screen.height)
     u.sceneZ.value = target.depthTexture
     u.cameraEye.value.copy(camera.position)

@@ -1,4 +1,5 @@
-import { checkAcoustics, checkDelay } from './acoustics.mjs'
+import { checkListener } from './listener.mjs'
+import { checkAcoustics, checkCameraAudio, checkDelay } from './acoustics.mjs'
 import { origins } from './origins.mjs'
 import { chromium } from 'playwright'
 import { strict as assert } from 'node:assert'
@@ -51,15 +52,14 @@ try {
   await page.waitForTimeout(420)
   await snap('opening')
   await page.locator('#listen').click()
-  await page.locator('[data-ear="300"]').click()
-  assert.match(await page.locator('#propagation b').innerText(), /87[34] ms/)
+  assert.equal(await page.locator('[data-ear],#distance').count(), 0)
+  assert.equal(await page.locator('#sound-speed').innerText(), '343 m/s')
+  assert.match(await page.locator('#ear-distance').innerText(), /^[0-9]+,[0-9] m$/)
   await page.locator('#air-temp').fill('-10')
-  assert.match(await page.locator('#propagation b').innerText(), /92[123] ms/)
+  assert.equal(await page.locator('#sound-speed').innerText(), '325 m/s')
   await page.locator('#air-temp').fill('20')
-  assert.equal(await page.locator('[data-ear="300"]').getAttribute('aria-pressed'), 'true')
   await page.waitForTimeout(240)
   await snap('listen')
-  await page.locator('[data-ear="0"]').click()
   await page.keyboard.press('Escape')
   await page.locator('#wind').click()
   await page.locator('#velocity').fill('0')
@@ -292,6 +292,7 @@ try {
     await origins(page)
     console.log('Rocket mix', await page.evaluate(checkAcoustics))
     console.log('Web Audio delays', await page.evaluate(checkDelay))
+    console.log('Camera and scheduling', await page.evaluate(checkCameraAudio))
     console.log(
       'Batch ignition and contacts',
       await page.evaluate(async () => (await import('/scripts/batch.mjs')).checkBatch()),
@@ -377,6 +378,11 @@ try {
     assert.ok(audio.stats[0].rms[1] > audio.stats[1].rms[1])
     if (audio.pcm.length)
       await writeFile(process.env.AFTERFLARE_CAPTURE + '/synth.pcm', Buffer.from(new Int16Array(audio.pcm).buffer))
+  }
+  if (!cpu) {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await checkListener(page, url, snap)
+    assert.deepEqual(faults, [])
   }
 } finally {
   await browser.close()

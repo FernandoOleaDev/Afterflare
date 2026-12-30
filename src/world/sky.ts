@@ -62,22 +62,28 @@ export function atmosphere(scene: T.Scene, day: T.Uniform<number>) {
         uv+=vec2(noise(uv*1.6),noise(uv*2.7+31.))*.19;
         float cloud=cloudBank(uv);
         float cover=smoothstep(.486,.693,cloud)*smoothstep(.0,.13,h);
-        vec2 st=v.xz/(1.+h)*216.;
-        dusk+=vec3(.85,.89,1.)*smoothstep(.16,.55,h)*(starfield(st)+.48*starfield(st*1.41));
-        // Resolve lunar relief inside the disk separately from forward scatter.
-        vec2 local=vec2(dot(v,normalize(cross(lunar,vec3(0.,1.,0.)))),
-                        dot(v,normalize(cross(lunar,cross(lunar,vec3(0.,1.,0.))))))/.0087;
-        float radius=length(local);
-        float mask=1.-smoothstep(.91,1.075,radius);
-        float albedo=.64+.52*noise(local*2.9)+.25*noise(local*9.);
-        float phase=mix(.054,1.,smoothstep(-.28,.11,local.x+.62*sqrt(max(0.,1.-radius*radius))));
-        dusk+=vec3(.74,.82,.96)*(.122*pow(moon,24.)+.261*pow(moon,489.)
-                              +mask*phase*albedo*(1.15-.31*min(1.,radius*radius)));
-        dusk=mix(dusk,vec3(.159,.211,.321)+mist*.145,cover*.39);
-        float shade=clamp(.53+(cloud-cloudBank(uv+solar.xz*.074))*4.1,.0,1.);
-        vec3 water=mix(vec3(.62,.705,.806),vec3(1.,.992,.979),shade);
-        light=mix(light,water+.084*smoothstep(.65,.89,cloud),cover*.96);
-        light+=vec3(1.,.904,.76)*(.29*pow(sun,9.)+.52*pow(sun,102.)+2.6*pow(sun,7400.))*(1.-.53*cover);
+        // Keep both exposures while transitioning. At the endpoints one
+        // whole shading path has exactly zero weight.
+        if(day<1.){
+          vec2 st=v.xz/(1.+h)*216.;
+          dusk+=vec3(.85,.89,1.)*smoothstep(.16,.55,h)*(starfield(st)+.48*starfield(st*1.41));
+          // Resolve lunar relief inside the disk separately from forward scatter.
+          vec2 local=vec2(dot(v,normalize(cross(lunar,vec3(0.,1.,0.)))),
+                          dot(v,normalize(cross(lunar,cross(lunar,vec3(0.,1.,0.))))))/.0087;
+          float radius=length(local);
+          float mask=1.-smoothstep(.91,1.075,radius);
+          float albedo=.64+.52*noise(local*2.9)+.25*noise(local*9.);
+          float phase=mix(.054,1.,smoothstep(-.28,.11,local.x+.62*sqrt(max(0.,1.-radius*radius))));
+          dusk+=vec3(.74,.82,.96)*(.122*pow(moon,24.)+.261*pow(moon,489.)
+                                +mask*phase*albedo*(1.15-.31*min(1.,radius*radius)));
+          dusk=mix(dusk,vec3(.159,.211,.321)+mist*.145,cover*.39);
+        }
+        if(day>0.){
+          float shade=clamp(.53+(cloud-cloudBank(uv+solar.xz*.074))*4.1,.0,1.);
+          vec3 water=mix(vec3(.62,.705,.806),vec3(1.,.992,.979),shade);
+          light=mix(light,water+.084*smoothstep(.65,.89,cloud),cover*.96);
+          light+=vec3(1.,.904,.76)*(.29*pow(sun,9.)+.52*pow(sun,102.)+2.6*pow(sun,7400.))*(1.-.53*cover);
+        }
         vec3 col=mix(dusk,light,day)+(hash(gl_FragCoord.xy)-.5)*.006;
         gl_FragColor=sRGBTransferEOTF(vec4(col,1.));
       }

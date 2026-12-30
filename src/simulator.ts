@@ -98,8 +98,8 @@ export async function simulator(
   const anchor = new T.Vector3(0, 0, -24),
     fireAt = new T.Vector3(),
     wind = new T.Vector3()
-  const micOrigin = new T.Vector3()
-  audio.air.attach(anchor, wind)
+  audio.air.wind = wind
+  audio.onSource = (p, event) => telemetry.source(p, event)
   audio.onReport = (distance, seconds, kind) => telemetry.sound(distance, seconds, kind)
   const tip = new T.Vector3(),
     tipAxis = new T.Vector3(),
@@ -193,7 +193,6 @@ export async function simulator(
     stop()
     mode('home')
     lab.show(on)
-    audio.air.attach(on ? centre : anchor, wind)
     if (on) {
       batch.hide()
       street.contactCount.value = 0
@@ -389,8 +388,6 @@ export async function simulator(
       anchor.x = clamp(anchor.x + noise() * (distant() ? 0.45 : 0.17), -6.4, 6.4)
       anchor.z = clamp(anchor.z + noise() * 0.21, -54, 42)
     }
-    // The remote microphone stays by the launch site even if a spinner lands elsewhere.
-    audio.air.attach(micOrigin.copy(anchor), wind)
     const throwing = product.kind === 'cracker' && !byHand && !placed && pattern === 'throw'
     audio.start()
     if (!byHand && (amount > 1 || throwing)) {
@@ -518,6 +515,12 @@ export async function simulator(
     if (!recording) audio.transport(rate, paused || on)
     dirty = true
   }
+  function showDistance(force = false) {
+    if (!telemetry.watching) return
+    const airborne = fireworks.inFlight && !preview && !lab.active && !pending && busy
+    const live = airborne ? (product.kind === 'spinner' ? fireworks.exhaust : fireworks.emitter) : undefined
+    telemetry.listen(camera.position, audio.air, live, lab.active ? centre : fireAt, force)
+  }
   function frame(now: number) {
     requestAnimationFrame(frame)
     if (lost) return
@@ -554,12 +557,13 @@ export async function simulator(
         fireworks.setView(camera.getWorldDirection(look))
         fireworks.update(dt, wind, day)
         ash.update(dt, wind, day)
-        volume?.update(dt, wind)
       }
+      audio.present()
+      if (dt > 0) volume?.update(dt, wind)
       street.update(camera.position)
       street.shadow(lab.root, street.daytime.value, moving || shifting || lab.moving || dirty)
       render(street.daytime.value, lab.mode === 3 ? ignition.layer : undefined)
-      audio.present()
+      showDistance()
       dirty = false
       return
     }
@@ -658,7 +662,6 @@ export async function simulator(
         else telemetry.sample(dt, product, pending, fireworks, material, !busy)
       }
       ash.update(dt, wind, day)
-      volume?.update(dt, wind)
       if (!pending) {
         glow.color.copy(fireworks.flashColor)
         // Scale the actual light by the luminous radius of the event. A small
@@ -682,6 +685,8 @@ export async function simulator(
     if (rig.view === 'ignite' && !busy) ignition.day(street.daytime.value)
     if (rig.view === 'ignite' && !busy && dt > 0 && ignition.tick(dt, getTip(0), wind, glow))
       launch(undefined, undefined, true)
+    audio.present()
+    if (dt > 0) volume?.update(dt, wind)
     street.contactCount.value = batch.contacts(street.capsules.value, street.ends.value)
     street.shadow(
       batch.visible ? batch.root : model,
@@ -697,7 +702,7 @@ export async function simulator(
     const macro = rig.view === 'ignite'
     const focus = macro ? -getTip(pending ? fuse : 0).applyMatrix4(camera.matrixWorldInverse).z : 0
     render(street.daytime.value, macro && !busy ? ignition.layer : undefined, focus)
-    audio.present()
+    showDistance()
   }
   let lost = renderer.getContext().isContextLost()
   resize()
@@ -769,6 +774,7 @@ export async function simulator(
     breeze,
     setDay,
     audio,
+    showDistance,
     mode,
     step,
     ignition,

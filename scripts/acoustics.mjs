@@ -154,3 +154,65 @@ export async function checkDelay() {
   }
   return results
 }
+
+// Exercise the live scheduler with a camera, then render the scheduled
+// graph to PCM. Simulate a dropped frame by skipping the mixer update
+// across the arrival itself. Audio must remain on the device clock.
+export async function checkCameraAudio() {
+  const { StreetAudio } = await import('/src/audio.ts')
+  const original = window.AudioContext
+  const hz = 48000,
+    results = []
+  let ctx,
+    now = 0
+  class Recorder extends OfflineAudioContext {
+    constructor() {
+      super(2, hz, hz)
+      ctx = this
+    }
+    resume() {
+      return Promise.resolve()
+    }
+    get currentTime() {
+      return now
+    }
+  }
+  try {
+    window.AudioContext = Recorder
+    for (const motion of ['still', 'approach', 'retreat', 'late-frame', 'cut']) {
+      now = 0
+      const engine = new StreetAudio()
+      const eye = {
+        position: { x: 0, y: 1.65, z: 0 },
+        matrixWorld: { elements: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] },
+      }
+      engine.setListener(eye)
+      engine.start()
+      const e = { x: 0, y: 1.65, z: -75 }
+      const velocity = motion === 'approach' ? -12 : motion === 'retreat' ? 12 : 0
+      const reports = []
+      engine.onReport = (m, t) => reports.push([m, t])
+      engine.play('boom', e, 0.6, 0, 'color-show')
+      engine.present()
+      e.z = 1000
+      for (let f = 1; f <= 35; f++) {
+        now = f / 60
+        eye.position.z = motion === 'cut' ? 26 : velocity * now
+        if (motion !== 'late-frame' || f === 35) engine.present()
+      }
+      const pcm = (await ctx.startRendering()).getChannelData(0)
+      const onset = pcm.findIndex((x) => Math.abs(x) > 1e-5) / hz
+      const expected = (motion === 'cut' ? 101 : 75) / (343.215 - velocity)
+      if (
+        Math.abs(onset - expected) > 0.0035 ||
+        reports.length !== 1 ||
+        Math.abs(reports[0][1] - expected) > 0.001
+      )
+        throw Error('Camera ' + motion + ': ' + JSON.stringify({ onset, expected, reports }))
+      results.push({ motion, ms: Math.round(onset * 1000) })
+    }
+  } finally {
+    window.AudioContext = original
+  }
+  return results
+}

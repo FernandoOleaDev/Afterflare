@@ -1,6 +1,6 @@
 # La calle y los efectos de Afterflare
 
-**Versión 0.9.0** · [Volver al proyecto](../README.md)
+**Versión 0.10.0** · [Volver al proyecto](../README.md)
 
 El barrio del Olivo es un escenario ficticio que Afterflare construye en el navegador. La calzada, las casas, los árboles, los artículos y los restos comparten un sistema de coordenadas 3D. Al caminar junto a una tienda cambia lo que se ve tras el cristal. Al subir con un cohete aparecen las cubiertas, el campanario y las laderas que antes tapaban las fachadas.
 
@@ -139,17 +139,21 @@ La [apertura](../src/fx.ts) entrega una nube central al volumen superior. Las es
 
 [Las fuentes procedurales](../src/acoustics/textures.ts) combinan bandas de ruido, resonancias variables y grupos de impulsos breves. El motor usa una voz continua y recibe nuevas posiciones desde el integrador. La voz se apaga si cesan las actualizaciones. El crepitar de las puntas de Color Show parte de la posición de las estrellas al fragmentarse. En los lanzamientos en grupo, cada mecha tiene su propio canal de control.
 
-El menú **Escucha** permite seguir a la cámara o fijar un micrófono virtual a una distancia horizontal de hasta 750 m del lugar de salida. El ajuste de temperatura de −10 a 40 °C se aplica al sonido. El valor del panel corresponde a una emisión a ras de suelo. El dato de **J** incluye la altura y el desplazamiento de la pieza en el instante de la emisión.
+El oído está en la cámara 3D que dibuja el fotograma. Despliega **Sonido** para ver la distancia en línea recta a la fuente y el tiempo que tardaría en llegar un sonido emitido ahora. El panel toma como referencia la pieza, el objeto en vuelo o el último foco de sonido. **J** conserva el retardo calculado para la llegada del estallido. Si te mueves después, ambas lecturas pueden ser distintas. El zoom óptico mantiene el punto de escucha. Puedes ajustar la temperatura del aire entre −10 y 40 °C.
 
-![Panel de distancia y temperatura](escucha-0.9.webp)
+![Sonido desde la cámara y mediciones de la apertura](escucha-0.10.webp)
 
-[La propagación](../src/acoustics/propagation.ts) asigna un metro a cada unidad de escena. Cada pulso guarda su lugar de emisión y vuelve a comprobar la posición del oyente hasta entregar el tramo final al reloj de audio. La velocidad se calcula para aire seco. El viento se considera uniforme en cada paso y puede acercar o alejar el frente de onda. Las colas de salida del dispositivo y del compresor se compensan hasta donde permite el navegador. Los sonidos muy próximos tienen como límite la latencia del equipo. En cada emisión se calculan distancia, retardo, panorámica y pérdida de agudos. En las fuentes direccionales, el oído más alejado recibe una señal algo más tardía y filtrada. El silbido en movimiento cambia de tono según la variación de distancia entre emisiones.
+[La propagación](../src/acoustics/propagation.ts) asigna un metro a cada unidad de escena. Cada pulso conserva su posición de emisión. La onda se expande a la velocidad estimada para aire seco y el viento desplaza su centro. Se calcula cuándo alcanzará a la cámara, teniendo en cuenta su velocidad. Un corte de cámara reinicia la estimación de velocidad y mantiene las ondas en curso.
+
+Web Audio recibe por adelantado la hora prevista de los golpes, de forma que un fotograma lento durante la apertura tenga menos efecto en el audio. Si cambian la trayectoria, la orientación o el tiempo de llegada, el juego puede reprogramar el mismo sonido mientras siga pendiente. Los últimos milisegundos están sujetos a la cola de audio del dispositivo. También varían la panorámica, la pérdida de agudos y las diferencias entre los dos oídos. En el motor y los silbidos, la variación del tiempo de viaje entre emisiones determina el cambio de tono.
 
 Las primeras reflexiones reutilizan la misma señal que el sonido directo. Las fachadas tienen una extensión limitada y el retorno se debilita por encima de los aleros. En los estallidos también intervienen el pavimento y el extremo de la calle. Una respuesta estéreo generada para la sesión aporta la reverberación tardía mediante convolución. El modelo aproxima el espacio acústico sin calcular la propagación entre cada balcón, hoja y ventana.
 
 La pausa suspende el contexto de audio. El cambio de velocidad modifica el tono y la duración de las voces nuevas. El motor, el siseo y el silbido reciben los cambios de velocidad en la siguiente actualización. El tiempo que falta para que llegue cada onda pendiente sigue la velocidad de simulación. Los últimos milisegundos ya programados en Web Audio mantienen su horario. [La grabadora](../src/record.ts) solicita el lienzo WebGL a 30 fotogramas por segundo y añade la mezcla interna disponible. No solicita acceso al micrófono, la cámara ni el escritorio. El archivo se guarda localmente como WebM o MP4 según los formatos que admita MediaRecorder.
 
 ## Rendimiento, límites y comprobaciones
+
+Para dibujar el humo, la GPU identifica qué bloques del volumen contienen densidad y evita el trabajo en aire vacío. La sierra se divide en sectores para descartar la geometría que queda fuera de cámara. De noche se omiten los cálculos exclusivos del sol. Estas optimizaciones conservan la resolución de imagen y de las rejillas. Consulta las [pruebas de rendimiento y sonido](investigacion.md#escucha-desde-la-cámara-en-010).
 
 - La configuración completa requiere WebGL 2 y destinos de renderizado en coma flotante. Sin la extensión correspondiente, el juego usa partículas orientadas hacia la cámara para el humo y prescinde del resplandor HDR y los pasos volumétricos que requieren profundidad.
 - Si [el detector de renderizado por software](../src/world/device.ts) reconoce un controlador que rasteriza en CPU, se reducen el tamaño de la imagen, las sombras y las rejillas de humo. La resolución efectiva también depende de la ventana y de las capacidades del dispositivo.

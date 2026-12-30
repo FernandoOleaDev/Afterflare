@@ -120,7 +120,12 @@ export function lens(
       bloom?.setSize(Math.round(size.x * 0.67), Math.round(size.y * 0.67))
     }
     renderer.setRenderTarget(target)
+    target.resolveDepthBuffer = true
     renderer.render(scene, eye)
+    // Keep multisampling for the whole HDR chain. The air, smoke, and
+    // bloom passes do not write scene depth, so reuse the one resolved
+    // depth texture for every read instead of blitting it after each pass.
+    target.resolveDepthBuffer = false
     daylight.value = day
     air?.(target, eye, day, glow)
     plume?.composite(target, eye, day, glow)

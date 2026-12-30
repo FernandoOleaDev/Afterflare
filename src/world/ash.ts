@@ -70,6 +70,10 @@ function fragmentGeometry(capacity: number) {
     'heat',
     new T.InstancedBufferAttribute(new Float32Array(capacity), 1).setUsage(T.DynamicDrawUsage),
   )
+  geo.setAttribute(
+    'consumed',
+    new T.InstancedBufferAttribute(new Float32Array(capacity), 1).setUsage(T.DynamicDrawUsage),
+  )
   return geo
 }
 
@@ -78,7 +82,7 @@ function fragmentMaterial(day: T.Uniform<number>) {
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.daylight = day
     shader.vertexShader =
-      'attribute float heat; varying vec3 ash;\n' +
+      'attribute float heat, consumed; varying vec4 ash;\n' +
       shader.vertexShader.replace(
         '#include <begin_vertex>',
         `
@@ -86,19 +90,26 @@ function fragmentMaterial(day: T.Uniform<number>) {
         float seed=float(gl_InstanceID)*37.1+float(gl_VertexID)*11.3;
         transformed.xz+=.15*sin(vec2(seed,seed*1.72));
         transformed.y*=1.+.63*cos(seed*.75);
-        ash=vec3(position.x,position.z,heat);
+        transformed.y+=consumed*.21*pow(abs(position.z+.2),2.);
+        ash=vec4(position.x,position.z,heat,consumed);
         `,
       )
     shader.fragmentShader =
-      'uniform float daylight; varying vec3 ash;\n' +
+      'uniform float daylight; varying vec4 ash;\n' +
       shader.fragmentShader.replace(
         '#include <emissivemap_fragment>',
         `
         #include <emissivemap_fragment>
         float edge=ash.y+.12*sin(ash.x*14.+ash.y*8.)+.07*sin(ash.x*26.);
-        float ember=smoothstep(.22,.62,edge+ash.z*.51)*ash.z;
+        float front=edge-.46+ash.w;
+        float ember=ash.z*(.33+.67*exp(-abs(front)*11.));
         float fibres=fract(sin(dot(floor(ash.xy*52.),vec2(67.17,28.76)))*535.18);
         diffuseColor.rgb*=(.63+.39*fibres)*(1.-.88*smoothstep(-.23,.37,edge));
+        float fissure=.06*sin(42.*ash.x-6.*ash.y)+fibres*.108;
+        if(ash.w>.015 && front+fissure>.17) discard;
+        float crust=smoothstep(-.23,-.017,front+fissure)*smoothstep(.0,.13,ash.w);
+        vec3 carbon=mix(vec3(.012,.008,.005),vec3(.39,.36,.33),fibres*fibres*(1.-ash.z));
+        diffuseColor.rgb=mix(diffuseColor.rgb,carbon,crust);
         totalEmissiveRadiance+=vec3(3.9,.55*ember,.035*ember*ember)*ember;
         totalEmissiveRadiance+=diffuseColor.rgb*vec3(.11,.076,.056)*(1.-daylight);
       `,
@@ -115,6 +126,7 @@ type Flake = {
   scale: T.Vector3
   age: number
   glow: number
+  burn: number
   drag: number
   lift: number
   phase: number
@@ -145,13 +157,19 @@ export class Ash {
   private transform = new T.Object3D()
   private color = new T.Color()
 
-  constructor(private scene: T.Scene) {}
+  private settling = 0
+  constructor(
+    private scene: T.Scene,
+    private impact?: (point: T.Vector3, strength: number) => void,
+    private smoke?: (point: T.Vector3, energy: number) => void,
+  ) {}
 
   get active() {
     return this.moving.length > 0
   }
 
   clear() {
+    this.settling = 0
     this.moving.length = 0
     for (const mesh of [...this.clouds, ...this.marks]) {
       mesh.count = 0
@@ -226,7 +244,8 @@ export class Ash {
           size * (paper ? random(1, 2.1) : random(0.61, 1.28)),
         ),
         age: 0,
-        glow: Math.random() < (paper ? 0.1 : 0.34) ? random(0.28, 1.68) : 0,
+        glow: Math.random() < (paper ? 0.46 : 0.34) ? random(0.28, paper ? 3.28 : 1.68) : 0,
+        burn: paper ? random(0.31, 0.91) : random(0.04, 0.31),
         drag: high ? random(0.62, 1.76) : dust ? random(4, 7.2) : random(1.48, 3.8),
         lift: high ? 0 : dust || p === 0 ? random(7, 18) : random(0, 4),
         phase,
@@ -258,10 +277,20 @@ export class Ash {
     const glow = f.glow > f.age ? (1 - f.age / f.glow) * (0.94 + 0.1 * sin(f.age * 29 + f.phase)) : 0
     heat.setX(f.slot, glow)
     heat.needsUpdate = true
+    if (f.glow || !f.age) {
+      const charred = f.mesh.geometry.getAttribute('consumed')
+      charred.setX(f.slot, f.glow ? f.burn * smoothstep(f.age, 0, f.glow) : 0)
+      charred.needsUpdate = true
+    }
   }
 
   update(dt: number, wind: T.Vector3, day: boolean) {
     this.day.value = Number(day)
+    // Select a single strong contact per short interval, even when many
+    // flakes land in the same frame. The impact is spatialized at the curb.
+    this.settling -= dt
+    let loudest = 0
+    let contact: T.Vector3 | undefined
     for (let i = this.moving.length - 1; i >= 0; i--) {
       const f = this.moving[i]
       const v = f.velocity,
@@ -270,6 +299,8 @@ export class Ash {
         const h = Math.min(left, 1 / 60)
         left -= h
         f.age += h
+        if (f.burn > 0.3 && f.glow > f.age && f.scale.z > 0.025 && Math.random() < h * 4.3)
+          this.smoke?.(p, 1 - f.age / f.glow)
         if (f.landed) continue
         const wave = sin(f.age * f.spin + f.phase)
         const drag = 1 - exp(-h * f.drag * (1 + wave * 0.3))
@@ -288,6 +319,13 @@ export class Ash {
         const floor = ground(p.x) + 0.002
         if (p.y <= floor) {
           p.y = floor
+          if (this.settling <= 0 && f.scale.z > 0.027 && v.y < -0.67) {
+            const strength = Math.min(1, -v.y * f.scale.z * 4)
+            if (strength > loudest) {
+              loudest = strength
+              contact = p
+            }
+          }
           if (v.y < -1.7 && f.drag < 3) {
             v.y *= -0.19
             v.x *= 0.43
@@ -301,6 +339,10 @@ export class Ash {
         this.moving[i] = this.moving[this.moving.length - 1]
         this.moving.pop()
       }
+    }
+    if (contact) {
+      this.impact?.(contact, loudest)
+      this.settling = random(0.022, 0.054)
     }
   }
 }

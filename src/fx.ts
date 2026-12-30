@@ -73,7 +73,7 @@ type Flash = {
   age: number
   life: number
 }
-type Knot = { x: number; y: number; z: number; age: number; noise: number }
+type Knot = { x: number; y: number; z: number; age: number; noise: number; windX: number; windZ: number }
 
 class Ember {
   age = 0
@@ -82,6 +82,8 @@ class Ember {
   tail = gold
   history: Knot[] = []
   nextKnot = 0
+  // Grains shed heat and split earlier than the heavier coloured stars.
+  grain = false
   blink = false
   split = false
   fork = false
@@ -113,6 +115,22 @@ class Ember {
  * A single renderer owns the shared buffers for all concurrent launches.
  */
 export class Fireworks {
+  /** Optional world volume. Unclaimed clouds stay with the particle renderer. */
+  volume?: {
+    inject: (
+      x: number,
+      y: number,
+      z: number,
+      vx: number,
+      vy: number,
+      vz: number,
+      radius: number,
+      growth: number,
+      life: number,
+      opacity: number,
+      tint: readonly number[],
+    ) => boolean
+  }
   // Moving product pose for the launch model. Effects and geometry share one path.
   emitter = new Vector3()
   emitterAngle = 0
@@ -123,6 +141,9 @@ export class Fireworks {
   private jobs: Job[] = []
   private shells: Shell[] = []
   private embers: Ember[] = []
+  // Long finales record tens of thousands of trail samples. Reuse them
+  // between stars rather than asking the garbage collector to chase each knot.
+  private knots: Knot[] = []
   private fog: Cloud[] = []
   private lights: Flash[] = []
   private particles: ParticleRenderer
@@ -130,6 +151,8 @@ export class Fireworks {
   private soundPoint = new Vector3()
   private phase = 0
   private day = false
+  private windPathX = 0
+  private windPathZ = 0
   private lightTint: RGB = white
   private lightRange = 1
 
@@ -168,9 +191,17 @@ export class Fireworks {
     })
   }
 
+  private release(e: Ember) {
+    if (!e.history.length) return
+    for (const k of e.history) this.knots.push(k)
+    e.history.length = 0
+  }
+
   clear() {
+    for (const e of this.embers) this.release(e)
     this.jobs.length = this.shells.length = this.embers.length = this.fog.length = this.lights.length = 0
     this.inFlight = false
+    this.windPathX = this.windPathZ = 0
     this.flash = this.phase = 0
     this.flashColor.setRGB(1, 1, 1)
     this.flashPosition.set(0, 0, 0)
@@ -179,6 +210,7 @@ export class Fireworks {
 
   dispose() {
     this.clear()
+    this.knots.length = 0
     this.particles.dispose()
   }
 
@@ -211,8 +243,8 @@ export class Fireworks {
   // changing surface of the fuse. These enter the same integrator as the sparks.
   smoulder(at: Vector3, dt: number, energy: number, lit: boolean) {
     const { x, y, z } = at
-    const count = Math.floor(dt * energy * 452 + Math.random())
-    if (lit && count > 0) this.specks(x, y, z, count, rand(0.52, 1.92), gold, 0.00048, 0.168, true)
+    const count = Math.floor(dt * energy * 725 + Math.random())
+    if (lit && count > 0) this.specks(x, y, z, count, rand(0.48, 1.69), gold, 0.00039, 0.185, true)
     if (lit) this.light(x, y, z, 0.092 * energy, champagne, rand(0.4, 0.63) * energy, 0.049)
     for (let i = dt * (lit ? 50 : 20) * energy; i > Math.random(); i--)
       this.cloud(
@@ -229,6 +261,21 @@ export class Fireworks {
         [0.84, 0.85, 0.89],
       )
   }
+  wisp(at: Vector3, energy: number) {
+    this.cloud(
+      at.x,
+      at.y + 0.008,
+      at.z,
+      unit() * 0.042,
+      0.14 + 0.32 * energy,
+      unit() * 0.042,
+      0.013,
+      0.082,
+      rand(0.36, 1.32),
+      0.127 * energy,
+      [0.76, 0.73, 0.69],
+    )
+  }
   private cloud(
     x: number,
     y: number,
@@ -242,6 +289,7 @@ export class Fireworks {
     opacity: number,
     tint: RGB = neutral,
   ) {
+    if (this.volume?.inject(x, y, z, vx, vy, vz, radius, growth, life, opacity, tint)) opacity *= 0.14
     if (this.fog.length >= 630) this.fog.shift()
     this.fog.push({
       x,
@@ -272,6 +320,7 @@ export class Fireworks {
     life: number,
     ground: boolean,
   ) {
+    const fine = size < 0.002
     for (let i = 0; i < count; i++) {
       const az = rand(0, TAU)
       const u = ground ? rand(0.045, 0.92) : unit()
@@ -286,19 +335,57 @@ export class Fireworks {
         side * Math.sin(az),
         i % 4 ? color : white,
         life * rand(0.26, 1.24),
-        size * rand(0.5, 1.5),
-        1.8,
+        size * rand(0.39, 1.3),
+        fine ? rand(1.47, 3.54) : rand(1.46, 2.38),
         ground ? 6.7 : 2,
       )
       spark.bounce = ground
-      spark.intensity = rand(0.68, 1.6)
-      spark.glow = size * 9
+      spark.grain = true
+      spark.intensity = rand(0.79, 1.98) * (fine ? 1.32 : 1)
+      spark.glow = size * (fine ? 7 : 4.7)
+      if (fine && Math.random() < 0.14) spark.split = true
       this.embers.push(spark)
+    }
+  }
+
+  // Split a moving grain into short-lived children that keep part of its
+  // momentum. Subtle out-of-plane motion keeps a burst legible as we orbit it.
+  private fracture(parent: Ember, impact: boolean) {
+    const fine = parent.width < 0.0008
+    const span = impact ? rand(0.48, 1.24) : fine ? rand(0.32, 0.68) : rand(0.72, 2.72)
+    const n = impact ? 3 : Math.floor(rand(4, 11))
+    const offset = rand(0, TAU)
+    for (let i = 0; i < n; i++) {
+      const a = offset + i * 2.39996323 + unit() * 0.39
+      const u = impact ? Math.random() : (2 * (i + 0.5)) / n - 1
+      const v = span * rand(0.39, 1.27),
+        w = v * Math.sqrt(1 - u * u)
+      const s = new Ember(
+        parent.x,
+        parent.y,
+        parent.z,
+        parent.vx * 0.19 + w * Math.cos(a),
+        parent.vy * 0.14 + u * v,
+        parent.vz * 0.19 + w * Math.sin(a),
+        i % 4 === 0 ? white : i % 2 ? parent.color : champagne,
+        rand(0.052, 0.208) * (fine ? 0.58 : 1),
+        (fine ? 0.000142 : 0.00073) * rand(0.55, 1.53),
+        rand(1.6, 3.1),
+        5.24,
+      )
+      s.intensity = parent.intensity * rand(0.67, 1.52)
+      s.grain = true
+      s.glow = s.width * 9
+      s.trail = rand(0.018, 0.056)
+      s.tail = i % 2 ? gold : champagne
+      this.embers.push(s)
     }
   }
 
   private step(dt: number, wind: Vector3) {
     this.phase += dt
+    this.windPathX += wind.x * dt
+    this.windPathZ += wind.z * dt
     for (let i = this.lights.length - 1; i >= 0; i--) {
       const f = this.lights[i]
       f.age += dt
@@ -311,6 +398,18 @@ export class Fireworks {
       if (this.ascend(this.shells[i], dt, wind)) this.shells.splice(i, 1)
     }
     this.integrate(dt, wind)
+  }
+
+  // The rod endpoints coincide with the burning front on each mesh.
+  private pin(origin: Vector3, pin: number, u: number) {
+    const tip = 0.25 - 0.45 * u,
+      scale = 0.88 / 0.997,
+      angle = 0.22 * pin
+    this.emitter.set(
+      origin.x + scale * (0.11 * pin + Math.sin(angle) * tip),
+      scale * (0.747 - 0.026 * Math.abs(pin) + Math.cos(angle) * tip),
+      origin.z + scale * 0.018 * (pin % 2),
+    )
   }
 
   private emit(job: Job, dt: number, wind: Vector3) {
@@ -329,7 +428,7 @@ export class Fireworks {
           const strength = power * (chain ? (index === shots - 1 ? 0.9 : 0.44) : 1)
           this.light(x, y, z, 2.85 * strength, champagne, strength, 0.37)
           this.audio('bang', x, y, z, strength)
-          this.specks(x, y, z, 78 * strength, 6.4 * strength, gold, 0.009, 0.61, true)
+          this.specks(x, y, z, 228 * strength, 7.3 * strength, gold, 0.0038, 0.56, true)
           // A fast, spreading cloud near the paving followed by a slower billow.
           for (let k = 0; k < (chain ? 10 : 61); k++) {
             const theta = rand(0, TAU)
@@ -387,14 +486,10 @@ export class Fireworks {
       y = origin.y + job.altitude,
       z = origin.z + job.driftZ
     if (sparkler) {
-      // Five rods share the bank but the source moves along each rod.
-      const pin = (Math.floor(114 * time) % 5) - 2,
-        tip = 0.25 - 0.45 * u
-      const scale = 0.88 / 0.997
-      x += scale * (0.11 * pin + Math.sin(0.22 * pin) * tip)
-      y = scale * (0.747 - 0.026 * Math.abs(pin) + Math.cos(0.22 * pin) * tip)
-      z += scale * 0.018 * (pin % 2)
-      this.emitter.set(x, y, z)
+      this.pin(origin, (Math.floor(114 * time) % 5) - 2, u)
+      x = this.emitter.x
+      y = this.emitter.y
+      z = this.emitter.z
     }
     if (spinner) {
       this.inFlight = time + dt < duration
@@ -413,7 +508,9 @@ export class Fireworks {
       if (fountain && crackling) this.audio('crackle', x, y, z, 0.37 * pulse)
       job.nextSound += 0.4
     }
-    const rate = smoke ? 22 : sparkler ? 214 : spinner ? 265 : 544 * pulse
+    const rate = smoke ? 22 : sparkler ? 623 : spinner ? 676 : 1335 * pulse
+    // Keep the original smoke flux independent of the number of visible sparks.
+    const cloudsPerSecond = sparkler ? 214 * 0.03 : (spinner ? 265 : 544 * pulse) * 0.053
     job.bank += dt * rate * fade
     for (; job.bank >= 1; job.bank--) {
       if (smoke) {
@@ -433,17 +530,26 @@ export class Fireworks {
         )
         continue
       }
-      const theta = spinner ? angle + rand(-0.17, 0.17) + (job.bank % 2 < 1 ? Math.PI : 0) : rand(0, TAU)
-      const bead = fountain && Math.random() < 0.21
+      if (sparkler) {
+        // A step can span several particles across all five rods.
+        this.pin(origin, (Math.floor(job.bank + time * rate) % 5) - 2, u)
+        x = this.emitter.x
+        y = this.emitter.y
+        z = this.emitter.z
+      }
+      const theta = spinner
+        ? angle - job.rpm * dt * Math.random() + rand(-0.13, 0.13) + (job.bank % 2 < 1 ? Math.PI : 0)
+        : rand(0, TAU)
+      const bead = fountain && Math.random() < 0.13
       const speed =
-        (sparkler ? 2.54 : spinner ? 4.7 : 7.17) *
+        (sparkler ? 2.85 : spinner ? 4.98 : 7.84) *
         rand(0.39, 1.07) *
         Math.sqrt(power) *
         (0.8 + 0.2 * fade) *
         (0.62 + 0.38 * pulse)
-      const side = speed * (sparkler ? rand(0.5, 1) : spinner ? 0.9 : bead ? rand(0.17, 0.43) : rand(0.012, 0.19))
+      const side = speed * (sparkler ? rand(0.5, 1) : spinner ? 0.9 : bead ? rand(0.17, 0.43) : rand(0.012, 0.245))
       const vy =
-        speed * (sparkler ? rand(-0.75, 1.26) : spinner ? rand(0, groundSpinner ? 0.18 : 0.35) : rand(0.84, 1))
+        speed * (sparkler ? rand(-1.08, 1.24) : spinner ? rand(0, groundSpinner ? 0.18 : 0.35) : rand(0.84, 1))
       const bright = Math.random() < 0.18
       const color = fountain
         ? bead || silver
@@ -464,20 +570,27 @@ export class Fireworks {
         vy,
         Math.sin(theta) * side,
         color,
-        rand(0.48, 1.43) * (sparkler ? 0.27 : spinner ? 0.45 : bead || silver ? 1.16 : 0.67),
-        rand(0.003, 0.009),
-        sparkler ? 2 : 0.78,
-        sparkler ? 3.9 : 6.1,
+        rand(0.5, 1.37) * (sparkler ? 0.25 : spinner ? 0.39 : bead || silver ? 1.26 : 0.81),
+        rand(0.51, 1.33) * (sparkler ? 0.00116 : spinner ? 0.00169 : bead ? 0.0054 : 0.00234),
+        (sparkler ? 1.98 : bead ? 0.66 : 0.87) * rand(0.81, 1.23),
+        sparkler ? 5.7 : 6.42,
       )
-      s.trail = sparkler ? 0.075 : spinner ? 0.13 : rand(0.055, 0.22)
+      // Resolve the release time inside a simulation step. A fast source
+      // would otherwise show a ladder of equally spaced bands.
+      const offset = dt * Math.random()
+      s.x -= s.vx * offset
+      s.y -= s.vy * offset
+      s.z -= s.vz * offset
+      s.grain = !bead
+      s.trail = sparkler ? rand(0.02, 0.068) : spinner ? rand(0.038, 0.106) : rand(0.044, 0.183)
       s.tail = color
-      s.glow = bead ? 0.13 : bright ? 0.082 : 0.048
+      s.glow = bead ? 0.089 : bright ? 0.033 : 0.015
       s.bounce = true
-      s.intensity = rand(0.73, 1.8)
-      s.split = Math.random() < (sparkler ? 0.15 : crackling ? 0.087 : 0.012)
+      s.intensity = rand(0.61, 1.72) * (bead ? 1.22 : sparkler ? 1.19 : 1)
+      s.split = Math.random() < (sparkler ? 0.29 : crackling ? 0.079 : 0.013)
       s.blink = silver && Math.random() < 0.36
       this.embers.push(s)
-      if (Math.random() < (sparkler ? 0.03 : 0.053))
+      if (Math.random() < cloudsPerSecond / rate)
         this.cloud(
           x,
           y,
@@ -590,7 +703,7 @@ export class Fireworks {
     if (p.id === 'carcajada') this.audio('laugh', x, y, z, 0.92)
     if (p.id === 'roncador' || p.id === 'volador') this.audio('scream', x, y, z, p.id === 'volador' ? 0.73 : 1)
     this.light(x, y, z, 2.57, champagne, 0.64, 0.29)
-    this.specks(x, y, z, solo ? 58 : 26, 4.1, gold, 0.023, 0.69, true)
+    this.specks(x, y, z, solo ? 177 : 54, 4.47, gold, 0.006, 0.76, true)
     for (let i = 0; i < (solo ? 15 : 5); i++)
       this.cloud(x, y, z, unit() * 2.7, rand(0.2, 1.53), unit() * 2.3, 0.15, 0.55, rand(2.1, 4.7), 0.45)
   }
@@ -634,7 +747,7 @@ export class Fireworks {
       )
       if (p.kind === 'rocket') {
         // The slow, falling flecks in the rising wake outlive the fast jet.
-        for (let i = 0; i < 6; i++) {
+        for (let i = 0; i < 12; i++) {
           const coal = new Ember(
             jet.x,
             jet.y,
@@ -644,11 +757,12 @@ export class Fireworks {
             unit() * 0.42,
             twisting ? silver : i % 4 ? gold : champagne,
             rand(1.02, 2.89),
-            rand(0.009, 0.025),
+            rand(0.006, 0.019),
             1.45,
             0.54,
           )
-          coal.glow = rand(0.045, 0.15)
+          coal.grain = true
+          coal.glow = rand(0.041, 0.15)
           coal.blink = true
           coal.intensity = rand(0.46, 1.43)
           this.embers.push(coal)
@@ -720,7 +834,7 @@ export class Fireworks {
     const phase = rand(0, TAU)
     // Distribute rays around a 3D shell using a jittered Fibonacci sphere.
     // The second layer consists of faster-fading, shorter filaments.
-    const n = Math.round((palm ? 19 : ring ? 87 : crackle ? 98 : chrys ? 206 : 174) * (rocket ? 1 : 0.62))
+    const n = Math.round((palm ? 23 : ring ? 118 : crackle ? 143 : chrys ? 259 : 201) * (rocket ? 1 : 0.62))
     const inner = ring ? 0 : Math.round(n * 0.28)
     for (let i = 0; i < n + inner; i++) {
       const heart = i >= n
@@ -730,8 +844,8 @@ export class Fireworks {
       const dx = Math.cos(angle) * (ring ? 1 : horizontal)
       const dy = ring ? Math.sin(angle) * Math.cos(tilt) : palm ? u * 0.66 + 0.3 : u
       const dz = ring ? Math.sin(angle) * Math.sin(tilt) : horizontal * Math.sin(angle)
-      const speed = 11.84 * power * (heart ? rand(0.31, 0.67) : ring ? rand(0.98, 1.02) : rand(0.84, 1.13))
-      const size = rand(0.018, 0.034) * (heart ? 0.65 : palm ? 1.62 : 1)
+      const speed = 11.84 * power * (heart ? rand(0.31, 0.67) : ring ? rand(0.98, 1.02) : rand(0.82, 1.119))
+      const size = rand(0.014, 0.029) * (heart ? 0.65 : palm ? 1.54 : 1)
       const life = (heart ? 0.92 : willow ? 3.2 : crackle ? 1.13 : 1.91) * rand(0.69, 1.23)
       const tip = heart
         ? champagne
@@ -760,7 +874,7 @@ export class Fireworks {
       e.blink = pattern === 'strobe' || willow
       e.split = !heart && (crackle || (willow && i % 9 === 0))
       e.fork = palm && !heart
-      e.wake = !heart && (palm || willow || (chrys && i % 4 === 0))
+      e.wake = !heart && (palm || willow || (chrys && i % 3 !== 0))
       if (p.id === 'carcajada') {
         e.trail = 0.09
         e.blink = true
@@ -822,14 +936,23 @@ export class Fireworks {
     for (let i = this.embers.length - 1; i >= 0; i--) {
       const s = this.embers[i]
       if (s.age >= s.life + s.trail) {
+        this.release(s)
         this.embers[i] = this.embers[this.embers.length - 1]
         this.embers.pop()
         continue
       }
       if (s.age < s.life) {
         if (s.trail > 0 && s.age >= s.nextKnot) {
-          s.history.push({ x: s.x, y: s.y, z: s.z, age: s.age, noise: Math.random() })
-          s.nextKnot += s.trail > 0.3 ? 1 / 28 : 1 / 60
+          const k = this.knots.pop() ?? { x: 0, y: 0, z: 0, age: 0, noise: 0, windX: 0, windZ: 0 }
+          k.x = s.x
+          k.y = s.y
+          k.z = s.z
+          k.age = s.age
+          k.noise = Math.random()
+          k.windX = this.windPathX
+          k.windZ = this.windPathZ
+          s.history.push(k)
+          s.nextKnot += s.trail > 0.3 ? 1 / 37 : 1 / 60
         }
         if (!s.fixed) {
           // Uneven drag produces a small, coherent lateral wobble. Adjacent
@@ -840,7 +963,12 @@ export class Fireworks {
             s.vy += Math.sin(wobble * 1.124) * 2.3 * dt
             s.vz += Math.sin(wobble) * 3.1 * dt
           }
-          const drag = Math.exp(-s.drag * dt * (s.aerial && s.age > 0.72 ? 1.42 : 1))
+          const resistance = s.grain
+            ? 0.9 + 0.04 * Math.sqrt(s.vx * s.vx + s.vy * s.vy + s.vz * s.vz)
+            : s.aerial
+              ? 1 + 0.42 * clamp((s.age - 0.61) * 5)
+              : 1
+          const drag = Math.exp(-s.drag * dt * resistance)
           if (s.spin) {
             const turn = s.spin * dt * Math.exp(-s.age)
             const sine = Math.sin(turn),
@@ -879,22 +1007,24 @@ export class Fireworks {
               this.embers.push(twig)
             }
           }
-          if (s.wake && Math.random() < dt * 13) {
+          if (s.wake && Math.random() < dt * (s.trail > 1.8 ? 27 : 18)) {
             const mote = new Ember(
               s.x,
               s.y,
               s.z,
-              unit() * 0.41,
-              rand(-0.48, 0.24),
-              unit() * 0.41,
+              unit() * 0.39 + s.vx * 0.113,
+              rand(-0.36, 0.18) + s.vy * 0.113,
+              unit() * 0.39 + s.vz * 0.113,
               s.tail,
-              rand(0.42, 1.27),
-              rand(0.009, 0.022),
-              1.62,
-              1.05,
+              rand(0.39, 1.24),
+              rand(0.003, 0.017),
+              rand(1.31, 2.44),
+              rand(0.86, 1.91),
             )
             mote.blink = true
-            mote.glow = rand(0.038, 0.105)
+            mote.grain = true
+            mote.intensity = rand(0.6, 1.24)
+            mote.glow = rand(0.038, 0.118)
             this.embers.push(mote)
           }
           const floor = Math.abs(s.x) > 7 ? 0.155 : 0.015
@@ -906,26 +1036,18 @@ export class Fireworks {
           if (s.y < floor && s.vy < 0) {
             s.y = floor
             if (s.bounce && s.vy < -0.53) {
-              s.vy *= -0.38
-              s.vx *= 0.61
-              s.vz *= 0.61
+              if (s.vy < -1.6 && s.grain && Math.random() < 0.22) this.fracture(s, true)
+              s.vy *= -rand(0.21, 0.41)
+              s.vx *= rand(0.48, 0.71)
+              s.vz *= rand(0.48, 0.71)
               s.intensity *= 0.57
             } else s.life = s.age
           }
           if (s.split && s.age + dt >= s.life && s.y > 0.05) {
             const sky = s.aerial
-            this.specks(
-              s.x,
-              s.y,
-              s.z,
-              sky ? 13 : 6,
-              sky ? 2.26 : 0.95,
-              s.color,
-              sky ? 0.031 : 0.005,
-              sky ? 0.56 : 0.17,
-              false,
-            )
-            this.light(s.x, s.y, s.z, sky ? 0.94 : 0.12, s.color, 0.35, 0.145)
+            if (sky) this.specks(s.x, s.y, s.z, 23, 2.48, s.color, 0.014, 0.61, false)
+            else this.fracture(s, false)
+            if (s.width > 0.0008) this.light(s.x, s.y, s.z, sky ? 0.94 : 0.067, s.color, 0.31, 0.125)
             if (sky) {
               clatter++
               sx += s.x
@@ -1011,10 +1133,16 @@ export class Fireworks {
     for (const s of this.embers) {
       if (s.age >= s.life) continue
       const t = s.age / s.life
-      const flicker = s.blink ? 0.26 + 0.74 * Math.sin(s.seed + s.age * 20) ** 2 : 1
-      const fade = clamp((1 - t) * 2.89) * (s.aerial ? clamp((s.y - 0.24) * 0.63) : 1)
+      const flicker = s.blink
+        ? 0.18 + 0.82 * Math.sin(s.seed + s.age * (16 + (s.seed % 9))) ** 2
+        : 0.916 + 0.084 * Math.sin(s.seed + s.age * (37 + (s.seed % 41)))
+      const fade =
+        (s.grain ? Math.sqrt(clamp((1 - t) * 1.23)) : clamp((1 - t) * 2.89)) *
+        (s.aerial ? clamp((s.y - 0.24) * 0.63) : 1)
       const gain = s.intensity * fade * flicker
-      const exposure = Math.min(s.age, s.width < 0.001 ? 0.009 + (s.seed % 1) * 0.009 : 0.029)
+      const cooling = s.grain ? clamp((t - 0.13) * 1.25) : clamp((t - 0.71) * 2.13)
+      const shutter = (this.day ? 0.014 : 0.023) * (0.79 + 0.51 * (s.seed % 1))
+      const exposure = Math.min(s.age, s.grain ? shutter : shutter * 1.17)
       const { x, y, z } = s
       this.particles.streak(
         x - s.vx * exposure,
@@ -1023,15 +1151,17 @@ export class Fireworks {
         x,
         y,
         z,
-        s.width * 1.59,
+        s.width * (s.grain ? 1.12 : 1.41),
         s.color,
-        gain * 1.63,
+        gain * (s.grain ? 1.64 : 1.77),
+        s.grain ? -2 : -1,
+        cooling,
       )
       if (s.glow > 0) {
-        this.particles.glow(x, y, z, s.glow, s.color, gain * 0.46, true)
+        this.particles.glow(x, y, z, s.glow, s.color, gain * (s.grain ? 0.38 : 0.5), true, cooling)
         if (s.glow > 0.27) {
-          this.particles.glow(x, y, z, s.glow * 2.55, s.color, gain * 0.12)
-          this.particles.glow(x, y, z, s.width * 3.9, white, gain * 0.69, true)
+          this.particles.glow(x, y, z, s.glow * 2.46, s.color, gain * 0.132, false, cooling)
+          this.particles.glow(x, y, z, s.width * 3.35, white, gain * 0.74, true, cooling)
         }
       }
     }
@@ -1039,32 +1169,52 @@ export class Fireworks {
       let x = s.x,
         y = s.y,
         z = s.z
+      if (!s.history.length) continue
+      const loose = s.trail > 0.3
+      const warmth = (0.27 * s.age) / Math.max(0.001, s.life)
+      const metallic = s.tail[2] > 0.75 && s.tail[1] > 0.8
+      const thin = s.grain ? 0.69 : 0.96
       for (let i = s.history.length - 1; i >= 0; i--) {
         const knot = s.history[i]
-        const t = (s.age - knot.age) / s.trail
+        const age = s.age - knot.age
+        const t = age / s.trail
         if (t >= 1) break
         const heightFade = s.aerial ? clamp((knot.y - 0.24) * 0.63) : 1
-        const gain = (1 - t) ** 1.25 * s.intensity * (1.24 - 0.68 * knot.noise) * heightFade
-        const width = s.width * (1 - 0.53 * t)
-        this.particles.streak(knot.x, knot.y, knot.z, x, y, z, width, s.tail, gain)
-        if (s.trail > 0.45 && knot.noise > 0.36) {
+        const remaining = 1 - t
+        const gain =
+          remaining * Math.sqrt(Math.sqrt(remaining)) * s.intensity * (1.16 - 0.58 * knot.noise) * heightFade
+        const width = s.width * (1 - 0.57 * t)
+        // The luminous wake has much less inertia than the head. Integrate
+        // the wind since this exact interval, then add a little settling.
+        const relax = loose ? age / (age + 0.37) : 0
+        const nx = knot.x + (this.windPathX - knot.windX) * 0.53 * relax
+        const ny = knot.y - 0.39 * relax * age
+        const nz = knot.z + (this.windPathZ - knot.windZ) * 0.53 * relax
+        const cooling = clamp(t * 0.81 + warmth) * (metallic ? 0.44 : 1)
+        if (s.age >= s.life && i === s.history.length - 1) {
+          // The last segment must be free to drift when the star goes dark.
+          x += nx - knot.x
+          y += ny - knot.y
+          z += nz - knot.z
+        }
+        this.particles.streak(nx, ny, nz, x, y, z, width, s.tail, gain * thin, 0, cooling)
+        if (s.trail > 0.45 && knot.noise > 0.42) {
           const shimmer = Math.cos(s.seed + i * 57.3 + s.age * 31)
           const jitter = (knot.noise - 0.72) * Math.min(0.67, t)
-          const ax = knot.x + jitter
-          const ay = knot.y - Math.abs(jitter) * 1.4 - t * t * 0.26
           this.particles.glow(
-            ax,
-            ay,
-            knot.z,
-            width * 2.7,
+            nx + jitter,
+            ny - Math.abs(jitter) * 1.4 - t * t * 0.26,
+            nz + jitter * 0.34,
+            width * 2.76,
             knot.noise > 0.72 ? champagne : s.tail,
-            gain * (0.76 + 0.61 * shimmer),
+            gain * (0.74 + 0.61 * shimmer),
             true,
+            cooling,
           )
         }
-        x = knot.x
-        y = knot.y
-        z = knot.z
+        x = nx
+        y = ny
+        z = nz
       }
     }
     this.particles.draw(

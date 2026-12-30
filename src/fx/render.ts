@@ -83,8 +83,10 @@ function batch(
   }
 }
 
-// Orient each segment between its two *projected* endpoints. The antialiasing
-// footprint stays stable through depth, close flybys and changes of pixel ratio.
+// Project the two ends of the shutter interval separately. The finite extent
+// of the pixel filter matters most at a joint between two luminous segments.
+// Style 0 joins wake segments, negative styles integrate a moving spark,
+// positive styles model light scattered by the optics and the atmosphere.
 const streakVertex = /* glsl */ `
   attribute vec3 aStart, aEnd, aColor;
   attribute vec2 aStyle;
@@ -103,17 +105,27 @@ const streakVertex = /* glsl */ `
     float len = length(ab);
     vec2 dir = len < .001 ? vec2(1.,0.) : ab / len;
     float w = aStyle.x * .5 * projectionMatrix[1][1] * viewport.y / q.w;
-    // aStyle.y = 0 for sparks, 1 for diffused flashes, 2 for star tips
-    float width = max(w, .96);
-    float radius = width * (aStyle.y < .5 ? 3.8 : 1.);
-    float t = .5 + .5 * position.x;
-    vec2 corner = position.xy * radius;
-    vec4 clip = mix(p, q, t);
-    clip.xy += (dir * corner.x + vec2(-dir.y, dir.x) * corner.y) * 2. * clip.w / viewport;
-    gl_Position = clip;
-    uvPx = vec2(t * len, 0.) + corner;
-    shape = vec3(len, width, aStyle.y);
-    radiance = aColor * min(1., max(.35, w / width));
+    float style=aStyle.y;
+    bool line=style<.5;
+    float footprint=clamp(viewport.y*.0011,.84,1.38);
+    // Airy core plus physical size in quadrature. Prevent a nearby grain
+    // from turning into a billboard when the camera travels through a plume.
+    float limit=footprint*(style< -1.5?1.83:3.74);
+    float resolved=w*inversesqrt(1.+w*w/(limit*limit));
+    float width=line?sqrt(footprint*footprint+resolved*resolved):max(footprint,w);
+    float radius=width*(line?3.9:1.);
+    float t=.5+.5*position.x;
+    vec2 corner=position.xy*radius;
+    vec4 clip=mix(p,q,t);
+    clip.xy+=(dir*corner.x + vec2(-dir.y,dir.x)*corner.y)*2.*clip.w/viewport;
+    gl_Position=clip;
+    uvPx=vec2(t*len,0.)+corner;
+    shape=vec3(len,width,style);
+    // Lengthen exposure without giving a long streak the same radiance
+    // per unit length as a stationary point. Filter subpixel sparks too.
+    float coverage=line?min(1.,pow(max(w/width,.075),.78)):1.;
+    float spread=style<-.5?inversesqrt(1.+.041*len/width):1.;
+    radiance=aColor*aColor*coverage*spread;
   }
 `
 const streakFragment = /* glsl */ `
@@ -121,23 +133,41 @@ const streakFragment = /* glsl */ `
   varying vec3 radiance;
   varying vec3 shape;
   void main() {
-    vec2 delta = vec2(max(0.,max(-uvPx.x,uvPx.x-shape.x)), uvPx.y) / shape.y;
-    float r = length(delta);
-    if(shape.z < .5) {
-      float core = exp2(-3.65 * r * r);
-      float halo = .26 * exp2(-1.72 * r);
-      // Avoid bright knots where adjacent trail segments overlap.
-      float overlap = shape.x > 1. ? .5 + .5 * clamp(min(uvPx.x,shape.x-uvPx.x)+.05,-1.,1.) : 1.;
-      gl_FragColor = vec4(radiance * radiance * (core + halo*.34) * overlap, 1.);
-    } else {
-      float edge = 1. - smoothstep(.5, 1., r);
-      float glow = exp2(-5.6 * r) * edge;
-      if(shape.z > 1.5) {
-        float spike = exp2(-60. * abs(delta.y) - 6. * abs(delta.x));
-        glow += .25 * spike * edge;
-        glow += exp2(-155. * r * r);
+    float width=shape.y;
+    if(shape.z<.5) {
+      float lengthPx=shape.x;
+      bool head=shape.z<-.5;
+      float u=clamp((uvPx.x+width)/(lengthPx+width*2.),0.,1.);
+      float fy=uvPx.y/width;
+      // Difference of two cumulative filters along the axis. Endpoints of
+      // consecutive segments sum to one even for sub-pixel-length segments.
+      float x0=uvPx.x/width;
+      float x1=(uvPx.x-lengthPx)/width;
+      float ext=head?.82:0.;
+      float coverage=smoothstep(-1.17,1.17,x0+ext)-smoothstep(-1.17,1.17,x1-ext);
+      float heat=head?mix(.12,1.21,smoothstep(.0,.82,u)):1.;
+      float core=exp2(-fy*fy*(head?mix(7.5,3.8,u):3.94));
+      float dist=length(vec2(max(0.,max(-x0,x1)),fy));
+      float halo=.068*exp2(-1.74*dist)*smoothstep(.0,1.7,lengthPx+ext*2.);
+      vec3 rgb=radiance*(coverage*core*heat+halo);
+      // A tiny luminous head survives even in a frontal or stationary view.
+      if(head) {
+        float focus=exp2(-2.77*(x1*x1+fy*fy));
+        rgb+=radiance*focus*.48;
       }
-      gl_FragColor = vec4(radiance * radiance * glow * .85, 1.);
+      gl_FragColor=vec4(rgb,1.);
+    } else {
+      vec2 delta=uvPx/width;
+      float r2=dot(delta,delta);
+      float edge=1.-smoothstep(.27,1.,r2);
+      float r=sqrt(r2);
+      float glow=exp2(-6.9*r)*edge;
+      if(shape.z>1.5){
+        float spike=exp2(-87.*abs(delta.y)-7.7*abs(delta.x))
+                   +.29*exp2(-96.*abs(delta.x)-10.8*abs(delta.y));
+        glow+=(.186*spike+.77*exp2(-243.*r2))*edge;
+      }
+      gl_FragColor=vec4(radiance*glow*.84,1.);
     }
   }
 `
@@ -308,7 +338,7 @@ export class ParticleRenderer {
     this.streaks = batch(
       scene,
       'Chispas y estelas',
-      45000,
+      92000,
       { aStart: 3, aEnd: 3, aColor: 3, aStyle: 2 },
       streakVertex,
       streakFragment,
@@ -373,6 +403,7 @@ export class ParticleRenderer {
     color: RGB,
     intensity: number,
     style = 0,
+    cooling = 0,
   ) {
     const a = this.streaks.data
     let i = this.lines
@@ -383,16 +414,18 @@ export class ParticleRenderer {
     a[i++] = x2
     a[i++] = y2
     a[i++] = z2
-    a[i++] = color[0] * intensity
-    a[i++] = color[1] * intensity
-    a[i++] = color[2] * intensity
+    // Shift incandescent grains through warm amber to a dull red as they
+    // dim. The three channels decay separately before linear-light blending.
+    a[i++] = (color[0] + (1 - color[0]) * cooling * 0.4) * intensity
+    a[i++] = color[1] * intensity * (1 - 0.67 * cooling)
+    a[i++] = color[2] * intensity * (1 - 0.96 * cooling)
     a[i++] = width
     a[i++] = style
     this.lines = i
   }
 
-  glow(x: number, y: number, z: number, radius: number, color: RGB, intensity: number, star = false) {
-    this.streak(x, y, z, x, y, z, radius, color, intensity, star ? 2 : 1)
+  glow(x: number, y: number, z: number, radius: number, color: RGB, intensity: number, star = false, cooling = 0) {
+    this.streak(x, y, z, x, y, z, radius, color, intensity, star ? 2 : 1, cooling)
   }
 
   puff(x: number, y: number, z: number, radius: number, color: RGB, opacity: number, spin: number, phase: number) {

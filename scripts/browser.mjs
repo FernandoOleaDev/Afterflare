@@ -52,6 +52,25 @@ try {
   await page.waitForSelector('#launch.stop')
   await page.waitForTimeout(1250)
   await snap('smoke')
+  await page.keyboard.press('p')
+  assert.equal(await page.locator('#pause').getAttribute('aria-pressed'), 'true')
+  await page.keyboard.press('v')
+  await page.locator('#rate').click()
+  assert.equal(await page.locator('#rate').innerText(), '0,25×')
+  await page.keyboard.press('o')
+  await page.waitForTimeout(1400)
+  assert.equal(await page.locator('#launchname').innerText(), 'Detener')
+  await snap('paused')
+  await page.keyboard.press('.')
+  await page.locator('#advance').click()
+  await page.keyboard.press('v')
+  assert.equal(await page.locator('#rate').innerText(), '0,1×')
+  await page.locator('#pause').click()
+  await page.waitForTimeout(310)
+  await page.keyboard.press('v')
+  await page.keyboard.press('r')
+  assert.equal(await page.locator('#rate').innerText(), '1×')
+  assert.equal(await page.locator('#pause').getAttribute('aria-pressed'), 'false')
   await page.waitForSelector('#launch:not(.stop)', { timeout: 10000 })
   await page.keyboard.press('i')
   await page.waitForSelector('#info[open]')
@@ -132,9 +151,20 @@ try {
       url +
       ' · ' +
       total +
-      ' icons, filters, light, launches, wind, sound, manual ignition, cameras and mobile panels',
+      ' icons, filters, light, launches, wind, sound, manual ignition, slow motion, pause, orbit, cameras and mobile panels',
   )
   if (!remote) {
+    const flow = await page.evaluate(async () => (await import('/scripts/flow.mjs')).checkFlow())
+    console.log('GPU fluid: still, right, left, wick', flow)
+    for (const { first, last } of flow) {
+      assert.ok(first.mass > 0 && last.mass > 0 && last.mass < first.mass)
+      assert.ok(last.y > first.y)
+      assert.ok(Math.abs(last.z + 7) < 0.05)
+    }
+    assert.ok(Math.abs(flow[0].last.x) < 0.05)
+    assert.ok(flow[1].last.x > 0.4 && flow[2].last.x < -0.4)
+    assert.ok(flow[3].last.x > 0.02)
+    assert.deepEqual(faults, [])
     const audio = await page.evaluate(async (capture) => {
       const { StreetAudio } = await import('/src/audio.ts')
       const original = window.AudioContext
@@ -155,6 +185,7 @@ try {
         b = { x: 4, y: 8, z: -24 }
       sound.play('fuse', a, 0.8)
       sound.play('bang', a, 1.2, 0.51)
+      sound.play('paper', a, 0.42, 1.86)
       sound.play('launch', b, 1, 2.1)
       sound.play('scream', b, 1, 2.1)
       sound.play('boom', b, 1, 3.25)

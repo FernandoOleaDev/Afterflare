@@ -64,7 +64,7 @@ export class CameraRig {
       this.angle = Math.atan2(this.eye.position.x - anchor.x, this.eye.position.z - anchor.z)
       this.phase = 0
     }
-    if (view === 'home') this.zoom = 1
+    if (view === 'home' || this.view === 'ignite') this.zoom = 1
     this.keys.clear()
     this.view = view
     this.motion = true
@@ -191,6 +191,8 @@ export class CameraRig {
       goal.x = clamp(goal.x, -6.51, 6.51)
       goal.z = clamp(goal.z, -72, 65)
     }
+    if (this.view === 'walk') factor = 1
+    c.zoom = lerp(c.zoom, this.zoom * factor, k)
     if (this.view !== 'walk') {
       c.position.lerp(goal, k)
       if (this.view !== 'home') {
@@ -199,14 +201,17 @@ export class CameraRig {
         yaw = Math.atan2(dx, dz)
         pitch =
           Math.atan2(subject.y - c.position.y, Math.hypot(dx, dz)) -
-          (this.view === 'ignite' ? 0.068 : aerial ? 0.122 : 0.073)
+          (this.view === 'ignite'
+            ? Math.atan((0.128 * Math.tan((c.fov * Math.PI) / 360)) / c.zoom)
+            : aerial
+              ? 0.122
+              : 0.073)
       }
       const turn = yaw - c.rotation.y
       c.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * k
-      c.rotation.x = lerp(c.rotation.x, pitch, k)
+      // Keep the tip on the reticle at 43.6% screen height, even under zoom.
+      c.rotation.x = this.view === 'ignite' ? pitch : lerp(c.rotation.x, pitch, k)
     }
-    if (this.view === 'walk') factor = 1
-    c.zoom = lerp(c.zoom, this.zoom * factor, k)
     this.motion =
       c.position.distanceToSquared(goal) > 0.000002 ||
       Math.abs(c.rotation.x - pitch) > 0.0001 ||

@@ -1004,6 +1004,7 @@ body.clean header,
 body.clean .deck,
 body.clean #shade,
 body.clean #hint,
+body.clean #aim,
 body.clean #stick {
   display: none;
 }
@@ -1113,7 +1114,48 @@ body.clean #stick {
   opacity: 0.48;
   cursor: default;
 }
-@media (min-width: 701px) and (max-width: 785px) {
+.transport {
+  display: flex;
+  align-items: center;
+  padding: 3px;
+  white-space: nowrap;
+}
+.transport button {
+  height: 100%;
+  border-radius: 100px;
+  min-width: calc(var(--tool) - 8px);
+}
+.transport svg {
+  width: 18px;
+  height: 18px;
+  fill: currentColor;
+}
+.transport button:hover {
+  background: #ffffff21;
+}
+#pause[aria-pressed='true'] {
+  color: #161316;
+  background: var(--gold);
+}
+#rate {
+  position: relative;
+  font-size: 13px;
+  width: 51px;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+#rate.slow {
+  color: var(--gold);
+}
+#rate::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  height: 50%;
+  width: 1px;
+  background: var(--line);
+}
+@media (max-width: 970px) {
   #camera {
     width: var(--tool);
     padding: 0;
@@ -1121,5 +1163,27 @@ body.clean #stick {
   #camera span,
   #camera svg:last-child {
     display: none;
+  }
+}
+@media (max-width: 760px) {
+  .transport {
+    position: absolute;
+    top: calc(var(--tool) + 10px);
+    left: 0;
+    height: 33px !important;
+  }
+  #rate {
+    width: 45px;
+    font-size: 12px;
+  }
+}
+@media (max-width: 500px) {
+  .transport {
+    left: auto;
+    right: 0;
+    top: 46px;
+  }
+  #recstop {
+    top: 105px;
   }
 }

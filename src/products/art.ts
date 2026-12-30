@@ -103,13 +103,13 @@ function title(pen: Pen, text: string, x: number, y: number, w: number, h: numbe
   pen.restore()
 }
 
-export function wrapper(product: Product) {
+export function wrapper(product: Product, detailed = false) {
   const { kind, id, label, wrap } = product
   const random = seed(id)
   const color = accent(product)
   const cone = kind === 'fountain'
   const box = kind === 'cake' || kind === 'chain'
-  const pen = paper(768, box ? 576 : 768)
+  const pen = detailed ? paper(1280, box ? 960 : 1280) : paper(768, box ? 576 : 768)
   const bg = pen.createLinearGradient(0, 20, 250, 950)
   bg.addColorStop(0, mix(wrap, '#fff', 0.13))
   bg.addColorStop(0.3, wrap)
@@ -182,6 +182,48 @@ export function wrapper(product: Product) {
   } else {
     const long = label.length >= 8
     title(pen, label, 502, 499, long ? 788 : 734, long ? 139 : 176, -Math.PI / 2, color)
+  }
+  if (detailed) {
+    // Offset ink texture and flecks of exposed stock. Keep the centre of
+    // the label intact for recognition from the street.
+    pen.save()
+    if (!box) {
+      pen.translate(305, 500)
+      pen.rotate(-Math.PI / 2)
+      pen.fillStyle = ink
+      pen.globalAlpha = 0.76
+      pen.fillRect(-191, -12, 382, 24)
+      pen.globalAlpha = 0.85
+      pen.fillStyle = '#eee4ce'
+      pen.font = '700 14px Arial,sans-serif'
+      pen.textAlign = 'center'
+      pen.fillText('A F T E R F L A R E    •    ' + product.label.toUpperCase(), 0, 5, 346)
+      pen.resetTransform()
+      pen.scale(pen.canvas.width / 1000, pen.canvas.height / 1000)
+    }
+    for (let i = 0; i < 6300; i++) {
+      const x = random() * 1000,
+        y = random() * 1000
+      const end = Math.min(1, Math.min(y, 1000 - y) * 0.065)
+      pen.globalAlpha = (0.16 + 0.75 * (1 - end)) * (0.15 + 0.81 * random())
+      pen.fillStyle = i % 4 ? '#ffe9c9' : '#342218'
+      pen.fillRect(x, y, 0.21 + random() * 1.75, 0.28 + random() * (2.45 - end))
+    }
+    // Shallow burnishing lines caused by bending the paper.
+    for (let j = 0; j < 57; j++) {
+      const x = random() * 1000,
+        y = random() * 1000
+      const d = (random() - 0.5) * 67,
+        h = random() * 55
+      pen.globalAlpha = random() * 0.18
+      pen.strokeStyle = j % 3 ? '#fff5ed' : '#392015'
+      pen.lineWidth = 0.2 + random() * 1.3
+      pen.beginPath()
+      pen.moveTo(x, y)
+      pen.quadraticCurveTo(x + d * 0.48, y + h * 0.52, x + d, y + h)
+      pen.stroke()
+    }
+    pen.restore()
   }
   return print(pen)
 }

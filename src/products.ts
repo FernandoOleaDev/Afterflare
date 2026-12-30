@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
+import { creaseLabel, rolledEdge, pressedCard, fray } from './products/paper'
 import type { Product } from './catalog'
 import { accent, wingPrint, wrapper } from './products/art'
 
@@ -45,10 +46,38 @@ class Prop {
     return mesh
   }
 
+  lip(y: number, radius: number, color: string, inverted = false, metal = false) {
+    if (!this.detailed) return
+    const m = new THREE.MeshStandardMaterial({
+      color,
+      vertexColors: true,
+      roughness: metal ? 0.39 : 0.67,
+      metalness: metal ? 0.52 : 0.036,
+    })
+    const part = this.part(rolledEdge(radius, inverted, metal), m, 0, y, 0)
+    part.userData.finish = metal ? 0.44 : 0.31
+  }
+  card(y: number, radius: number, color: string, inverted = false) {
+    if (!this.detailed) return
+    const m = new THREE.MeshStandardMaterial({ color, vertexColors: true, roughness: 0.89 })
+    const part = this.part(pressedCard(radius), m, 0, y, 0)
+    part.userData.finish = 0.34
+    if (inverted) part.rotation.x = Math.PI
+  }
+
   tube(y: number, height: number, radius: number, finish: Surface, top = radius, open = false) {
     // Long paper sleeves need enough axial rings to crumple progressively.
-    const rings = this.detailed && open ? Math.ceil(height * 48) : 1
-    const geometry = new THREE.CylinderGeometry(top, radius, height, 48, rings, open, -pi)
+    const rings = this.detailed && open ? Math.max(28, Math.ceil(height * 74)) : 1
+    const geometry = new THREE.CylinderGeometry(
+      top,
+      radius,
+      height,
+      this.detailed ? (open ? 156 : 96) : 48,
+      rings,
+      open,
+      -pi,
+    )
+    if (this.detailed && open) creaseLabel(geometry)
     return this.part(geometry, finish, 0, y + height / 2, 0)
   }
 
@@ -59,8 +88,8 @@ class Prop {
   cord(points: Point[], width = 0.019) {
     const path = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)))
     const pitch = path.getLength() / (width * 6.4)
-    const turns = this.detailed ? Math.min(384, Math.ceil(pitch * 48)) : 26
-    const cable = new THREE.TubeGeometry(path, turns, width, this.detailed ? 36 : 9)
+    const turns = this.detailed ? Math.min(384, Math.ceil(pitch * 81)) : 26
+    const cable = new THREE.TubeGeometry(path, turns, width, this.detailed ? 60 : 9)
     if (this.detailed) {
       // Six helical ribs give the braided yarn a lobed silhouette at macro range.
       const { position, normal, uv } = cable.attributes
@@ -69,14 +98,18 @@ class Prop {
       for (let i = 0; i < position.count; i++) {
         const s = uv.getX(i),
           t = uv.getY(i)
-        const rib = Math.cos(12 * pi * (t + s * pitch))
-        const relief = width * (0.046 * rib + 0.015 * Math.sin(66 * pi * (t - s * pitch * 0.35)))
+        const a = 12 * pi * (t + s * pitch)
+        const b = 12 * pi * (t - s * pitch * 0.84)
+        const lay = 0.5 + 0.5 * Math.cos(a * 0.5) * Math.cos(b * 0.5)
+        const ridge = lay * Math.cos(a) + (1 - lay) * Math.cos(b)
+        const loft = 0.013 * Math.sin(16 * pi * t - s * 13) + 0.011 * Math.cos(8 * pi * t + s * 31)
+        const relief = width * (0.065 * ridge + 0.012 * Math.sin(42 * pi * t + 56 * s) + loft)
         pt.fromBufferAttribute(position, i).addScaledVector(out.fromBufferAttribute(normal, i), relief)
         position.setXYZ(i, pt.x, pt.y, pt.z)
       }
       cable.computeVertexNormals()
     }
-    this.part(cable, '#15ab66', 0, 0, 0)
+    this.part(cable, this.detailed ? '#208054' : '#15ab66', 0, 0, 0)
     if (this.detailed) {
       // Loose paper fibres bow away from the jacket and end in frayed tips.
       // UV.x keeps individual threads attached to the retreating cut line.
@@ -88,13 +121,13 @@ class Prop {
       const n = new THREE.Vector3(),
         b = new THREE.Vector3(),
         pt = new THREE.Vector3()
-      for (let i = 0; i < Math.round(pitch * 27); i++) {
+      for (let i = 0; i < Math.round(pitch * 53); i++) {
         const s = rand(),
           a = rand() * pi * 2,
           length = ((0.57 + rand() * 1.8) * width) / path.getLength()
         const height = 0.14 + rand() * 0.32,
           tilt = rand() - 0.34,
-          span = 0.012 + 0.027 * rand()
+          span = 0.014 + 0.033 * rand()
         for (let j = 0; j <= 6; j++) {
           const t = j / 6,
             u = Math.min(1, s + t * length)
@@ -139,6 +172,12 @@ class Prop {
     const surface = this.part(end, this.detailed ? '#463c29' : card, tip.x, tip.y, tip.z)
     surface.userData.terminal = true
     if (this.detailed) {
+      const tuft = new THREE.Mesh(
+        fray(width),
+        new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.89 }),
+      )
+      tuft.userData.finish = 3.24
+      surface.add(tuft)
       surface.scale.y = 0.39
       surface.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), path.getTangentAt(1))
     }
@@ -181,6 +220,21 @@ function cake(prop: Prop, print: Surface, count: number) {
     profile.map(([r, y]) => new THREE.Vector2(r * radiusScale, y)),
     24,
   )
+  if (prop.detailed) {
+    const p = rim.attributes.position
+    for (let i = 0; i < p.count; i++) {
+      const a = i / 6
+      const x = p.getX(i),
+        z = p.getZ(i)
+      p.setXYZ(
+        i,
+        x * (1 + 0.012 * Math.sin(5.1 * a)),
+        p.getY(i) + 0.0018 * Math.cos(a * 1.3),
+        z * (1 + 0.01 * Math.sin(8.7 * a)),
+      )
+    }
+    rim.computeVertexNormals()
+  }
   const shades = [card, card, '#ebbd80', '#ffe2b5', '#684435', '#0b090f']
   const tint: number[] = []
   for (let i = 0; i < rim.attributes.position.count; i++) {
@@ -194,11 +248,19 @@ function cake(prop: Prop, print: Surface, count: number) {
     rims.setMatrixAt(i, new THREE.Matrix4().makeTranslation(x, 0.962, z))
   }
   rims.userData.ports = true
+  rims.userData.finish = 0.34
   prop.group.add(rims)
 }
 
 function rocket(prop: Prop, print: Surface, wrap: string) {
-  prop.box(0, 0.7, 0.035, 0.033, '#deb073').position.set(-0.049, 0.35, -0.075)
+  const shaft = prop.part(
+    new RoundedBoxGeometry(0.035, 0.7, 0.033, 2, prop.detailed ? 0.002 : 0.016),
+    '#deb073',
+    -0.049,
+    0.35,
+    -0.075,
+  )
+  shaft.userData.finish = 0.23
   prop.cord(
     [
       [0, 0.405, 0],
@@ -213,8 +275,11 @@ function rocket(prop: Prop, print: Surface, wrap: string) {
   prop.tube(0.379, 0.019, 0.114, gold)
   prop.tube(0.783, 0.035, 0.114, black)
   prop.tube(0.797, 0.023, 0.15, gold)
-  prop.tube(0.819, 0.202, 0.154, wrap, 0.005)
+  prop.tube(0.819, 0.202, 0.154, wrap, 0.005).userData.finish = 0.274
   prop.tube(0.835, 0.014, 0.145, '#fff3cc', 0.134)
+  prop.lip(0.379, 0.1154, '#c38f48', true)
+  prop.card(0.367, 0.092, '#a77848', true)
+  prop.lip(0.801, 0.15, '#dfa04e')
 }
 
 function fountain(prop: Prop, print: Surface, trim: string) {
@@ -222,6 +287,8 @@ function fountain(prop: Prop, print: Surface, trim: string) {
   prop.tube(0.032, 0.024, 0.469, trim)
   prop.tube(0.079, 0.816, 0.444, print, 0.055, true)
   prop.tube(0.891, 0.035, 0.058, gold, 0.052)
+  prop.lip(0.926, 0.053, '#d99c57')
+  prop.card(0.927, 0.053, '#b08260')
   prop.cord([
     [0, 0.923, 0],
     [-0.023, 0.975, 0],
@@ -284,6 +351,9 @@ function spinner(prop: Prop, product: Product, print: Surface) {
   }
   prop.tube(0.044, 0.78, 0.154, print, 0.154, true)
   prop.tube(0, 0.074, 0.158, gold)
+  prop.lip(0.002, 0.1595, '#ca9255', true)
+  prop.card(-0.005, 0.154, '#a67850', true)
+  if (prop.detailed) prop.tube(-0.008, 0.01, 0.031, black).userData.finish = 0.39
   prop.tube(0.814, 0.167, 0.159, accent(product), 0.004)
   prop.cord([
     [0, 0.016, 0.03],
@@ -328,16 +398,39 @@ function sparkler(prop: Prop, print: Surface) {
   prop.tube(0, 0.54, 0.143, print, 0.143, true)
   prop.tube(0, 0.022, 0.145, gold)
   prop.tube(0.519, 0.031, 0.146, black)
-  const rod = new THREE.CylinderGeometry(0.016, 0.017, 0.5, 6, 26)
+  prop.lip(0.549, 0.147, '#845438')
+  const rod = new THREE.CylinderGeometry(0.016, 0.017, 0.5, prop.detailed ? 20 : 6, prop.detailed ? 98 : 26)
   const vertices = rod.attributes.position
   for (let i = 0; i < vertices.count; i++) {
-    const r = 1 + 0.16 * Math.sin(i * 1234)
-    vertices.setXYZ(i, r * vertices.getX(i), vertices.getY(i), r * vertices.getZ(i))
+    const phi = Math.atan2(vertices.getX(i), vertices.getZ(i)),
+      height = vertices.getY(i)
+    const jitter =
+      Math.sin(Math.round(vertices.getX(i) * 1e5) + Math.round(vertices.getZ(i) * 1e5) * 19 + height * 251.31) *
+      12857.24
+    const r = prop.detailed
+      ? 1 +
+        0.067 * Math.sin(7 * phi + height * 298) +
+        0.27 * (jitter - Math.floor(jitter) - 0.5) +
+        0.048 * Math.sin(height * 121)
+      : 1 + 0.16 * Math.sin(i * 1234)
+    vertices.setXYZ(i, r * vertices.getX(i), height, r * vertices.getZ(i))
   }
   rod.computeVertexNormals()
-  const stick = new THREE.MeshStandardMaterial({ color: '#b5ae9f', flatShading: true })
+  const stick = new THREE.MeshStandardMaterial({ color: '#b5ae9f', flatShading: !prop.detailed })
   for (let i = -2; i < 3; i++) {
-    prop.part(rod, stick, i * 0.11, 0.747 - Math.abs(i) * 0.026, 0.018 * (i % 2)).rotation.z = -i * 0.22
+    const rodMesh = prop.part(rod, stick, i * 0.11, 0.747 - Math.abs(i) * 0.026, 0.018 * (i % 2))
+    rodMesh.rotation.z = -i * 0.22
+    // Coating joins the base even where the outer wires splay away from it.
+    if (prop.detailed && Math.abs(i) === 2) {
+      const adjusted = rod.clone()
+      const v = adjusted.attributes.position
+      for (let j = 0; j < v.count; j++) {
+        const a = THREE.MathUtils.smoothstep(-v.getY(j), 0.13, 0.221)
+        v.setX(j, v.getX(j) - i * a * 0.018)
+      }
+      adjusted.computeVertexNormals()
+      rodMesh.geometry = adjusted
+    }
   }
 }
 
@@ -345,8 +438,11 @@ function smoke(prop: Prop, print: Surface) {
   prop.tube(0, 0.05, 0.308, '#bcc4ce')
   prop.tube(0.048, 0.7, 0.302, print, 0.302, true)
   prop.tube(0.744, 0.04, 0.308, '#bcc4ce')
-  prop.tube(0.782, 0.044, 0.289, black, 0.17)
-  prop.tube(0.824, 0.044, 0.109, gold)
+  prop.tube(0.782, 0.044, 0.289, black, 0.17).userData.finish = 0.44
+  prop.tube(0.824, prop.detailed ? 0.041 : 0.044, 0.109, gold)
+  prop.lip(0.784, 0.309, '#bbbdc4', false, true)
+  prop.lip(0.868, 0.111, '#bc8f5a')
+  prop.card(0.87, 0.111, '#a07352')
   prop.cord(
     [
       [0, 0.862, 0],
@@ -363,9 +459,17 @@ function cylinder(prop: Prop, print: Surface, slender: boolean) {
   const top = slender ? 0.863 : 0.786
   prop.tube(0, 0.052, radius, black)
   prop.tube(0.048, top - 0.049, radius, print, radius, true)
-  prop.tube(top - 0.012, 0.03, radius * 1.008, gold)
-  prop.tube(top + 0.018, 0.01, radius * 0.89, card)
-  prop.tube(top + 0.027, 0.009, radius * 0.36, black)
+  prop.tube(top - 0.012, 0.03, radius * (prop.detailed ? 1.003 : 1.008), gold)
+  prop.tube(top + 0.018, prop.detailed ? 0.002 : 0.01, radius * 0.89, card)
+  prop.lip(top + 0.021, radius * 1.019, '#cd9956')
+  prop.card(top + 0.026, radius, '#be966a')
+  prop.lip(radius * 0.054, radius * 1.01, '#4e3e39', true)
+  prop.tube(
+    top + (prop.detailed ? 0.023 : 0.027),
+    0.009,
+    radius * (prop.detailed ? 0.32 : 0.36),
+    black,
+  ).userData.finish = 0.39
   prop.cord(
     [
       [0, top + 0.032, 0],
@@ -380,7 +484,7 @@ function cylinder(prop: Prop, print: Surface, slender: boolean) {
 /** A free-standing, 1 unit tall prop, with the origin on the ground. */
 export function createProduct(product: Product, detailed = true): THREE.Group {
   const prop = new Prop(detailed)
-  const print = paper(wrapper(product))
+  const print = paper(wrapper(product, detailed))
   switch (product.kind) {
     case 'rocket':
       rocket(prop, print, product.wrap)

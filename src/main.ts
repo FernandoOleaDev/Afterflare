@@ -2,6 +2,9 @@ import '@fontsource/barlow-condensed/latin-800-italic.css'
 import '@fontsource-variable/manrope'
 import './style.css'
 import {
+  Pause,
+  Play,
+  StepForward,
   Video,
   Orbit,
   Focus,
@@ -90,6 +93,7 @@ function viewChanged(next: View) {
   else message('')
 }
 function change(view: View) {
+  if (view === 'ignite' && paused) playback(false)
   game?.mode(view)
   cameraMenu(false)
 }
@@ -151,6 +155,9 @@ let selected = 0,
 let game: Awaited<ReturnType<typeof simulator>> | undefined
 createIcons({
   icons: {
+    Pause,
+    Play,
+    StepForward,
     Video,
     Orbit,
     Focus,
@@ -178,6 +185,45 @@ createIcons({
   },
 })
 const press = (el: Element, yes: boolean) => el.setAttribute('aria-pressed', String(yes))
+const pause = button('#pause'),
+  advance = button('#advance'),
+  rate = button('#rate')
+let paused = false,
+  speedIndex = 0
+const speeds = [1, 0.5, 0.25, 0.1]
+function playback(hold: boolean, step = false) {
+  if (!game) return
+  const changed = paused !== hold
+  paused = hold
+  const speed = speeds[speedIndex]
+  game.transport(speed, paused, step)
+  press(pause, paused)
+  pause.replaceChildren(createElement(paused ? Play : Pause))
+  const action = paused ? 'Reanudar' : 'Pausar'
+  pause.title = action + ' (P)'
+  pause.setAttribute('aria-label', action)
+  advance.hidden = !paused
+  rate.textContent = speed.toLocaleString('es-ES') + '×'
+  rate.classList.toggle('slow', speed !== 1)
+  rate.setAttribute('aria-label', 'Velocidad de simulación ' + rate.textContent)
+  if (changed) {
+    if (paused)
+      message(
+        view === 'ignite'
+          ? 'Pausa · Usa la rueda para acercarte a la mecha'
+          : 'Pausa · Arrastra para mirar o pulsa O para orbitar',
+        2350,
+      )
+    else if (view === 'ignite' && !busy) viewChanged(view)
+    else message('')
+  }
+}
+pause.onclick = () => playback(!paused)
+advance.onclick = () => playback(true, true)
+rate.onclick = () => {
+  speedIndex = (speedIndex + 1) % speeds.length
+  playback(paused)
+}
 const wrap = (idx: number) => (idx + n) % n
 const img = (i: number) => assetURL('icons/' + catalog[i].id + '.png')
 
@@ -265,6 +311,7 @@ function openLibrary() {
 }
 function setBusy(next: boolean) {
   busy = next
+  if (busy && paused) playback(false)
   aim.hidden = busy || view !== 'ignite'
   if (busy) message('')
   else if (demo) {
@@ -385,6 +432,7 @@ canvas.onpointerdown = (e) => {
   canvas.setPointerCapture(e.pointerId)
   drag = { x: e.clientX, y: e.clientY, id: e.pointerId, looking: false }
   if (view === 'ignite' && !busy) {
+    if (paused) playback(false)
     point(e)
     game?.ignition.press(true)
   }
@@ -470,6 +518,9 @@ window.onkeydown = (e) => {
   else if (e.code === 'KeyL') change(view === 'ignite' ? 'home' : 'ignite')
   else if (e.code === 'KeyT') change('follow')
   else if (e.code === 'KeyO') change('orbit')
+  else if (e.code === 'KeyP') pause.click()
+  else if (e.code === 'KeyV') rate.click()
+  else if (e.code === 'Period') playback(true, true)
   else if (e.code === 'KeyH') document.body.classList.toggle('clean')
   else if (e.code === 'Space') {
     if (keyboard && e.target instanceof HTMLButtonElement) return

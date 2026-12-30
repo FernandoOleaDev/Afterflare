@@ -98,46 +98,136 @@ const noise = /* glsl */ `
 `
 
 const char = /* glsl */ `
-  if(afPoint.w>=1. && afPoint.w <=2.001){
-    // Substrand grooves and the crossing thread use opposite helical pitches.
+  vec3 loc=afPoint.xyz;
+  float role=afPoint.w;
+  float footprint=length(fwidth(loc));
+  float grainWeight=1.-smoothstep(.0012,.0052,footprint);
+  float relief=0.;
+  float fibre=afNoise(loc*vec3(276.,493.,243.));
+  float tooth=afNoise(loc*983.);
+  float flecks=afNoise(loc*1782.);
+  float grit=.53*fibre+.32*tooth+.15*flecks;
+  if(role>=1. && role<=2.001){
+    // Countertwisted rows alternate above and below each other. Each
+    // carries a finer bundle of threads and irregular patches of dye.
     float turn = afWeave.x*afPitch;
-    float rib=37.6991118*(afWeave.y+turn);
-    float strand=rib*5.+.62*sin(6.2831853*turn);
-    float crossweave=75.3982237*(afWeave.y-.61*turn);
-    float visibility=1.-smoothstep(.65,3.8,fwidth(strand));
-    float thread=cos(strand)*visibility;
-    float cordage=cos(rib)*(1.-smoothstep(.7,3.3,fwidth(rib)));
-    float lint=afNoise((afPoint.xyz+afSeed)*835.);
-    float crossing=smoothstep(.70,1.,cos(crossweave))*(1.-smoothstep(.54,3.,fwidth(crossweave)));
-    float braid=.7+.23*cordage+.15*thread+.11*crossing;
-    diffuseColor.rgb*=vec3(1.09,.92,.72)*braid*(.79+.41*lint);
-    diffuseColor.rgb+=vec3(.02,.038,.009)*crossing;
-    roughnessFactor=.73+.14*lint;
+    float a=37.6991118*(afWeave.y+turn);
+    float b=37.6991118*(afWeave.y-turn*.84);
+    float lay=.5+.5*cos(.5*a)*cos(.5*b);
+    float aa=1.-smoothstep(.9,3.8,max(fwidth(a),fwidth(b)));
+    float lint=afNoise(loc*51.+vec3(.39,1.,.51));
+    float layer=mix(cos(b),cos(a),lay)*aa;
+    float strand=mix(cos(4.*b+1.5*tooth),cos(5.*a+1.5*tooth),lay)*
+                  (1.-smoothstep(.52,3.4,4.*fwidth(a)));
+    float worn=smoothstep(.64,.94,.46*lint+.54*tooth);
+    float down=.46+.64*smoothstep(-.8,.62,layer);
+    vec3 dyed=diffuseColor.rgb*vec3(1.,.9,.76)*(.46+1.04*lint);
+    diffuseColor.rgb=mix(dyed,vec3(.27,.294,.159),.51*worn);
+    diffuseColor.rgb*=down*(1.+strand*.21+grainWeight*(grit-.5)*.81);
+    diffuseColor.rgb*=.6+.4*smoothstep(.0,.13,afWeave.x);
+    roughnessFactor=.68+.22*grit;
+    relief=.000091*strand+.00029*grit;
   }
-  if(afPoint.w<.5){
-    // Paper, imperfect print and contact darkening around the mouth.
-    vec3 loc=afPoint.xyz;
-    float fibre=afNoise(loc*vec3(440.,730.,398.));
-    float tooth=afNoise(loc*1355.);
-    float linen=.67*fibre+.33*tooth;
-    float detail=1.-smoothstep(.0012,.0047,length(fwidth(loc)));
-    float contact=1.-smoothstep(afSocket.w*.84,afSocket.w*2.,distance(loc,afSocket.xyz));
-    diffuseColor.rgb*=(1.-.67*contact)*(1.+detail*(linen-.55)*.34);
-    if(afPoint.w>.08){
-      float seam=1.-smoothstep(.0,.004+fwidth(afWeave.x),abs(afWeave.x-.018));
-      diffuseColor.rgb*=1.-.19*seam;
-      float ridges=afNoise(loc*vec3(40.,12.,40.));
-      diffuseColor.rgb*=.963+.08*ridges;
+  if(role<.5){
+    float contact=1.-smoothstep(afSocket.w*.85,afSocket.w*2.7,distance(loc,afSocket.xyz));
+    float grain=afNoise(loc*vec3(83.,129.,107.));
+    float freckles=afNoise(loc*vec3(207.,35.,483.));
+    float linen=.62*grit+.38*freckles;
+    float rough=.64*grain+.36*freckles;
+    float patina=afNoise(loc*19.);
+    float ink=1.+(linen-.5)*.62*grainWeight+(rough-.5)*.16;
+    diffuseColor.rgb*=ink*(1.-.7*contact);
+    relief=.00017*linen+.00038*rough;
+    if(role>.08 && role<.20){
+      // Long crease, exposed cut edge and the shadow from the lip.
+      float u=afWeave.x-.358+.025*afWeave.y-.0013*sin(7.*afWeave.y);
+      float seam=1.-smoothstep(.0,.0011+fwidth(u),abs(u-.00073));
+      float side=1.-smoothstep(.0,.0027+fwidth(u),abs(u+.00134));
+      float edge=1.-smoothstep(.0,.017,min(afWeave.y,1.-afWeave.y));
+      float ridges=afNoise(loc*vec3(66.,8.,80.));
+      float creased=pow(1.-abs(2.*ridges-1.),8.);
+      float abrasion=smoothstep(.62,.85,.66*tooth+.34*patina);
+      float scrape=smoothstep(.83,.974,freckles);
+      float rub=abrasion*(.12+edge*.83+.13*side)+scrape*.17;
+      diffuseColor.rgb*=.907-.37*side+.16*ridges-.078*creased;
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.81,.683,.462),grainWeight*min(1.,rub+.59*seam));
+      roughnessFactor=.29+.21*linen+.16*patina+.15*side;
+      relief+=.00029*creased+.00045*ridges+.00011*seam;
+    }else if(role>.21&&role<.26){
+      // Grain follows the length of the wooden strip even as it turns.
+      float bend=afNoise(loc*vec3(22.,7.,37.));
+      vec3 wood=loc*vec3(338.,4.,378.)+bend*1.2;
+      float line=afNoise(wood);
+      float hair=afNoise(wood*vec3(3.43,5.,3.1));
+      float pores=pow(max(0.,1.-line),3.);
+      diffuseColor.rgb*=vec3(1.,.92,.78)*(.52+.56*line+.34*hair-.54*pores);
+      diffuseColor.rgb*=1.-.53*smoothstep(.28,.38,loc.y);
+      roughnessFactor=.76+.12*hair;
+      relief=.00013*line+.000068*hair;
+    }else if(role>.26&&role<.30){
+      float a=atan(loc.z,loc.x);
+      float ridge=1.-smoothstep(.0,.028+fwidth(a),abs(a-1.42-.27*grain));
+      float grooves=.5+.5*sin(a*22.+patina*.87);
+      float scuff=smoothstep(.71,.95,tooth);
+      diffuseColor.rgb*=1.-.20*ridge-.058*grooves;
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.69,.58,.40),scuff*.26*grainWeight);
+      roughnessFactor=.42+.17*tooth;
+      relief+=.00023*ridge+.00027*grooves;
+    }else if(role>.30&&role<.36){
+      // Pressed pulp with darker flecks, concentric plies and chalky fibres.
+      float radius=length(loc.xz);
+      float turn=atan(loc.z,loc.x);
+      float crumb=afNoise(loc*vec3(328.,102.,461.));
+      float pit=smoothstep(.60,.82,grit*.44+crumb*.56);
+      float fine=(.25+.75*grainWeight)*(.59+1.18*grit+.34*crumb);
+      float ply=.5+.5*sin(radius*940.+1.2*grain+2.6*patina+.58*sin(turn*8.));
+      float rings=mix(.5,ply,(1.-smoothstep(.0012,.0048,fwidth(radius)))*(role<.33?.61:.086));
+      float v=.62+.4*grain+.17*rings+.15*patina;
+      diffuseColor.rgb*=v*(.53+.344*fine)*(1.-pit*.67);
+      roughnessFactor=.81+.16*linen;
+      relief+=.00027*rings+.00026*crumb-.00042*pit;
+    }else if(role>.37&&role<.41){
+      diffuseColor.rgb*=.41+.97*grit;
+      diffuseColor.rgb+=vec3(.034,.024,.016)*smoothstep(.42,.82,grain+grit*.31);
+      roughnessFactor=.88;
+      relief+=.00081*grit+.00076*grain;
+    }else if(role>.42){
+      float a=atan(loc.z,loc.x);
+      float rim=length(loc.xz);
+      float scratches=sin(1233.*rim+grain*.38)*(1.-smoothstep(.0008,.0028,footprint));
+      float sheen=pow(.5+.5*cos(a*3.+.81),8.);
+      diffuseColor.rgb*=.91+.14*sheen+.09*scratches;
+      metalnessFactor=.3+.3*tooth;
+      roughnessFactor=.24+.31*grit;
+      relief+=.000067*scratches;
+    }else{
+      roughnessFactor=clamp(roughnessFactor+.11*linen,.2,1.);
     }
-    roughnessFactor=clamp(roughnessFactor+.1*linen,.2,1.);
-    normal=normalize(normal+vec3(dFdx(linen),dFdy(linen),.0)*detail*.41);
   }
+  if(role>=4.){
+    float dust=afNoise(loc*232.);
+    float spot=pow(1.-dust,4.);
+    float glint=smoothstep(.72,.97,tooth);
+    diffuseColor.rgb*=.22+.79*grit+.17*dust-.41*spot;
+    metalnessFactor=.065+.31*glint;
+    roughnessFactor=.77-.34*glint;
+    relief=.00062*grit+.00033*dust;
+  }
+  // Recover the perturbation from derivatives so details follow the object
+  // rather than the view. Fade high frequencies before reaching a pixel.
+  vec3 deltaX=dFdx(-vViewPosition),deltaY=dFdy(-vViewPosition);
+  vec3 axisX=cross(deltaY,normal),axisY=cross(normal,deltaX);
+  float area=dot(deltaX,axisX);
+  vec3 slope=axisX*dFdx(relief)+axisY*dFdy(relief);
+  normal=normalize(normal-grainWeight*sign(area)*slope/max(1e-10,abs(area)));
   if(afPoint.w>2.5 && afPoint.w<3.5){
     // Jagged plug follows the shrinking, open tube in macro shots.
     float gritty=afNoise((afPoint.xyz+afSeed)*615.);
     diffuseColor.rgb*=.39+gritty;
     if(afState.x>0.){
-      float glow=.46+gritty*.88+.21*sin(afState.w*43.+gritty*22.);
+      float glow=(.43+gritty*.86+.16*sin(afState.w*43.+gritty*22.))*(.53+.63*grit);
+      if(role>3.1)glow*=1.33;
+      glow*=.58+.42*smoothstep(.28,.76,fibre);
       totalEmissiveRadiance+=vec3(1.42,.19,.003)*glow + vec3(1.,.51,.19)*pow(glow,4.);
     }
   } else if (afState.x > 0. || afState.y > 0.) {
@@ -171,10 +261,12 @@ const char = /* glsl */ `
         d=path-1.+fuse;
         if(fuse>=1.)discard;
       #endif
-      d=d*max(.7,afPitch*.51)+.018*(fibre-.5)+.013*(pore-.5);
+      d=d*max(.7,afPitch*.51)+.034*(fibre-.5)+.026*(pore-.5)+.009*sin(18.84956*afWeave.y);
       loss=d-.048;
-      width=.025;
-      ignition=1.38;
+      width=.019;
+      ignition=.79+.71*fibre;
+      float cinder=smoothstep(-.13,-.014,d+.013*mottling);
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.038,.018,.012),cinder);
 
       #ifdef AF_CHAIN
         phase=1.-smoothstep(.98,1.,burn);
@@ -224,7 +316,10 @@ const char = /* glsl */ `
       #elif defined(AF_ROCKET)
         d=.284+start*.131+burn*.64-p.y+rough*.68;
         // The narrow guide behind the sleeve only collects a little soot.
-        if (p.y<.363) d=.013+burn*.12+rough-length(p.xz);
+        if (role>.21&&role<.26) {
+          d=burn*.26+rough*.36-abs(p.y-.385)-.12;
+          ignition=.072;
+        }
         // The airborne sleeve stays connected to the guide until the burst.
         loss=-1.;
         phase*=start;
@@ -250,8 +345,8 @@ const char = /* glsl */ `
         // so no isolated pieces of the shell are left hanging in the air.
         float angle=6.2831853*afWeave.x;
         vec3 ring=vec3(cos(angle),sin(angle),.0);
-        float fray=.27*(afNoise(ring*6.4+afSeed)-.5)
-                    +.073*(afNoise(ring*28.3+afSeed)-.5)
+        float fray=.193*(afNoise(ring*6.4+afSeed)-.5)
+                    +.059*(afNoise(ring*28.3+afSeed)-.5)
                     +.038*(afNoise(ring*73.9+afSeed)-.5);
         loss=p.y-1.572+.169*start+.98*burn+fray;
         #ifdef AF_ROMAN
@@ -275,7 +370,8 @@ const char = /* glsl */ `
     float chalk=smoothstep(.31,.77,grit+.42*(clump-.5));
     vec3 carbon=vec3(.013,.009,.007)*(.6+1.6*grit);
     vec3 mineral=vec3(.42,.398,.359)*chalk*mineralCover*(1.-.84*cracks);
-    vec3 residue=carbon+ash*mineral;
+    float cavity=.43+.72*clump+.15*mottling;
+    vec3 residue=carbon+ash*mineral*cavity;
     diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.52,.22,.07),browning);
     diffuseColor.rgb=mix(diffuseColor.rgb,residue,black);
     roughnessFactor=mix(roughnessFactor,.97,black);
@@ -295,6 +391,8 @@ const char = /* glsl */ `
     float band=max(width,min(.045,pixel*.57));
     float front=exp(-abs(d)/band);
     float embers=exp(-abs(d-.068)*13.)*cracks*smoothstep(.27,.75,fibre);
+    float fissure=exp(-abs(d-.117)*7.)*smoothstep(.45,.88,grit)*cracks;
+    embers+=fissure*.63;
     float heat=(glow+ignition*(front+embers*.73))*phase*(.54+grit+pulse);
     totalEmissiveRadiance+=vec3(1.86,.023,.002)*heat+
       vec3(1.,.51,.025)*heat*heat+vec3(.39,.55,.49)*pow(max(.0,heat-.78),3.);
@@ -334,11 +432,11 @@ export function makeCombustion(prop: T.Object3D, kind: Kind, shots: number) {
     const surface = new Float32Array(positions.count * 4)
     for (let i = 0; i < positions.count; i++) {
       point.fromBufferAttribute(positions, i)
-      let role = 0
+      let role = mesh.userData.finish ?? 0
       if (g instanceof T.CylinderGeometry && g.parameters.openEnded) role = 0.125
       else if (mesh === cord || mesh.userData.threads) role = 1 + g.attributes.uv.getX(i)
       else if (mesh === terminal) role = 3
-      else if (kind === 'sparkler' && g instanceof T.CylinderGeometry && g.parameters.heightSegments === 26)
+      else if (kind === 'sparkler' && g instanceof T.CylinderGeometry && g.parameters.heightSegments >= 26)
         role = 4 + (0.25 - point.y) / 0.45
       point.applyMatrix4(mesh.matrix)
       point.toArray(surface, i * 4)
@@ -370,9 +468,9 @@ export function makeCombustion(prop: T.Object3D, kind: Kind, shots: number) {
     }
     material.needsUpdate = true
   }
-  return (fuse: number, burn: number) => {
+  return (fuse: number, burn: number, seconds = 0) => {
     if (progress.x === 0 && fuse > 0) seed.random().multiplyScalar(15)
-    progress.set(T.MathUtils.clamp(fuse, 0, 1), T.MathUtils.clamp(burn, 0, 1), shots, performance.now() / 1000)
+    progress.set(T.MathUtils.clamp(fuse, 0, 1), T.MathUtils.clamp(burn, 0, 1), shots, seconds)
     if (terminal && yarn) {
       const u = 1 - (kind === 'chain' ? 0.17 * progress.x + 0.86 * progress.y : progress.x)
       terminal.visible = u > 0

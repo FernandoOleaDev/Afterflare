@@ -9,7 +9,7 @@ export class Ignition {
   readonly layer = new T.Scene()
   readonly pointer = new T.Vector2(0.29, -0.18)
   private lighter = makeLighter()
-  private fire = new Flame(this.layer)
+  private fire = new Flame(this.layer, 'lighter')
   private flameLight = new T.PointLight(0xffbb60, 0, 0.24)
   private hit = new T.Vector3()
   private flameAt = new T.Vector3()
@@ -64,7 +64,7 @@ export class Ignition {
       this.flameAt.copy(this.lighter.position)
       this.fire.burn(this.flameAt, h, dt, this.breeze, 1.52)
       this.flameLight.position.copy(this.flameAt).y += 0.018
-      this.flameLight.intensity = 0.0035 + Math.random() * 0.003
+      this.flameLight.intensity = 0.0048 * this.fire.brightness
       const dx = (this.hit.x - this.pointer.x) * eye.aspect,
         dy = this.hit.y - this.pointer.y
       const distance = Math.hypot(dx, dy * 0.78)

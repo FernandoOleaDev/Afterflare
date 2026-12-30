@@ -59,6 +59,16 @@ assert.ok(rig.placement(true).z > 0)
 rig.set('home', way)
 rig.update(2, way, 'rocket', true, fx, -1, 0)
 assert.ok(eye.position.distanceTo(new Vector3(0, 1.65, 0)) < 0.001)
+const centre = new Vector3(0, 0.2, -4)
+rig.inspect(centre, 'cracker')
+for (const wheel of [-600, -1200, 1100, 3500]) {
+  rig.wheel(wheel)
+  rig.update(0.15, centre, 'cracker', false, fx, -1, 0)
+  const v = centre.clone().project(eye)
+  assert.ok(Math.abs((1 - v.y) * 0.5 - 0.436) < 0.001, 'ignition marker at zoom ' + eye.zoom)
+}
+rig.set('home', way)
+rig.update(2, way, 'rocket', true, fx, -1, 0)
 const flame = new Flame(scene),
   source = new Vector3(0, 1.64, -0.2)
 const wind = new Vector3()

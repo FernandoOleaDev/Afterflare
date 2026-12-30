@@ -1,3 +1,4 @@
+import { Plume } from './fluid/volume'
 import * as T from 'three'
 import { Fireworks } from './fx'
 import { createProduct, disposeProduct, shotPorts } from './products'
@@ -36,16 +37,21 @@ export async function simulator(
   const scene = new T.Scene()
   const renderer = new T.WebGLRenderer({ canvas, powerPreference: 'high-performance' })
   const rig = new CameraRig((view) => {
-    if (preview && view !== 'home') stop()
+    if (preview && !paused && view !== 'home') stop()
     viewChanged(view)
   })
   const camera = rig.eye
   const street = await makeStreet(scene, renderer)
-  const render = lens(renderer, scene, camera)
   const audio = new StreetAudio()
   audio.setListener(camera)
   const glow = new T.PointLight(0xffbd44, 0, 20)
-  const ash = new Ash(scene)
+  const volume = renderer.extensions.has('EXT_color_buffer_float') ? new Plume(renderer) : undefined
+  const render = lens(renderer, scene, camera, glow, volume)
+  const ash = new Ash(
+    scene,
+    (at, level) => audio.play('paper', at, level * 0.48),
+    (at, energy) => fireworks.wisp(at, energy),
+  )
   const flame = new Flame(scene)
   const ignition = new Ignition(audio, camera, meter)
   scene.add(glow)
@@ -105,12 +111,14 @@ export async function simulator(
     audio.play(event, at, level)
   })
 
+  volume?.prepare()
+  fireworks.volume = volume
   function resize() {
     const w = canvas.clientWidth,
       h = canvas.clientHeight
     camera.aspect = w / h
     // Keep an entire crown inside narrow screens and limit the cost on HiDPI.
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2, Math.sqrt(2150000 / (w * h))))
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2, Math.sqrt(3850000 / (w * h))))
     renderer.setSize(w, h, false)
     dirty = true
   }
@@ -125,7 +133,7 @@ export async function simulator(
     if (kind === 'cracker') model.rotation.z = -Math.PI * 0.5
     if (kind === 'spinner' || kind === 'chain') model.rotation.x = -Math.PI * 0.5
     model.position.set(0, 0, 0)
-    char(0, 0)
+    char(0, 0, clock)
     const bounds = new T.Box3().setFromObject(model, true)
     const center = bounds.getCenter(new T.Vector3())
     model.position.set(x - center.x, -bounds.min.y, anchor.z - center.z)
@@ -156,6 +164,7 @@ export async function simulator(
     preview = false
     audio.stop()
     fireworks.clear()
+    volume?.clear()
     ash.clear()
     flame.off()
     ignition.reset()
@@ -226,6 +235,7 @@ export async function simulator(
       if (!byHand) mode('follow')
     }
     fromHand = byHand
+    if (byHand) volume?.begin(getTip(0), 'wick')
     fuse = 0
 
     if (u !== undefined && v !== undefined) {
@@ -318,13 +328,13 @@ export async function simulator(
         street.contact.value.copy(anchor)
         street.radius.value = 0.24 / (1 + Math.max(0, hand.y - 0.064) * 4)
       }
-      char(fraction, 0)
+      char(fraction, 0, clock)
       const point = getTip(fraction)
-      flame.burn(point, 0.042 + Math.random() * 0.012, dt, wind, 1.15)
+      flame.burn(point, 0.047, dt, wind, 1.15)
       fireworks.smoulder(point, dt, rig.view === 'ignite' ? 0.68 : 1, true)
       glow.color.setHex(0xffac31)
       glow.position.copy(point).y += 0.021
-      glow.intensity = 0.047 + Math.random() * 0.036
+      glow.intensity = 0.061 * flame.brightness
       if (Math.random() < dt * 17) ash.emit(point, 1, product.wrap, 0.018)
       if (elapsed > 0.45 && Math.floor(elapsed / 0.4) !== Math.floor((elapsed - dt) / 0.4))
         audio.play('fuse', point, 0.38)
@@ -338,12 +348,13 @@ export async function simulator(
         }
         if (!['chain', 'cracker'].includes(kind))
           ash.mark(anchor, kind === 'cake' ? 0.85 : kind === 'sparkler' ? 0.13 : 0.355)
+        volume?.begin(fireAt, kind)
         fireworks.fire(product, fireAt, shotPorts(prop, kind))
         elapsed = flightClock = 0
       }
     } else {
       const burn = Math.min(1, elapsed / product.duration)
-      char(1, burn)
+      char(1, burn, clock)
       const continuous = ['sparkler', 'spinner', 'smoke', 'fountain'].includes(kind)
       const source = kind === 'sparkler' || kind === 'spinner' ? fireworks.emitter : fireAt
       if (continuous && burn < 1 && elapsed > dt) {
@@ -356,7 +367,7 @@ export async function simulator(
       if (elapsed >= life) {
         busy = false
         spent = true
-        char(1, 1)
+        char(1, 1, clock)
         if (kind === 'spinner') ash.emit(source, 92, product.wrap, 0.52)
         if (model.visible) {
           tail = 1.98
@@ -367,16 +378,31 @@ export async function simulator(
     }
   }
 
+  // Inspection advances the world clock independently of the observer.
+  let paused = false,
+    rate = 1,
+    ticks = 0
+  function transport(speed: number, hold: boolean, step = false) {
+    rate = speed
+    paused = hold
+    ticks = step ? ticks + 1 : 0
+    audio.transport(speed, hold)
+    dirty = true
+  }
   function frame(now: number) {
     requestAnimationFrame(frame)
-    const dt = Math.min(0.09, Math.max(0, (now - last) / 1000))
+    const realDt = Math.min(0.09, Math.max(0, (now - last) / 1000))
+    const dt = paused ? (ticks > 0 ? 1 / 60 : 0) : realDt * rate
+    if (ticks > 0) ticks--
     last = now
     const shifting = Math.abs(street.daytime.value - Number(day)) > 0.0005
+    if (!dirty && !dt && !recording && !shifting && !rig.moving) return
     const tracking = rig.view === 'follow' && flightClock >= 0 && flightClock < 5.89
     if (
       !dirty &&
       !busy &&
       !fireworks.active &&
+      !volume?.active &&
       !ash.active &&
       !rig.moving &&
       !recording &&
@@ -388,60 +414,65 @@ export async function simulator(
     )
       return
     dirty = false
-    clock += dt
-    const gust = 1 + 0.09 * Math.sin(clock * 1.7) + 0.035 * Math.sin(clock * 3.1)
-    wind.set(windX * gust, 0, windZ * gust)
-    if (flightClock >= 0) flightClock += dt
-    if (busy) tickLaunch(dt)
-    if (tail > 0) {
-      tail -= dt
-      fireworks.smoulder(
-        tip.copy(fireAt).setY(fireAt.y * (product.kind === 'sparkler' ? 0.56 : 0.91)),
-        dt,
-        tail * 0.45,
-        false,
-      )
-    }
-    fireworks.setView(camera.getWorldDirection(look))
-    // The opening crown is the real particle system. Let it settle quietly
-    // and leave a fresh article ready for the first input.
-    if (!preview || clock > 0.83) fireworks.update(dt, wind, day)
-    if (preview && clock > 3.64) {
-      preview = false
-      rest()
-    }
-    ash.update(dt, wind, day)
-    if (busy && !pending && (product.kind === 'spinner' || product.kind === 'rocket')) {
-      model.visible = fireworks.inFlight
-      if (model.visible) {
-        model.position.copy(fireworks.emitter)
-        if (product.kind === 'rocket') {
-          model.rotation.z = fireworks.emitterAngle
-          model.position.y -= 0.28
-        } else {
-          model.rotation.y = fireworks.emitterAngle
-          model.position.x += 0.17 * Math.sin(model.rotation.y)
-          model.position.z += 0.17 * Math.cos(model.rotation.y)
+    if (dt > 0) {
+      clock += dt
+      const gust = 1 + 0.09 * Math.sin(clock * 1.7) + 0.035 * Math.sin(clock * 3.1)
+      wind.set(windX * gust, 0, windZ * gust)
+      if (flightClock >= 0) flightClock += dt
+      if (busy) tickLaunch(dt)
+      if (tail > 0) {
+        tail -= dt
+        fireworks.smoulder(
+          tip.copy(fireAt).setY(fireAt.y * (product.kind === 'sparkler' ? 0.56 : 0.91)),
+          dt,
+          tail * 0.45,
+          false,
+        )
+      }
+      fireworks.setView(camera.getWorldDirection(look))
+      // The opening crown is the real particle system. Let it settle quietly
+      // and leave a fresh article ready for the first input.
+      if (!preview || clock > 0.83) fireworks.update(dt, wind, day)
+      if (preview && clock > 3.64) {
+        preview = false
+        rest()
+      }
+      volume?.update(dt, wind)
+      ash.update(dt, wind, day)
+      if (busy && !pending && (product.kind === 'spinner' || product.kind === 'rocket')) {
+        model.visible = fireworks.inFlight
+        if (model.visible) {
+          model.position.copy(fireworks.emitter)
+          if (product.kind === 'rocket') {
+            model.rotation.z = fireworks.emitterAngle
+            model.position.y -= 0.28
+          } else {
+            model.rotation.y = fireworks.emitterAngle
+            model.position.x += 0.17 * Math.sin(model.rotation.y)
+            model.position.z += 0.17 * Math.cos(model.rotation.y)
+          }
         }
       }
-    }
-    if (!pending) {
-      glow.color.copy(fireworks.flashColor)
-      glow.intensity = fireworks.flash * (fireworks.flashPosition.y > 3 ? 138 : 4.3)
-      glow.position.copy(fireworks.flashPosition)
-      glow.position.z += 0.18
+      if (!pending) {
+        glow.color.copy(fireworks.flashColor)
+        glow.intensity = fireworks.flash * (fireworks.flashPosition.y > 3 ? 138 : 4.3)
+        glow.position.copy(fireworks.flashPosition)
+        glow.position.z += 0.18
+      }
+      shake *= Math.exp(-dt * 15)
     }
     street.daytime.value = shifting
-      ? T.MathUtils.lerp(street.daytime.value, Number(day), 1 - Math.exp(-dt * 9))
+      ? T.MathUtils.lerp(street.daytime.value, Number(day), 1 - Math.exp(-realDt * 9))
       : Number(day)
-    shake *= Math.exp(-dt * 15)
-    rig.update(dt, anchor, product.kind, distant(), fireworks, flightClock, shake)
+    rig.update(realDt, anchor, product.kind, distant(), fireworks, flightClock, paused ? 0 : shake)
     street.update(camera.position)
     if (rig.view === 'ignite' && !busy) ignition.day(street.daytime.value)
-    if (rig.view === 'ignite' && !busy && ignition.tick(dt, getTip(0), wind, glow))
+    if (rig.view === 'ignite' && !busy && dt > 0 && ignition.tick(dt, getTip(0), wind, glow))
       launch(undefined, undefined, true)
     street.shadow(model, street.daytime.value, busy || shifting || tail > 0)
-    render(street.daytime.value, rig.view === 'ignite' && !busy ? ignition.layer : undefined)
+    const macro = rig.view === 'ignite'
+    const focus = macro ? -getTip(pending ? fuse : 0).applyMatrix4(camera.matrixWorldInverse).z : 0
+    render(street.daytime.value, macro && !busy ? ignition.layer : undefined, focus)
   }
   resize()
   rest()
@@ -477,6 +508,7 @@ export async function simulator(
     } else rig.keys.delete(code)
   }
   return {
+    transport,
     choose,
     place,
     launch,

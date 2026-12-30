@@ -40,6 +40,15 @@ export class StreetAudio {
   private dry!: GainNode
   private returns!: ConvolverNode
   private level = 0.65
+  private speed = 1
+  private paused = false
+  transport(speed: number, paused: boolean) {
+    this.speed = speed
+    if (this.paused !== paused) {
+      this.paused = paused
+      this.visibility(document.hidden)
+    }
+  }
   private lastTick = -1
   private voices = new Set<AudioScheduledSourceNode>()
   muted = false
@@ -81,7 +90,7 @@ export class StreetAudio {
       rolloff.frequency.value = 3600
       this.returns.connect(rolloff).connect(this.dry)
     }
-    if (this.ctx.state !== 'running') void this.ctx.resume()
+    if (!this.paused && this.ctx.state !== 'running') void this.ctx.resume()
   }
 
   toggle() {
@@ -96,7 +105,7 @@ export class StreetAudio {
   }
 
   visibility(hidden: boolean) {
-    if (hidden) void this.ctx?.suspend()
+    if (hidden || this.paused) void this.ctx?.suspend()
     else if (!this.muted) void this.ctx?.resume()
   }
 
@@ -118,7 +127,7 @@ export class StreetAudio {
 
   play(event: string, position: Vector3, intensity = 1, after = 0) {
     const ctx = this.ctx
-    if (!ctx || this.muted || !intensity) return
+    if (!ctx || this.paused || this.muted || !intensity) return
     const eye = this.listener
     const dx = position.x - (eye?.position.x ?? 0),
       dy = position.y - (eye?.position.y ?? 1.65),
@@ -142,14 +151,16 @@ export class StreetAudio {
     echoes.gain.value = 0.26 + Math.min(0.38, distance * 0.013)
     gain.connect(air).connect(pan).connect(this.dry)
     pan.connect(echoes).connect(this.returns)
-    const rate = range(0.88, 1.12)
+    const pitch = Math.sqrt(this.speed)
+    const rate = range(0.88, 1.12) * pitch
+    const stretch = event === 'fuse' || event === 'hiss' || event === 'flame' ? 1 / this.speed : 1 / pitch
     const envelope = (start: number, attack: number, duration: number, amp: number) => {
       const g = ctx.createGain()
       g.gain.setValueAtTime(0, start)
       g.gain.linearRampToValueAtTime(amp, start + attack)
-      if (event === 'hiss' && duration > 0.5) {
-        g.gain.linearRampToValueAtTime(amp * 0.93, start + 0.4)
-        g.gain.linearRampToValueAtTime(0, start + 0.4 + attack)
+      if (event === 'hiss' && duration > 0.5 * stretch) {
+        g.gain.linearRampToValueAtTime(amp * 0.93, start + 0.4 * stretch)
+        g.gain.linearRampToValueAtTime(0, start + 0.4 * stretch + attack)
       } else g.gain.exponentialRampToValueAtTime(0.00005, start + duration)
       g.connect(gain)
       return g
@@ -166,16 +177,21 @@ export class StreetAudio {
     ) => {
       const buf = this.track(ctx.createBufferSource()),
         filter = ctx.createBiquadFilter()
+      const sourceDuration = sec
       buf.buffer = this.noise
+      buf.playbackRate.value = 1 / stretch
+      sec *= stretch
+      attack *= stretch
       filter.type = type
       filter.Q.value = q
       filter.frequency.setValueAtTime(hz * rate, start)
       filter.frequency.exponentialRampToValueAtTime(end * rate, start + sec)
       buf.connect(filter).connect(envelope(start, attack, sec, amp))
-      buf.start(start, range(0, Math.max(0, 2.95 - sec)), sec)
+      buf.start(start, range(0, Math.max(0, 2.95 - sourceDuration)), sourceDuration)
     }
     const tone = (start: number, sec: number, amp: number, from: number, to: number) => {
       const osc = this.track(ctx.createOscillator())
+      sec *= stretch
       osc.frequency.setValueAtTime(from * rate, start)
       osc.frequency.exponentialRampToValueAtTime(to * rate, start + sec)
       osc.connect(envelope(start, 0.002, sec, amp))
@@ -184,7 +200,7 @@ export class StreetAudio {
     }
     const crackles = (at: number, n: number, span: number, vol: number) => {
       for (let i = 0; i < n; i++) {
-        const tt = at + range(0, span)
+        const tt = at + range(0, span * stretch)
         noise(tt, range(0.016, 0.09), vol * range(0.26, 1), range(3000, 11900), 580)
       }
     }
@@ -205,6 +221,11 @@ export class StreetAudio {
       noise(t + 0.002, far ? 1.65 : 0.36, 1.82, 94, 46, 0.024)
       if (!far) noise(t, 0.041, 0.88, 8100, 2250, 0.0001, 'highpass')
       for (let i = 0; i < 4; i++) noise(t + range(0.025, 0.16), 0.26, 0.45, range(390, 1900), 97)
+    } else if (event === 'paper') {
+      const crumple = range(1600, 3700)
+      noise(t, 0.036, 0.2, crumple, 760, 0.001, 'bandpass', 0.72)
+      noise(t + range(0.002, 0.011), 0.084, 0.11, 8200, 2200, 0.003, 'highpass')
+      noise(t + 0.014, 0.049, 0.12, 2100, 450, 0.002, 'bandpass')
     } else if (event === 'tap') {
       noise(t, 0.056, 0.26, 4300, 800)
       tone(t, 0.045, 0.081, 570, 235)
@@ -226,7 +247,7 @@ export class StreetAudio {
       crackles(t, 21, 0.41, 0.13)
     } else if (event === 'scream' || event === 'whistle' || event === 'laugh') {
       const spinning = event === 'whistle'
-      const sec = spinning ? 0.53 : 1.09
+      const sec = (spinning ? 0.53 : 1.09) * stretch
       const osc = this.track(ctx.createOscillator()),
         vol = ctx.createGain()
       const frequency = spinning ? 480 : 1700
@@ -247,7 +268,7 @@ export class StreetAudio {
       osc.connect(vol).connect(gain)
       osc.start(t)
       osc.stop(t + sec)
-      noise(t, sec, 0.108, frequency, 2100, sec * 0.42, 'bandpass', 1.8)
+      noise(t, sec / stretch, 0.108, frequency, 2100, (sec / stretch) * 0.42, 'bandpass', 1.8)
     }
   }
 }

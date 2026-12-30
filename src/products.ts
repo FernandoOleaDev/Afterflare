@@ -1,0 +1,393 @@
+import * as THREE from 'three'
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
+import type { Product } from './catalog'
+import { accent, wingPrint, wrapper } from './products/art'
+
+const pi = Math.PI
+const gold = '#e6ae4e'
+const black = '#221c2b'
+const card = '#b27c50'
+type Surface = THREE.MeshStandardMaterial | string
+type Point = [number, number, number]
+
+function paper(texture: THREE.Texture) {
+  return new THREE.MeshStandardMaterial({ map: texture, roughness: 0.42 })
+}
+
+// Decorative props use local, unitless coordinates. The front of a printed sleeve is always +Z.
+class Prop {
+  group = new THREE.Group()
+  palette = new Map<string, THREE.MeshStandardMaterial>()
+
+  surface(finish: Surface) {
+    if (typeof finish !== 'string') return finish
+    if (!this.palette.has(finish)) {
+      const metallic = finish === gold || finish === '#bcc4ce'
+      this.palette.set(
+        finish,
+        new THREE.MeshStandardMaterial({
+          color: finish,
+          metalness: metallic ? 0.34 : 0.03,
+          roughness: metallic ? 0.26 : 0.54,
+        }),
+      )
+    }
+    return this.palette.get(finish)!
+  }
+
+  part(geometry: THREE.BufferGeometry, finish: Surface, x: number, y: number, z: number) {
+    const mesh = new THREE.Mesh(geometry, this.surface(finish))
+    mesh.position.set(x, y, z)
+    mesh.castShadow = true
+    mesh.receiveShadow = true
+    this.group.add(mesh)
+    return mesh
+  }
+
+  tube(y: number, height: number, radius: number, finish: Surface, top = radius, open = false) {
+    const geometry = new THREE.CylinderGeometry(top, radius, height, 48, 1, open, -pi)
+    return this.part(geometry, finish, 0, y + height / 2, 0)
+  }
+
+  box(y: number, height: number, width: number, depth: number, finish: Surface) {
+    return this.part(new RoundedBoxGeometry(width, height, depth, 2, 0.016), finish, 0, y + height / 2, 0)
+  }
+
+  cord(points: Point[], width = 0.019) {
+    const path = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)))
+    this.part(new THREE.TubeGeometry(path, 26, width, 9), '#15ab66', 0, 0, 0)
+    const tip = path.getPoint(1)
+    this.part(new THREE.SphereGeometry(width, 10, 8), card, tip.x, tip.y, tip.z)
+  }
+}
+
+function cake(prop: Prop, print: Surface, count: number) {
+  const rows = Math.max(1, Math.floor(Math.sqrt(count)))
+  const columns = Math.ceil(count / rows)
+  const width = 0.54 + 0.18 * columns
+  const depth = 0.38 + 0.17 * rows
+  const stepX = (width - 0.04) / columns
+  const stepZ = (depth - 0.04) / rows
+  prop.box(0, 0.95, width, depth, print)
+  prop.box(0.94, 0.027, width, depth, black)
+  // Recessed, rolled paper rims. Instancing keeps the perforated top to a single draw.
+  const profile = [
+    [0.124, 0],
+    [0.124, 0.044],
+    [0.12, 0.05],
+    [0.096, 0.05],
+    [0.093, 0.044],
+    [0.093, 0],
+  ]
+  const radiusScale = Math.min(stepX, stepZ) / 0.26
+  const rim = new THREE.LatheGeometry(
+    profile.map(([r, y]) => new THREE.Vector2(r * radiusScale, y)),
+    24,
+  )
+  const shades = [card, card, '#ebbd80', '#ffe2b5', '#684435', '#0b090f']
+  const tint: number[] = []
+  for (let i = 0; i < rim.attributes.position.count; i++) {
+    tint.push(...new THREE.Color(shades[i % profile.length]).toArray())
+  }
+  rim.setAttribute('color', new THREE.Float32BufferAttribute(tint, 3))
+  const rims = new THREE.InstancedMesh(rim, new THREE.MeshStandardMaterial({ vertexColors: true }), count)
+  for (let i = 0; i < count; i++) {
+    const x = ((i % columns) - (columns - 1) / 2) * stepX
+    const z = (Math.floor(i / columns) - (rows - 1) / 2) * stepZ
+    rims.setMatrixAt(i, new THREE.Matrix4().makeTranslation(x, 0.962, z))
+  }
+  prop.group.add(rims)
+}
+
+function rocket(prop: Prop, print: Surface, wrap: string) {
+  prop.box(0, 0.7, 0.035, 0.033, '#deb073').position.set(-0.049, 0.35, -0.075)
+  prop.cord(
+    [
+      [0, 0.405, 0],
+      [0.008, 0.338, 0.008],
+      [0.061, 0.308, 0.03],
+      [0.079, 0.268, 0.03],
+    ],
+    0.012,
+  )
+  prop.tube(0.367, 0.058, 0.084, black, 0.105)
+  prop.tube(0.39, 0.418, 0.111, print, 0.111, true)
+  prop.tube(0.379, 0.019, 0.114, gold)
+  prop.tube(0.783, 0.035, 0.114, black)
+  prop.tube(0.797, 0.023, 0.15, gold)
+  prop.tube(0.819, 0.202, 0.154, wrap, 0.005)
+  prop.tube(0.835, 0.014, 0.145, '#fff3cc', 0.134)
+}
+
+function fountain(prop: Prop, print: Surface, trim: string) {
+  prop.tube(0, 0.082, 0.463, black, 0.441)
+  prop.tube(0.032, 0.024, 0.469, trim)
+  prop.tube(0.079, 0.816, 0.444, print, 0.055, true)
+  prop.tube(0.891, 0.035, 0.058, gold, 0.052)
+  prop.cord([
+    [0, 0.923, 0],
+    [-0.023, 0.975, 0],
+    [-0.106, 0.996, 0],
+    [-0.165, 0.981, 0],
+  ])
+}
+
+function spinner(prop: Prop, product: Product, print: Surface) {
+  if (product.id === 'ojos-locos') {
+    // Illustrated spinning disc, front towards +Z in the catalogue.
+    const disc = prop.part(new THREE.CylinderGeometry(0.49, 0.49, 0.15, 48), print, 0, 0.49, 0)
+    disc.rotation.x = Math.PI / 2
+    const ring = prop.part(new THREE.TorusGeometry(0.466, 0.033, 10, 48), gold, 0, 0.49, 0.067)
+    ring.rotation.z = 0.2
+    for (const sign of [-1, 1]) {
+      const eye = prop.part(new THREE.SphereGeometry(0.192, 24, 16), '#ffffef', sign * 0.188, 0.51, 0.092)
+      eye.scale.z = 0.3
+      const center = prop.part(
+        new THREE.SphereGeometry(0.104, 24, 16),
+        black,
+        sign * 0.15,
+        0.51 + sign * 0.055,
+        0.146,
+      )
+      center.scale.z = 0.22
+      prop.part(
+        new THREE.SphereGeometry(0.036, 12, 12),
+        '#ffffff',
+        sign * 0.15 - 0.028,
+        0.54 + sign * 0.055,
+        0.165,
+      )
+    }
+    return
+  }
+  const shape = new THREE.Shape()
+    .moveTo(0, 0.31)
+    .lineTo(0.61, 0.036)
+    .quadraticCurveTo(0.95, -0.055, 0.88, 0.342)
+    .bezierCurveTo(1.13, 0.975, 0.99, 1.17, 0.55, 0.9)
+    .lineTo(0, 0.67)
+    .lineTo(0, 0.31)
+  const wing = new THREE.ExtrudeGeometry(shape, { depth: 0.039, bevelEnabled: false })
+  const pattern = paper(wingPrint(product))
+  for (const sign of [-1, 1]) {
+    const part = prop.part(wing, pattern, 0, 0.06, -0.01)
+    part.scale.set(sign * 0.924, 0.82, 1)
+    part.rotation.y = -sign * 0.32
+  }
+  prop.tube(0.044, 0.78, 0.154, print, 0.154, true)
+  prop.tube(0, 0.074, 0.158, gold)
+  prop.tube(0.814, 0.167, 0.159, accent(product), 0.004)
+  prop.cord([
+    [0, 0.016, 0.03],
+    [0, -0.061, 0.055],
+    [-0.089, -0.125, 0.058],
+  ])
+}
+
+function chain(prop: Prop, product: Product, print: Surface) {
+  prop.cord([
+    [0, 0, 0],
+    [0, 0.93, 0],
+    [0.06, 1.01, 0],
+    [0.15, 1.017, 0.03],
+  ])
+  const count = product.shots
+  const step = 0.78 / Math.ceil(count / 2)
+  const r = Math.min(0.047, step * 0.41)
+  const sticks = new THREE.InstancedMesh(
+    new THREE.CylinderGeometry(r, r, 0.258, 18),
+    prop.surface(product.wrap),
+    count,
+  )
+  const ends = new THREE.InstancedMesh(
+    new THREE.CylinderGeometry(r * 1.03, r * 1.03, 0.036, 18),
+    prop.surface(gold),
+    count,
+  )
+  for (let i = 0; i < count; i++) {
+    const sign = i % 2 ? 1 : -1
+    const matrix = new THREE.Matrix4().makeRotationZ(sign * 1.02)
+    const y = 0.104 + step * Math.floor(i / 2)
+    sticks.setMatrixAt(i, matrix.setPosition(sign * 0.113, y, 0))
+    ends.setMatrixAt(i, matrix.setPosition(sign * 0.21, y - 0.059, 0))
+  }
+  prop.group.add(sticks, ends)
+  prop.box(0.615, 0.27, 0.469, 0.109, print)
+}
+
+function sparkler(prop: Prop, print: Surface) {
+  prop.tube(0, 0.54, 0.143, print, 0.143, true)
+  prop.tube(0, 0.022, 0.145, gold)
+  prop.tube(0.519, 0.031, 0.146, black)
+  const rod = new THREE.CylinderGeometry(0.016, 0.017, 0.5, 6, 26)
+  const vertices = rod.attributes.position
+  for (let i = 0; i < vertices.count; i++) {
+    const r = 1 + 0.16 * Math.sin(i * 1234)
+    vertices.setXYZ(i, r * vertices.getX(i), vertices.getY(i), r * vertices.getZ(i))
+  }
+  rod.computeVertexNormals()
+  const stick = new THREE.MeshStandardMaterial({ color: '#b5ae9f', flatShading: true })
+  for (let i = -2; i < 3; i++) {
+    prop.part(rod, stick, i * 0.11, 0.747 - Math.abs(i) * 0.026, 0.018 * (i % 2)).rotation.z = -i * 0.22
+  }
+}
+
+function smoke(prop: Prop, print: Surface) {
+  prop.tube(0, 0.05, 0.308, '#bcc4ce')
+  prop.tube(0.048, 0.7, 0.302, print, 0.302, true)
+  prop.tube(0.744, 0.04, 0.308, '#bcc4ce')
+  prop.tube(0.782, 0.044, 0.289, black, 0.17)
+  prop.tube(0.824, 0.044, 0.109, gold)
+  prop.cord(
+    [
+      [0, 0.862, 0],
+      [0.026, 0.95, 0.041],
+      [0.144, 0.97, 0],
+      [0.239, 0.942, 0],
+    ],
+    0.023,
+  )
+}
+
+function cylinder(prop: Prop, print: Surface, slender: boolean) {
+  const radius = slender ? 0.102 : 0.213
+  const top = slender ? 0.863 : 0.786
+  prop.tube(0, 0.052, radius, black)
+  prop.tube(0.048, top - 0.049, radius, print, radius, true)
+  prop.tube(top - 0.012, 0.03, radius * 1.008, gold)
+  prop.tube(top + 0.018, 0.01, radius * 0.89, card)
+  prop.tube(top + 0.027, 0.009, radius * 0.36, black)
+  prop.cord(
+    [
+      [0, top + 0.032, 0],
+      [0.004, 0.952, 0.024],
+      [-0.087, 1.013, 0],
+      [-0.171, 1.019, -0.02],
+    ],
+    slender ? 0.016 : 0.025,
+  )
+}
+
+/** A free-standing, 1 unit tall prop, with the origin on the ground. */
+export function createProduct(product: Product): THREE.Group {
+  const prop = new Prop()
+  const print = paper(wrapper(product))
+  switch (product.kind) {
+    case 'rocket':
+      rocket(prop, print, product.wrap)
+      break
+    case 'cake':
+      cake(prop, print, product.shots)
+      break
+    case 'fountain':
+      fountain(prop, print, accent(product))
+      break
+    case 'spinner':
+      spinner(prop, product, print)
+      break
+    case 'sparkler':
+      sparkler(prop, print)
+      break
+    case 'chain':
+      chain(prop, product, print)
+      break
+    case 'smoke':
+      smoke(prop, print)
+      break
+    default:
+      cylinder(prop, print, product.kind === 'roman' && product.id !== 'rafaga')
+  }
+  const model = new THREE.Group()
+  const bounds = new THREE.Box3().setFromObject(prop.group, true)
+  const height = bounds.max.y - bounds.min.y
+  prop.group.scale.setScalar(1 / height)
+  prop.group.position.y = -bounds.min.y / height
+  model.add(prop.group)
+  model.name = product.id
+  return model
+}
+
+export function disposeProduct(model: THREE.Group): void {
+  const surfaces = new Set<THREE.MeshStandardMaterial>()
+  const geometries = new Set<THREE.BufferGeometry>()
+  model.traverse((child) => {
+    if (child instanceof THREE.InstancedMesh) child.dispose()
+    if (child instanceof THREE.Mesh) {
+      geometries.add(child.geometry)
+      surfaces.add(child.material)
+    }
+  })
+  for (const geometry of geometries) geometry.dispose()
+  for (const mat of surfaces) {
+    mat.map?.dispose()
+    mat.dispose()
+  }
+}
+
+function setUpStudio() {
+  const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true })
+  const scene = new THREE.Scene()
+  const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 12)
+  camera.position.z = 5
+  const key = new THREE.DirectionalLight('#fff8e9', 2.8)
+  const fill = new THREE.DirectionalLight('#d5e8ff', 1.16)
+  const rim = new THREE.DirectionalLight('#fff3c8', 3.65)
+  key.position.set(-4, 5, 4)
+  fill.position.set(4, 0.8, 3)
+  rim.position.set(2, 3, -3)
+  scene.add(key, fill, rim, new THREE.HemisphereLight('#fff', '#a597aa', 1.12))
+  const thumbnail = document.createElement('canvas').getContext('2d')!
+  return { renderer, scene, camera, thumbnail }
+}
+
+let studio: ReturnType<typeof setUpStudio> | undefined
+
+/** Reuse the same context for the entire catalogue. The canvas is read immediately after drawing. */
+export function renderProductIcon(product: Product, size = 240): string {
+  const { renderer, scene, camera, thumbnail } = (studio ??= setUpStudio())
+  if (thumbnail.canvas.width !== size || thumbnail.canvas.height !== size) {
+    renderer.setSize(2 * size, 2 * size, false)
+    thumbnail.canvas.width = thumbnail.canvas.height = size
+    thumbnail.imageSmoothingQuality = 'high'
+  }
+  const pivot = new THREE.Group()
+  const model = createProduct(product)
+  pivot.add(model)
+  const tilt = {
+    rocket: -0.7,
+    cracker: -0.58,
+    roman: -0.72,
+    cake: 0,
+    fountain: -0.1,
+    sparkler: -0.43,
+    spinner: -0.48,
+    chain: -0.33,
+    smoke: -0.22,
+  }
+  const box = product.kind === 'cake'
+  pivot.rotation.set(box ? 0.47 : 0.23, box ? -0.52 : 0, tilt[product.kind], 'XZY')
+  const bounds = new THREE.Box3().setFromObject(pivot, true)
+  const center = bounds.getCenter(new THREE.Vector3())
+  const extent = bounds.getSize(new THREE.Vector3())
+  pivot.position.copy(center).negate()
+  camera.zoom = 1.87 / Math.max(extent.x, extent.y)
+  camera.updateProjectionMatrix()
+  scene.add(pivot)
+  try {
+    renderer.render(scene, camera)
+    thumbnail.clearRect(0, 0, size, size)
+    thumbnail.drawImage(renderer.domElement, 0, 0, size, size)
+    return thumbnail.canvas.toDataURL('image/png')
+  } finally {
+    scene.remove(pivot)
+    disposeProduct(model)
+  }
+}
+
+export function disposeIconRenderer(): void {
+  if (studio) {
+    studio.renderer.dispose()
+    studio.renderer.forceContextLoss()
+    studio = undefined
+  }
+}

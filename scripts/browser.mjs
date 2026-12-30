@@ -1,0 +1,148 @@
+import { chromium } from 'playwright'
+import { strict as assert } from 'node:assert'
+import { createServer } from 'vite'
+import { writeFile } from 'node:fs/promises'
+
+// Browser integration. A URL may point to a deployed build, where TypeScript
+// sources are intentionally unavailable and the isolated audio test is skipped.
+const remote = process.argv[2]
+const server = remote
+  ? null
+  : await createServer({ server: { host: '127.0.0.1', port: 0, watch: null, hmr: false }, logLevel: 'error' })
+const browser = await chromium.launch({ channel: 'chrome', headless: true })
+try {
+  await server?.listen()
+  const url = remote || 'http://127.0.0.1:' + server.httpServer.address().port + '/'
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
+  const faults = []
+  page.on('pageerror', (err) => faults.push(err.message))
+  page.on('console', (msg) => {
+    if (msg.type() === 'error') faults.push(msg.text())
+  })
+  page.on('response', (resp) => {
+    if (resp.status() >= 400) faults.push(resp.url())
+  })
+  await page.goto(url)
+  await page.waitForSelector('#launch:enabled', { timeout: 20000 })
+  const snap = async (name) => {
+    if (process.env.AFTERFLARE_CAPTURE)
+      await page.screenshot({ path: process.env.AFTERFLARE_CAPTURE + '/' + name + '.png' })
+  }
+  await page.evaluate(() => document.fonts.ready)
+  await page.waitForTimeout(420)
+  await snap('opening')
+  await page.locator('#wind').click()
+  await page.locator('#velocity').fill('0')
+  assert.equal(await page.locator('#speed').innerText(), '0 km/h')
+  await page.locator('#velocity').fill('9')
+  await page.locator('[data-dir="180"]').click()
+  await page.keyboard.press('Escape')
+  await page.locator('#launch').click()
+  await page.waitForSelector('#launch.stop')
+  await page.locator('#launch').click()
+  await page.locator('#day').click()
+  await page.locator('#browse').click()
+  const total = await page.locator('.grid .card').count()
+  assert.equal(total, 32)
+  await page.locator('.grid img').evaluateAll((imgs) => Promise.all(imgs.map((img) => img.decode())))
+  await page.locator('[data-group="cracker"]').click()
+  await page.locator('.grid [data-id="nitro"]').click()
+  await page.waitForTimeout(600)
+  await page.mouse.click(800, 530)
+  await page.waitForSelector('#launch.stop')
+  await page.waitForTimeout(1250)
+  await snap('smoke')
+  await page.waitForSelector('#launch:not(.stop)', { timeout: 10000 })
+  await page.keyboard.press('i')
+  await page.waitForSelector('#info[open]')
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('m')
+  assert.equal(await page.locator('#sound').getAttribute('aria-pressed'), 'false')
+  await page.keyboard.press('m')
+  await page.locator('#night').click()
+  await page.locator('#browse').click()
+  await page.locator('.grid [data-id="corazon"]').click()
+  await page.keyboard.press('Space')
+  await page.waitForSelector('#launch.stop')
+  await page.waitForTimeout(2400)
+  await snap('heart')
+  await page.keyboard.press('Escape')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.locator('#wind').click()
+  await page.waitForTimeout(350)
+  await snap('mobile')
+  const box = await page.locator('#breeze').boundingBox()
+  assert.ok(box.x >= 0 && box.x + box.width <= 390)
+  assert.deepEqual(faults, [])
+  console.log(
+    'Chrome WebGL OK · ' +
+      url +
+      ' · ' +
+      total +
+      ' icons, filters, light, launches, wind, sound toggle and mobile panel',
+  )
+  if (!remote) {
+    const audio = await page.evaluate(async (capture) => {
+      const { StreetAudio } = await import('/src/audio.ts')
+      const original = window.AudioContext
+      let ctx
+      const hz = 44100
+      window.AudioContext = class extends OfflineAudioContext {
+        constructor() {
+          super(2, hz * 12, hz)
+          ctx = this
+        }
+        resume() {
+          return Promise.resolve()
+        }
+      }
+      const sound = new StreetAudio()
+      sound.start()
+      const a = { x: -3, y: 0.1, z: -5 },
+        b = { x: 4, y: 8, z: -24 }
+      sound.play('fuse', a, 0.8)
+      sound.play('bang', a, 1.2, 0.51)
+      sound.play('launch', b, 1, 2.1)
+      sound.play('scream', b, 1, 2.1)
+      sound.play('boom', b, 1, 3.25)
+      for (let i = 0; i < 5; i++) sound.play('crackle', b, 0.5, 3.75 + i * 0.076)
+      for (let i = 0; i < 6; i++) sound.play('hiss', a, 0.8, 5.6 + i * 0.4)
+      sound.play('laugh', b, 0.98, 8.4)
+      sound.play('boom', b, 1, 9.52)
+      window.AudioContext = original
+      const buf = await ctx.startRendering()
+      const stats = [0, 1].map((n) => {
+        const values = buf.getChannelData(n)
+        const peak = values.reduce((p, x) => Math.max(p, Math.abs(x)), 0)
+        const rms = [
+          [0, 0.4],
+          [0.51, 0.85],
+          [0.9, 1.8],
+          [2.1, 3],
+          [3.3, 4],
+          [5.8, 7.6],
+          [8.5, 9.3],
+          [9.6, 10.1],
+        ].map(([from, to]) =>
+          Math.sqrt(values.subarray(from * hz, to * hz).reduce((s, x) => s + x * x, 0) / ((to - from) * hz)),
+        )
+        return { peak, rms }
+      })
+      const pcm = capture
+        ? Array.from(buf.getChannelData(0), (x, i) => Math.round(16384 * (x + buf.getChannelData(1)[i])))
+        : []
+      return { stats, pcm }
+    }, !!process.env.AFTERFLARE_CAPTURE)
+    console.log('Offline mix', audio.stats)
+    for (const channel of audio.stats) {
+      assert.ok(channel.peak < 1 && channel.peak > 0.05)
+      assert.ok(channel.rms.every((x) => Number.isFinite(x) && x > 0.0001))
+    }
+    assert.ok(audio.stats[0].rms[1] > audio.stats[1].rms[1])
+    if (audio.pcm.length)
+      await writeFile(process.env.AFTERFLARE_CAPTURE + '/synth.pcm', Buffer.from(new Int16Array(audio.pcm).buffer))
+  }
+} finally {
+  await browser.close()
+  await server?.close()
+}

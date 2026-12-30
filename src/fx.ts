@@ -1,0 +1,987 @@
+import { Color, Scene, Vector3 } from 'three'
+import type { Product } from './catalog'
+import { ParticleRenderer, type RGB } from './fx/render'
+
+const TAU = Math.PI * 2
+const gold: RGB = [1, 0.61, 0.225]
+const champagne: RGB = [1, 0.795, 0.49]
+const white: RGB = [1, 0.965, 0.855]
+const neutral: RGB = [1, 1, 1]
+const rose: RGB = [1, 0.28, 0.4]
+const silver: RGB = [0.81, 0.91, 1]
+const rand = (low: number, high: number) => low + Math.random() * (high - low)
+const unit = () => rand(-1, 1)
+const clamp = (n: number) => Math.min(1, Math.max(0, n))
+const palette = (hex: string): RGB => {
+  const c = new Color(hex).convertLinearToSRGB()
+  return [c.r, c.g, c.b]
+}
+
+type Sound = (event: string, position: Vector3, gain: number) => void
+type Job = {
+  p: Product
+  origin: Vector3
+  colors: RGB[]
+  time: number
+  shot: number
+  nextSound: number
+  nextLight: number
+  bank: number
+  phase: number
+  driftX: number
+  driftZ: number
+}
+type Shell = {
+  p: Product
+  colors: RGB[]
+  index: number
+  origin: Vector3
+  age: number
+  height: number
+  duration: number
+  xTravel: number
+  zTravel: number
+  phase: number
+  jet: Ember
+  nextSmoke: number
+}
+type Cloud = {
+  x: number
+  y: number
+  z: number
+  vx: number
+  vy: number
+  vz: number
+  age: number
+  life: number
+  seed: number
+  radius: number
+  growth: number
+  opacity: number
+  tint: RGB
+  spin: number
+}
+type Flash = {
+  position: Vector3
+  radius: number
+  tint: RGB
+  power: number
+  age: number
+  life: number
+}
+type Knot = { x: number; y: number; z: number; age: number; noise: number }
+
+class Ember {
+  age = 0
+  seed = Math.random() * 200
+  trail = 0
+  tail = gold
+  history: Knot[] = []
+  nextKnot = 0
+  blink = false
+  split = false
+  fork = false
+  wake = false
+  spin = 0
+  aerial = false
+  glow = 0
+  bounce = false
+  fixed = false
+  intensity = 1
+  constructor(
+    public x: number,
+    public y: number,
+    public z: number,
+    public vx: number,
+    public vy: number,
+    public vz: number,
+    public color: RGB,
+    public life: number,
+    public width: number,
+    public drag: number,
+    public gravity: number,
+  ) {}
+}
+
+/**
+ * Decorative dynamics in scene units. Updates are substepped so launch timing,
+ * secondary bursts and wind remain stable even when the display drops frames.
+ * A single renderer owns the shared buffers for all concurrent launches.
+ */
+export class Fireworks {
+  // Moving product pose for the launch model. Effects and geometry share one path.
+  emitter = new Vector3()
+  emitterAngle = 0
+  inFlight = false
+  flash = 0
+  flashColor = new Color()
+  flashPosition = new Vector3()
+  private jobs: Job[] = []
+  private shells: Shell[] = []
+  private embers: Ember[] = []
+  private fog: Cloud[] = []
+  private lights: Flash[] = []
+  private particles: ParticleRenderer
+  private sound: Sound
+  private soundPoint = new Vector3()
+  private phase = 0
+  private day = false
+  private lightTint: RGB = white
+  private lightRange = 1
+
+  constructor(scene: Scene, onSound: Sound) {
+    this.particles = new ParticleRenderer(scene)
+    this.sound = onSound
+  }
+
+  get active() {
+    return !!(
+      this.jobs.length ||
+      this.shells.length ||
+      this.embers.length ||
+      this.fog.length ||
+      this.lights.length
+    )
+  }
+
+  fire(p: Product, origin: Vector3) {
+    this.jobs.push({
+      p,
+      origin: origin.clone(),
+      colors: p.colors.length ? p.colors.map(palette) : [gold],
+      time: 0,
+      shot: 0,
+      nextSound: 0,
+      nextLight: 0,
+      bank: 0,
+      phase: Math.random() * TAU,
+      driftX: 0,
+      driftZ: 0,
+    })
+  }
+
+  clear() {
+    this.jobs.length = this.shells.length = this.embers.length = this.fog.length = this.lights.length = 0
+    this.inFlight = false
+    this.flash = this.phase = 0
+    this.flashColor.setRGB(1, 1, 1)
+    this.flashPosition.set(0, 0, 0)
+    this.particles.clear()
+  }
+
+  dispose() {
+    this.clear()
+    this.particles.dispose()
+  }
+
+  update(dt: number, wind: Vector3, day: boolean) {
+    if (!Number.isFinite(dt)) return
+    this.day = day
+    const steps = Math.max(1, Math.ceil(Math.min(30, Math.max(dt, 0)) * 60))
+    const h = Math.min(30, Math.max(dt, 0)) / steps
+    for (let i = 0; i < steps; i++) {
+      if (!this.active) break
+      this.step(h, wind)
+    }
+    this.draw()
+  }
+
+  private audio(name: string, x: number, y: number, z: number, gain: number) {
+    this.sound(name, this.soundPoint.set(x, y, z).clone(), gain)
+  }
+
+  private light(x: number, y: number, z: number, radius: number, tint: RGB, power: number, life: number) {
+    this.lights.push({ position: new Vector3(x, y, z), radius, tint, power, age: 0, life })
+  }
+
+  private cloud(
+    x: number,
+    y: number,
+    z: number,
+    vx: number,
+    vy: number,
+    vz: number,
+    radius: number,
+    growth: number,
+    life: number,
+    opacity: number,
+    tint: RGB = neutral,
+  ) {
+    if (this.fog.length >= 630) this.fog.shift()
+    this.fog.push({
+      x,
+      y,
+      z,
+      vx,
+      vy,
+      vz,
+      radius,
+      growth,
+      life,
+      opacity,
+      tint,
+      age: 0,
+      seed: rand(0, 300),
+      spin: unit() * 1.15,
+    })
+  }
+
+  private specks(
+    x: number,
+    y: number,
+    z: number,
+    count: number,
+    speed: number,
+    color: RGB,
+    size: number,
+    life: number,
+    ground: boolean,
+  ) {
+    for (let i = 0; i < count; i++) {
+      const az = rand(0, TAU)
+      const u = ground ? rand(0.045, 0.92) : unit()
+      const v = speed * rand(0.25, 1.1)
+      const side = v * Math.sqrt(1 - u * u)
+      const spark = new Ember(
+        x,
+        y,
+        z,
+        side * Math.cos(az),
+        v * u,
+        side * Math.sin(az),
+        i % 4 ? color : white,
+        life * rand(0.26, 1.24),
+        size * rand(0.5, 1.5),
+        1.8,
+        ground ? 6.7 : 2,
+      )
+      spark.bounce = ground
+      spark.intensity = rand(0.68, 1.6)
+      spark.glow = size * 9
+      this.embers.push(spark)
+    }
+  }
+
+  private step(dt: number, wind: Vector3) {
+    this.phase += dt
+    for (let i = this.lights.length - 1; i >= 0; i--) {
+      const f = this.lights[i]
+      f.age += dt
+      if (f.age > f.life) this.lights.splice(i, 1)
+    }
+    for (let i = this.jobs.length - 1; i >= 0; i--) {
+      if (this.emit(this.jobs[i], dt, wind)) this.jobs.splice(i, 1)
+    }
+    for (let i = this.shells.length - 1; i >= 0; i--) {
+      if (this.ascend(this.shells[i], dt, wind)) this.shells.splice(i, 1)
+    }
+    this.integrate(dt, wind)
+  }
+
+  private emit(job: Job, dt: number, wind: Vector3) {
+    const { p, origin, time, colors } = job
+    const { kind, shots, duration, power } = p
+    if (kind === 'rocket' || kind === 'cake' || kind === 'roman' || kind === 'cracker' || kind === 'chain') {
+      const interval = duration / Math.max(1, shots)
+      while (job.shot < shots && time >= job.shot * interval) {
+        const index = job.shot++
+        if (kind === 'cracker' || kind === 'chain') {
+          const { y, z } = origin
+          const chain = kind === 'chain'
+          const x = origin.x + (chain ? (index / Math.max(1, shots - 1) - 0.5) * 1.4 : 0)
+          const strength = power * (chain ? (index === shots - 1 ? 0.9 : 0.44) : 1)
+          this.light(x, y, z, 2.85 * strength, champagne, strength, 0.37)
+          this.audio('bang', x, y, z, strength)
+          this.specks(x, y, z, 78 * strength, 6.4 * strength, gold, 0.009, 0.61, true)
+          // A fast, spreading cloud near the paving followed by a slower billow.
+          for (let k = 0; k < (chain ? 10 : 61); k++) {
+            const theta = rand(0, TAU)
+            const speed = rand(0.3, 5.2) * strength
+            this.cloud(
+              x,
+              y + rand(0, 0.08),
+              z,
+              Math.cos(theta) * speed,
+              rand(0.2, 2.65) * strength,
+              Math.sin(theta) * speed,
+              rand(0.09, 0.27) * strength,
+              rand(0.38, 0.82) * strength,
+              rand(2.6, 6.7),
+              rand(0.28, 0.76),
+            )
+          }
+        } else if (p.id === 'rafaga' || p.id === 'amazon') {
+          this.pearl(job, index)
+        } else {
+          this.launch(job, index)
+        }
+      }
+      job.time += dt
+      return job.shot >= shots
+    }
+
+    const u = clamp(time / duration)
+    const phaseColor = colors[Math.min(colors.length - 1, Math.floor(u * colors.length))]
+    const spinner = kind === 'spinner'
+    const groundSpinner = p.id === 'ojos-locos'
+    const sparkler = kind === 'sparkler'
+    const smoke = kind === 'smoke'
+    const fountain = kind === 'fountain'
+    const silver = p.id === 'imperial'
+    const crackling = p.pattern === 'crackle' || (p.id === 'yellowstone' && u > 0.77)
+    const pulse = fountain ? 0.82 + 0.17 * Math.cos(time * 4.7 + job.phase) + 0.09 * Math.sin(time * 13.1) : 1
+    const angle = job.phase + 53 * time
+    const airborne = spinner && !groundSpinner ? clamp((u - 0.23) / 0.77) : 0
+    job.driftX += dt * wind.x * airborne * 0.25
+    job.driftZ += dt * wind.z * airborne * 0.25
+    const x = origin.x + (spinner ? 0.24 * Math.sin(angle * 0.24) + job.driftX : 0)
+    const y = origin.y + (spinner && !groundSpinner ? 0.04 + 3.18 * airborne * airborne : 0)
+    const z = origin.z + (spinner ? 0.18 * Math.cos(angle * 0.24) - airborne * 1.45 + job.driftZ : 0)
+    if (spinner) {
+      this.inFlight = time + dt < duration
+      this.emitter.set(x, y, z)
+      this.emitterAngle = angle
+    }
+    const fade = clamp((1 - u) * 7)
+    if (time >= job.nextSound) {
+      this.audio(
+        spinner && !groundSpinner ? 'whistle' : 'hiss',
+        x,
+        y,
+        z,
+        (sparkler || smoke ? 0.34 : 0.87) * power * fade * pulse,
+      )
+      if (fountain && crackling) this.audio('crackle', x, y, z, 0.37 * pulse)
+      job.nextSound += 0.4
+    }
+    const rate = smoke ? 22 : sparkler ? 214 : spinner ? 265 : 544 * pulse
+    job.bank += dt * rate * fade
+    for (; job.bank >= 1; job.bank--) {
+      if (smoke) {
+        // Even dark smoke (xxl-negro) scatters a little skylight.
+        this.cloud(
+          x,
+          y,
+          z,
+          unit() * 0.41,
+          rand(1.05, 2.05),
+          unit() * 0.38,
+          rand(0.055, 0.185),
+          rand(0.33, 0.86),
+          rand(3.1, 6.4),
+          rand(0.36, 0.88),
+          [phaseColor[0] * 1.2 + 0.08, phaseColor[1] * 1.2 + 0.08, phaseColor[2] * 1.2 + 0.08],
+        )
+        continue
+      }
+      const theta = spinner ? angle + rand(-0.17, 0.17) + (job.bank % 2 < 1 ? Math.PI : 0) : rand(0, TAU)
+      const bead = fountain && Math.random() < 0.21
+      const speed =
+        (sparkler ? 2.54 : spinner ? 4.7 : 7.17) *
+        rand(0.39, 1.07) *
+        Math.sqrt(power) *
+        (0.8 + 0.2 * fade) *
+        (0.62 + 0.38 * pulse)
+      const side = speed * (sparkler ? rand(0.5, 1) : spinner ? 0.9 : bead ? rand(0.17, 0.43) : rand(0.012, 0.19))
+      const vy =
+        speed * (sparkler ? rand(-0.75, 1.26) : spinner ? rand(0, groundSpinner ? 0.18 : 0.35) : rand(0.84, 1))
+      const bright = Math.random() < 0.18
+      const color = fountain
+        ? bead || silver
+          ? phaseColor
+          : bright
+            ? white
+            : Math.random() < 0.68
+              ? gold
+              : champagne
+        : bright
+          ? white
+          : phaseColor
+      const s = new Ember(
+        x,
+        y,
+        z,
+        Math.cos(theta) * side,
+        vy,
+        Math.sin(theta) * side,
+        color,
+        rand(0.48, 1.43) * (sparkler ? 0.27 : spinner ? 0.45 : bead || silver ? 1.16 : 0.67),
+        rand(0.003, 0.009),
+        sparkler ? 2 : 0.78,
+        sparkler ? 3.9 : 6.1,
+      )
+      s.trail = sparkler ? 0.075 : spinner ? 0.13 : rand(0.055, 0.22)
+      s.tail = color
+      s.glow = bead ? 0.13 : bright ? 0.082 : 0.048
+      s.bounce = true
+      s.intensity = rand(0.73, 1.8)
+      s.split = Math.random() < (sparkler ? 0.15 : crackling ? 0.087 : 0.012)
+      s.blink = silver && Math.random() < 0.36
+      this.embers.push(s)
+      if (Math.random() < (sparkler ? 0.03 : 0.053))
+        this.cloud(
+          x,
+          y,
+          z,
+          unit() * 0.58,
+          rand(0.55, fountain ? 2.98 : 1.5),
+          unit() * 0.55,
+          0.075,
+          sparkler ? 0.23 : 0.53,
+          rand(1.6, 4),
+          sparkler ? 0.18 : 0.39,
+        )
+    }
+    if (!smoke && time >= job.nextLight) {
+      this.light(
+        x,
+        y,
+        z,
+        sparkler ? 0.43 : 1.23,
+        phaseColor,
+        fade * rand(0.34, 0.55) * (sparkler ? 0.49 : 1) * pulse,
+        0.085,
+      )
+      if (fountain && Math.random() < 0.13)
+        this.light(x, y + rand(0.26, 0.97), z, 0.7, phaseColor, 0.41 * pulse, 0.24)
+      job.nextLight += 1 / 60
+    }
+    job.time += dt
+    if (job.time >= duration && spinner) {
+      this.specks(x, y, z, groundSpinner ? 74 : 39, 3.1, phaseColor, 0.011, 0.66, groundSpinner)
+      this.light(x, y, z, 1.4, champagne, 0.54, 0.38)
+      this.audio('crackle', x, y, z, 0.62)
+    }
+    return job.time >= duration
+  }
+
+  /** Fast candles have no aerial shell. Each tip follows a single ballistic
+   * arc. Ráfaga shares its sound and heavier secondary effects across shots. */
+  private pearl({ p, origin, colors, phase }: Job, index: number) {
+    const { x, y, z } = origin
+    const fan = p.id === 'amazon'
+    const color = colors[index % colors.length]
+    // Sweep six lanes left to right and back. The smaller pearls alternate
+    // between a moving central stream and a wider, irregular spray.
+    const lane = 1 - Math.abs((index % 10) - 5) * 0.4
+    const side = fan ? lane + unit() * 0.035 : 0.48 * Math.sin(index * 0.88 + phase) + unit() * 0.58
+    const vy = fan ? rand(13.7, 15.4) - 1.24 * Math.abs(side) : rand(19.2, 30.5)
+    const pearl = new Ember(
+      x,
+      y,
+      z,
+      side * (fan ? 7.3 : 10.1),
+      vy,
+      unit() * 3.9,
+      color,
+      fan ? rand(1.3, 1.53) : rand(0.59, 0.84),
+      fan ? 0.044 : 0.027,
+      0.62,
+      fan ? 7.7 : 25.4,
+    )
+    pearl.tail = color
+    pearl.trail = fan ? 0.83 : 0.32
+    pearl.glow = fan ? 1.16 : 0.73
+    pearl.intensity = fan ? 1.34 : 0.94
+    pearl.wake = fan
+    this.embers.push(pearl)
+    this.light(x, y, z, fan ? 1.6 : 0.97, color, fan ? 0.42 : 0.22, 0.21)
+    if (fan || index % 4 === 0) {
+      this.audio('launch', x, y, z, fan ? 0.43 : 0.23)
+      this.cloud(x, y, z, unit() * 0.75, 0.91, unit() * 0.76, 0.23, 0.6, rand(1.3, 3.5), 0.33)
+      this.specks(x, y, z, fan ? 12 : 5, 2.93, color, 0.016, 0.45, true)
+    }
+  }
+
+  private launch(job: Job, index: number) {
+    const { p, origin, colors } = job
+    const { x, y, z } = origin
+    const solo = p.kind === 'rocket'
+    const roman = p.kind === 'roman'
+    const jetColor = p.id === 'petra' ? colors[0] : roman ? colors[index % colors.length] : white
+    const jet = new Ember(x, y, z, 0, 0, 0, jetColor, 10, solo ? 0.038 : 0.031, 0, 0)
+    jet.glow = roman || p.id === 'petra' ? 0.91 : 0.57
+    jet.fixed = true
+    jet.trail = solo ? 2.91 : 1.38
+    jet.intensity = 1.7
+    jet.tail = p.id === 'carcajada' ? silver : roman || p.id === 'petra' ? jet.color : gold
+    this.embers.push(jet)
+    const axis = p.pattern === 'multi' ? Math.sin(index * 2.25) : unit() * 0.83
+    this.shells.push({
+      p,
+      colors,
+      index,
+      origin,
+      age: 0,
+      phase: rand(0, TAU),
+      nextSmoke: 0,
+      height: solo ? rand(8.42, 8.76) : roman ? rand(5.1, 8.43) : rand(6.6, 9.91),
+      duration: solo ? 1.15 : rand(0.72, 1.08),
+      xTravel: solo ? unit() * 0.37 : axis * (roman ? 3.65 : 5.52),
+      zTravel: unit() * (solo ? 0.26 : 2.53),
+      jet,
+    })
+    this.audio('launch', x, y, z, solo ? 1 : 0.65)
+    if (p.id === 'carcajada') this.audio('laugh', x, y, z, 0.92)
+    if (p.id === 'roncador' || p.id === 'volador') this.audio('scream', x, y, z, p.id === 'volador' ? 0.73 : 1)
+    this.light(x, y, z, 2.57, champagne, 0.64, 0.29)
+    this.specks(x, y, z, solo ? 58 : 26, 4.1, gold, 0.023, 0.69, true)
+    for (let i = 0; i < (solo ? 15 : 5); i++)
+      this.cloud(x, y, z, unit() * 2.7, rand(0.2, 1.53), unit() * 2.3, 0.15, 0.55, rand(2.1, 4.7), 0.45)
+  }
+
+  private ascend(shell: Shell, dt: number, wind: Vector3) {
+    const { p, origin, duration, jet, phase } = shell
+    shell.age += dt
+    const t = clamp(shell.age / duration)
+    const lift = 1 - (1 - t) ** 1.49
+    const twisting = p.id === 'carcajada'
+    const wave = twisting ? 0.53 * Math.sqrt(t) : (p.id === 'roncador' ? 0.245 : 0.061) * t
+    const spin = phase + (twisting ? 29 * t + 0.8 * Math.sin(t * 15) : t * 18)
+    shell.xTravel += wind.x * dt * 0.34 * t
+    shell.zTravel += wind.z * dt * 0.34 * t
+    jet.x = origin.x + shell.xTravel * t + Math.sin(spin) * wave
+    jet.y = origin.y + (shell.height - origin.y) * lift
+    jet.z = origin.z + shell.zTravel * t + Math.cos(spin) * wave
+    if (p.kind === 'rocket') {
+      this.inFlight = t < 1
+      this.emitter.set(jet.x, jet.y, jet.z)
+      this.emitterAngle = -0.11 * t * Math.cos(t * 18 + phase)
+    }
+    if (shell.age >= shell.nextSmoke) {
+      this.cloud(
+        jet.x,
+        jet.y,
+        jet.z,
+        unit() * 0.29,
+        rand(-0.32, 0.03),
+        unit() * 0.28,
+        rand(0.09, 0.24),
+        rand(0.19, 0.42),
+        rand(3.2, 5.45),
+        rand(0.31, 0.53),
+      )
+      if (p.kind === 'rocket') {
+        // The slow, falling flecks in the rising wake outlive the fast jet.
+        for (let i = 0; i < 6; i++) {
+          const coal = new Ember(
+            jet.x,
+            jet.y,
+            jet.z,
+            unit() * 0.48,
+            rand(-0.69, 0.13),
+            unit() * 0.42,
+            twisting ? silver : i % 4 ? gold : champagne,
+            rand(1.02, 2.89),
+            rand(0.009, 0.025),
+            1.45,
+            0.54,
+          )
+          coal.glow = rand(0.045, 0.15)
+          coal.blink = true
+          coal.intensity = rand(0.46, 1.43)
+          this.embers.push(coal)
+        }
+      }
+      shell.nextSmoke += p.kind === 'rocket' ? 0.029 : 0.049
+    }
+    if (Math.random() < dt * 48)
+      this.specks(jet.x, jet.y, jet.z, 3, 1.22, twisting ? silver : gold, 0.019, 0.56, false)
+    if (t < 1) return false
+    jet.life = jet.age
+    this.burst(shell)
+    return true
+  }
+
+  private burst(shell: Shell) {
+    const {
+      p,
+      index,
+      colors,
+      jet: { x, y, z },
+    } = shell
+    const rocket = p.kind === 'rocket'
+    const roman = p.kind === 'roman'
+    // Jamaica runs a phrase of three peonies, a spiral and a gold crown.
+    const stage = p.id === 'jamaica' ? index % 5 : -1
+    const crown = stage === 4
+    const scarlet = p.id === 'trueno-rojo'
+    const rotating = ['peony', 'willow', 'ring', 'chrysanthemum', 'palm', 'strobe', 'crackle'] as const
+    const pattern = crown ? 'chrysanthemum' : p.pattern === 'multi' ? rotating[index % rotating.length] : p.pattern
+    const power = rocket ? Math.min(1, p.power) : p.power * (roman ? 0.28 : 0.7)
+    const color = crown ? gold : colors[(stage >= 0 ? stage : index) % colors.length]
+    const warm = p.id === 'color-show'
+    if (scarlet) {
+      // Short red illumination with a hot core, no long-lived outer stars.
+      this.light(x, y, z, 13.8, [1, 0.035, 0.064], p.power, 0.79)
+      this.specks(x, y, z, 69, 6.62, color, 0.034, 0.34, false)
+    } else {
+      this.light(x, y, z, 10.1 * power, roman ? color : warm ? rose : champagne, power, roman ? 0.38 : 1.65)
+      this.specks(x, y, z, 93 * power, 4.77 * power, champagne, 0.028, 0.82, false)
+    }
+    this.audio(roman ? 'crackle' : 'boom', x, y, z, scarlet ? p.power : power)
+    for (let i = 0; i < (rocket ? 43 : roman ? 3 : 9); i++) {
+      this.cloud(
+        x,
+        y,
+        z,
+        unit() * 5.38,
+        unit() * 4.22,
+        unit() * 4.13,
+        rand(0.21, 0.53),
+        rand(0.75, 1.67),
+        rand(3.2, 6.93),
+        rand(0.17, 0.43),
+      )
+    }
+    if (roman || scarlet) return
+    if (p.id === 'corazon' || stage === 3) {
+      this.figure(shell, stage === 3)
+      return
+    }
+
+    const palm = pattern === 'palm'
+    const ring = pattern === 'ring'
+    const willow = pattern === 'willow'
+    const crackle = pattern === 'crackle'
+    const chrys = pattern === 'chrysanthemum'
+    const tilt = rand(-0.69, 0.69)
+    const phase = rand(0, TAU)
+    // Distribute rays around a 3D shell using a jittered Fibonacci sphere.
+    // The second layer consists of faster-fading, shorter filaments.
+    const n = Math.round((palm ? 19 : ring ? 87 : crackle ? 98 : chrys ? 206 : 174) * (rocket ? 1 : 0.62))
+    const inner = ring ? 0 : Math.round(n * 0.28)
+    for (let i = 0; i < n + inner; i++) {
+      const heart = i >= n
+      const u = heart ? unit() : ((i + 0.5) * 2) / n - 1
+      const angle = phase + (ring ? (TAU * i) / n : 2.39996323 * i + unit() * 0.134)
+      const horizontal = Math.sqrt(1 - u * u)
+      const dx = Math.cos(angle) * (ring ? 1 : horizontal)
+      const dy = ring ? Math.sin(angle) * Math.cos(tilt) : palm ? u * 0.66 + 0.3 : u
+      const dz = ring ? Math.sin(angle) * Math.sin(tilt) : horizontal * Math.sin(angle)
+      const speed = 11.84 * power * (heart ? rand(0.31, 0.67) : ring ? rand(0.98, 1.02) : rand(0.84, 1.13))
+      const size = rand(0.018, 0.034) * (heart ? 0.65 : palm ? 1.62 : 1)
+      const life = (heart ? 0.92 : willow ? 3.2 : crackle ? 1.13 : 1.91) * rand(0.69, 1.23)
+      const tip = heart
+        ? champagne
+        : p.id === 'petra'
+          ? gold
+          : p.kind === 'cake'
+            ? color
+            : colors[i % colors.length]
+      const e = new Ember(
+        x,
+        y,
+        z,
+        dx * speed,
+        dy * speed + 0.77,
+        dz * speed,
+        tip,
+        life,
+        size,
+        rand(1.02, 1.29),
+        palm || willow ? 4.9 : 2.58,
+      )
+      e.trail = (heart ? 0.91 : pattern === 'peony' ? 0.31 : ring ? 0.34 : willow ? 2.12 : 1.54) * rand(0.69, 1.17)
+      e.tail = palm || p.id === 'plata' ? tip : pattern === 'peony' || ring ? tip : i % 4 === 1 ? champagne : gold
+      e.intensity = rand(0.83, 1.76)
+      e.glow = (heart ? 0.165 : ring ? 0.76 : 0.61) * rand(0.69, 1.41)
+      e.blink = pattern === 'strobe' || willow
+      e.split = !heart && (crackle || (willow && i % 9 === 0))
+      e.fork = palm && !heart
+      e.wake = !heart && (palm || willow || (chrys && i % 4 === 0))
+      if (p.id === 'carcajada') {
+        e.trail = 0.09
+        e.blink = true
+        e.glow *= 1.23
+      }
+      e.aerial = true
+      this.embers.push(e)
+    }
+  }
+
+  /** Outlines in velocity space. A little depth keeps them from looking flat
+   * while a common drag preserves the outline as it expands and drifts. */
+  private figure({ colors, jet: { x, y, z }, phase }: Shell, spiral: boolean) {
+    const n = spiral ? 96 : 108
+    for (let i = 0; i < n; i++) {
+      let vx: number, vy: number, tint: RGB
+      if (spiral) {
+        const arm = i % 3
+        const radius = 0.14 + (0.86 * Math.floor(i / 3)) / (n / 3 - 1)
+        const angle = phase + (arm * TAU) / 3 + radius * 4.56
+        vx = 8.53 * radius * Math.cos(angle)
+        vy = 8.53 * radius * Math.sin(angle)
+        tint = colors[arm % colors.length]
+      } else {
+        const t = (TAU * i) / n
+        const a = t + 0.17 * Math.sin(2 * t)
+        vx = 10.4 * Math.sin(a) ** 3
+        vy = 0.65 * (13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a) + 2.6)
+        tint = colors[i % colors.length]
+      }
+      const e = new Ember(
+        x,
+        y,
+        z,
+        vx,
+        vy + 0.83,
+        unit() * 0.28,
+        tint,
+        rand(1.78, 2.18),
+        rand(0.023, 0.034),
+        1.18,
+        2.14,
+      )
+      e.aerial = true
+      e.tail = tint
+      e.trail = spiral ? 0.43 : 0.21
+      e.glow = spiral ? 0.55 : 0.74
+      e.intensity = rand(0.87, 1.42)
+      e.spin = spiral ? 2.18 : 0
+      this.embers.push(e)
+    }
+  }
+
+  private integrate(dt: number, wind: Vector3) {
+    let clatter = 0
+    for (let i = this.embers.length - 1; i >= 0; i--) {
+      const s = this.embers[i]
+      if (s.age >= s.life + s.trail) {
+        this.embers[i] = this.embers[this.embers.length - 1]
+        this.embers.pop()
+        continue
+      }
+      if (s.age < s.life) {
+        if (s.trail > 0 && s.age >= s.nextKnot) {
+          s.history.push({ x: s.x, y: s.y, z: s.z, age: s.age, noise: Math.random() })
+          s.nextKnot += s.trail > 0.3 ? 1 / 28 : 1 / 60
+        }
+        if (!s.fixed) {
+          // Uneven drag produces a small, coherent lateral wobble. Adjacent
+          // filaments have their own phase, as do the forks on a palm branch.
+          if (s.trail > 0.3) {
+            const wobble = s.age * 21 + s.seed
+            s.vx += Math.cos(wobble) * 3.1 * dt
+            s.vy += Math.sin(wobble * 1.124) * 2.3 * dt
+            s.vz += Math.sin(wobble) * 3.1 * dt
+          }
+          const drag = Math.exp(-s.drag * dt * (s.aerial && s.age > 0.72 ? 1.42 : 1))
+          if (s.spin) {
+            const turn = s.spin * dt * Math.exp(-s.age)
+            const sine = Math.sin(turn),
+              cosine = Math.cos(turn)
+            const vx = s.vx
+            s.vx = vx * cosine - s.vy * sine
+            s.vy = vx * sine + s.vy * cosine
+          }
+          s.vx = s.vx * drag + wind.x * (1 - drag) * 0.46
+          s.vz = s.vz * drag + wind.z * (1 - drag) * 0.46
+          s.vy = s.vy * drag - s.gravity * dt
+          s.x += s.vx * dt
+          s.y += s.vy * dt
+          s.z += s.vz * dt
+          if (s.fork && s.age > 0.28 + (s.seed % 0.37)) {
+            s.fork = false
+            for (let k = 0; k < 4; k++) {
+              const side = rand(0.69, 1.14)
+              const twig = new Ember(
+                s.x,
+                s.y,
+                s.z,
+                side * s.vx + unit() * 1.14,
+                side * s.vy + unit() * 1.27,
+                side * s.vz + unit() * 1.14,
+                s.color,
+                rand(0.49, 1.26),
+                s.width * rand(0.29, 0.64),
+                s.drag,
+                s.gravity,
+              )
+              twig.trail = rand(0.51, 0.93)
+              twig.tail = s.tail
+              twig.glow = rand(0.22, 0.42)
+              twig.aerial = true
+              this.embers.push(twig)
+            }
+          }
+          if (s.wake && Math.random() < dt * 13) {
+            const mote = new Ember(
+              s.x,
+              s.y,
+              s.z,
+              unit() * 0.41,
+              rand(-0.48, 0.24),
+              unit() * 0.41,
+              s.tail,
+              rand(0.42, 1.27),
+              rand(0.009, 0.022),
+              1.62,
+              1.05,
+            )
+            mote.blink = true
+            mote.glow = rand(0.038, 0.105)
+            this.embers.push(mote)
+          }
+          if (s.y < 0.015 && s.vy < 0) {
+            s.y = 0.015
+            if (s.bounce && s.vy < -0.53) {
+              s.vy *= -0.38
+              s.vx *= 0.61
+              s.vz *= 0.61
+              s.intensity *= 0.57
+            } else s.life = s.age
+          }
+          if (s.split && s.age + dt >= s.life && s.y > 0.05) {
+            const sky = s.z < -11
+            this.specks(
+              s.x,
+              s.y,
+              s.z,
+              sky ? 13 : 6,
+              sky ? 2.26 : 0.95,
+              s.color,
+              sky ? 0.031 : 0.005,
+              sky ? 0.56 : 0.17,
+              false,
+            )
+            this.light(s.x, s.y, s.z, sky ? 0.94 : 0.12, s.color, 0.35, 0.145)
+            if (sky) clatter += 1
+          }
+        }
+      }
+      s.age += dt
+    }
+    if (clatter > 0 && Math.random() < dt * 13)
+      this.audio('crackle', 0, 7, -24, Math.min(0.82, 0.35 + clatter * 0.11))
+    for (let i = this.fog.length - 1; i >= 0; i--) {
+      const v = this.fog[i]
+      v.age += dt
+      if (v.age >= v.life) {
+        this.fog.splice(i, 1)
+        continue
+      }
+      // Initial impulse gives way to buoyancy, wind advection and small eddies.
+      const swirl = v.seed + this.phase * 1.72 + v.y * 1.15
+      const rise = (v.z < -11 ? 0.31 : 0.19) + Math.cos(swirl) * 0.119
+      const m = 1 - Math.exp(-dt * 2.28)
+      v.vx += (wind.x * 0.64 + Math.sin(swirl) * 0.22 - v.vx) * m
+      v.vz += (wind.z * 0.64 + Math.cos(swirl * 0.82) * 0.22 - v.vz) * m
+      v.vy += (rise - v.vy) * m * 0.62
+      v.x += v.vx * dt
+      v.y = Math.max(0.02, v.y + v.vy * dt)
+      v.z += v.vz * dt
+    }
+  }
+
+  private draw() {
+    this.flash = 0
+    let best = 0
+    this.lightTint = white
+    for (const f of this.lights) {
+      const { x, y, z } = f.position
+      const t = f.age / f.life
+      const power = f.power * ((1 - t) ** 2 * 0.31 + 0.69 * Math.exp(-t * 21))
+      if (power > best) {
+        best = power
+        this.flashPosition.copy(f.position)
+        this.lightTint = f.tint
+        this.lightRange = f.radius * 0.73
+      }
+      const sky = f.radius > 3.6 && y > 3
+      if (sky && f.tint === rose) this.particles.glow(x, y, z, f.radius * 1.63, rose, (1 - t) * 0.32)
+      this.particles.glow(x, y, z, f.radius * (0.85 + 0.66 * t), f.tint, power * (sky ? 1.64 : 0.74))
+      this.particles.glow(x, y, z, f.radius * 0.35, white, power * 2.8, true)
+      if (y < 1.2) {
+        this.particles.pool(x, z, f.radius * 1.48, f.tint, power * (this.day ? 0.29 : 0.92))
+      }
+    }
+    this.flash = Math.min(1, best)
+    const tint = this.lightTint
+    this.flashColor.setRGB(tint[0], tint[1], tint[2]).convertSRGBToLinear()
+
+    this.fog.sort((a, b) => a.z - b.z)
+    for (const p of this.fog) {
+      const t = p.age / p.life
+      const radius = p.radius + (p.growth * p.age) / (1 + p.age * 0.2)
+      const opacity = p.opacity * (1 - t) ** 1.39
+      this.particles.puff(
+        p.x,
+        p.y,
+        p.z,
+        radius,
+        p.tint,
+        opacity,
+        p.seed + p.spin * Math.log1p(p.age),
+        p.seed + p.age * 0.41,
+      )
+    }
+    // Draw live tips before the longest trails if a dense finale reaches the cap.
+    for (const s of this.embers) {
+      if (s.age >= s.life) continue
+      const t = s.age / s.life
+      const flicker = s.blink ? 0.26 + 0.74 * Math.sin(s.seed + s.age * 20) ** 2 : 1
+      const fade = clamp((1 - t) * 2.89) * (s.aerial ? clamp((s.y - 0.24) * 0.63) : 1)
+      const gain = s.intensity * fade * flicker
+      const exposure = Math.min(s.age, 0.033)
+      const { x, y, z } = s
+      this.particles.streak(
+        x - s.vx * exposure,
+        y - s.vy * exposure,
+        z - s.vz * exposure,
+        x,
+        y,
+        z,
+        s.width * 1.59,
+        s.color,
+        gain * 1.63,
+      )
+      if (s.glow > 0) {
+        this.particles.glow(x, y, z, s.glow, s.color, gain * 0.46, true)
+        if (s.glow > 0.27) {
+          this.particles.glow(x, y, z, s.glow * 2.55, s.color, gain * 0.12)
+          this.particles.glow(x, y, z, s.width * 3.9, white, gain * 0.69, true)
+        }
+      }
+    }
+    for (const s of this.embers) {
+      let x = s.x,
+        y = s.y,
+        z = s.z
+      for (let i = s.history.length - 1; i >= 0; i--) {
+        const knot = s.history[i]
+        const t = (s.age - knot.age) / s.trail
+        if (t >= 1) break
+        const heightFade = s.aerial ? clamp((knot.y - 0.24) * 0.63) : 1
+        const gain = (1 - t) ** 1.25 * s.intensity * (1.24 - 0.68 * knot.noise) * heightFade
+        const width = s.width * (1 - 0.53 * t)
+        this.particles.streak(knot.x, knot.y, knot.z, x, y, z, width, s.tail, gain)
+        if (s.trail > 0.45 && knot.noise > 0.36) {
+          const shimmer = Math.cos(s.seed + i * 57.3 + s.age * 31)
+          const jitter = (knot.noise - 0.72) * Math.min(0.67, t)
+          const ax = knot.x + jitter
+          const ay = knot.y - Math.abs(jitter) * 1.4 - t * t * 0.26
+          this.particles.glow(
+            ax,
+            ay,
+            knot.z,
+            width * 2.7,
+            knot.noise > 0.72 ? champagne : s.tail,
+            gain * (0.76 + 0.61 * shimmer),
+            true,
+          )
+        }
+        x = knot.x
+        y = knot.y
+        z = knot.z
+      }
+    }
+    this.particles.draw(
+      this.day,
+      this.flashPosition,
+      tint,
+      tint === rose ? Math.sqrt(best) * 1.82 : best * 0.92,
+      this.lightRange,
+    )
+  }
+}

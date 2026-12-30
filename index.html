@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#090e19" />
+    <meta
+      name="description"
+      content="Lanza cohetes, petardos y baterías en una calle virtual. Prueba los efectos de día o de noche, con viento y audio espacial."
+    />
+    <link rel="icon" href="./burst.svg" type="image/svg+xml" />
+    <link rel="preload" href="./scenes/night.webp" as="image" crossorigin="anonymous" />
+    <title>Afterflare — Simulador de pirotecnia</title>
+  </head>
+  <body>
+    <main>
+      <canvas
+        id="scene"
+        aria-label="Calle virtual en 3D. Pulsa en la escena para lanzar en esa posición."
+      ></canvas>
+      <div id="shade"></div>
+      <header>
+        <div class="brand" aria-label="Afterflare">
+          <img src="./burst.svg" alt="" width="45" height="45" />AFTER<span>FLARE</span>
+        </div>
+        <nav aria-label="Entorno y sonido">
+          <div class="windbox">
+            <button
+              type="button"
+              class="glass"
+              id="wind"
+              aria-expanded="false"
+              aria-controls="breeze"
+              title="Configurar viento"
+            >
+              <i data-lucide="wind"></i><span id="speed">4 km/h</span><i data-lucide="chevron-down"></i>
+            </button>
+            <div class="panel" id="breeze" hidden>
+              <label for="velocity">Viento <output id="measure"></output></label>
+              <input id="velocity" type="range" min="0" max="12" value="4" step="1" />
+              <div class="scale"><span>Sin viento</span><span>12 km/h</span></div>
+              <div class="direction">
+                <span>Dirección</span>
+                <div id="directions"></div>
+              </div>
+            </div>
+          </div>
+          <div class="glass time" role="group" aria-label="Iluminación">
+            <button id="day" title="Día" aria-label="Día" aria-pressed="false"><i data-lucide="sun"></i></button>
+            <button id="night" title="Noche" aria-label="Noche" aria-pressed="true">
+              <i data-lucide="moon"></i>
+            </button>
+          </div>
+          <button id="sound" class="glass round" title="Silenciar (M)" aria-label="Silenciar" aria-pressed="true">
+            <i data-lucide="volume-2"></i><i data-lucide="volume-x"></i>
+          </button>
+          <button id="expand" class="glass round" title="Pantalla completa (F)" aria-label="Pantalla completa">
+            <i data-lucide="maximize"></i><i data-lucide="minimize"></i>
+          </button>
+        </nav>
+      </header>
+      <div id="loading" role="status">Preparando la escena…</div>
+      <section class="deck" aria-label="Lanzamiento">
+        <div class="actionbar">
+          <div class="choice" aria-live="polite">
+            <span id="family"></span>
+            <div class="titleline">
+              <h1 id="current"></h1>
+              <button id="details" aria-label="Ver ficha y controles" title="Ficha y controles (I)">
+                <i data-lucide="info"></i>
+              </button>
+            </div>
+          </div>
+          <div class="actions">
+            <button id="browse" class="glass" aria-label="Catálogo" title="Catálogo (C)">
+              <i data-lucide="layout-grid"></i><span>Catálogo</span>
+            </button>
+            <button id="launch" disabled>
+              <i data-lucide="flame"></i><i data-lucide="square"></i><span id="launchname">Lanzar</span
+              ><kbd>Espacio</kbd>
+            </button>
+          </div>
+        </div>
+        <div class="carousel">
+          <button class="step" id="previous" title="Anteriores" aria-label="Anteriores">
+            <i data-lucide="chevron-left"></i>
+          </button>
+          <div class="rack" role="group" aria-label="Selección rápida"></div>
+          <button class="step" id="next" title="Siguientes" aria-label="Siguientes">
+            <i data-lucide="chevron-right"></i>
+          </button>
+        </div>
+      </section>
+      <dialog id="library" aria-labelledby="catalog-heading">
+        <div class="modal-header">
+          <h2 id="catalog-heading">Catálogo <span id="total"></span></h2>
+          <button class="close" aria-label="Cerrar catálogo"><i data-lucide="x"></i></button>
+        </div>
+        <div class="filters"></div>
+        <div class="grid"></div>
+      </dialog>
+      <dialog id="info" aria-labelledby="info-heading">
+        <div class="modal-header">
+          <h2 id="info-heading">Ficha del efecto</h2>
+          <button class="close" aria-label="Cerrar ficha"><i data-lucide="x"></i></button>
+        </div>
+        <div class="summary">
+          <img id="photo" alt="" />
+          <div>
+            <span id="type"></span>
+            <h3 id="name"></h3>
+            <p id="description"></p>
+            <a id="source" target="_blank" rel="noopener noreferrer"
+              >Ver referencia <i data-lucide="arrow-up-right"></i
+            ></a>
+          </div>
+        </div>
+        <div class="controls">
+          <h3>Controles</h3>
+          <div><span>Lanzar en un punto</span><span>Clic o toque en la calle</span></div>
+          <div><span>Lanzar o detener</span><kbd>Espacio</kbd></div>
+          <div>
+            <span>Cambiar de artículo</span><span><kbd>←</kbd> <kbd>→</kbd></span>
+          </div>
+          <div><span>Acercar y alejar</span><span>Rueda del ratón</span></div>
+          <div>
+            <span>Catálogo y ficha</span><span><kbd>C</kbd> <kbd>I</kbd></span>
+          </div>
+          <label for="volume">Volumen <input id="volume" type="range" min="0" max="100" value="65" /></label>
+        </div>
+        <p class="note">
+          Simulación artística con destellos y sonidos intensos. La escala y los tiempos se han adaptado al juego.
+        </p>
+      </dialog>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

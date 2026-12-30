@@ -14,7 +14,7 @@ const scene = new Scene()
 const sounds = []
 const fx = new Fireworks(scene, (name, at, level) => {
   assert.ok([...at, level].every(Number.isFinite), name)
-  assert.ok(['boom', 'bang', 'launch', 'scream', 'whistle', 'crackle', 'hiss', 'laugh'].includes(name), name)
+  assert.ok(['boom', 'bang', 'launch', 'motor', 'whistle', 'crackle', 'hiss'].includes(name), name)
   sounds.push(name)
 })
 assert.equal(new Set(catalog.map((p) => p.id)).size, catalog.length)
@@ -44,7 +44,15 @@ for (const [index, p] of catalog.entries()) {
   }
   assert.ok(!fx.active, p.id + ' still active')
   assert.ok(sounds.length, p.id)
-  if (p.kind === 'rocket') assert.equal(sounds.filter((x) => x === 'boom').length, 1, p.id)
+  if (p.kind === 'rocket') {
+    assert.equal(sounds.filter((x) => x === 'boom').length, 1, p.id)
+    assert.ok(sounds.filter((x) => x === 'motor').length >= 8, p.id)
+    assert.ok(
+      sounds.slice(0, sounds.indexOf('boom')).every((x) => x === 'motor'),
+      p.id + ' premature report',
+    )
+    assert.ok(!sounds.includes('launch'), p.id + ' tube sound on a rocket')
+  }
   if (p.kind === 'chain' || p.kind === 'cracker')
     assert.equal(sounds.filter((x) => x === 'bang').length, p.shots, p.id)
   if (p.kind === 'cake') assert.equal(sounds.filter((x) => x === 'launch').length, p.shots, p.id)

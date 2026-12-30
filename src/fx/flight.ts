@@ -52,14 +52,14 @@ export class Flight {
     const bias = p.id === 'petra' ? 0.46 : p.id === 'bogota' ? 1.33 : 1
     this.coast = solo ? random(6.7, 12.9) : roman ? random(4.1, 7.36) : random(6.27, 11.6)
     this.drive = solo ? random(0.81, 0.94) : 0
-    this.lift = solo ? 55.8 * (0.47 + 0.53 * high) : 0
+    this.lift = solo ? 55.8 * (0.47 + 0.53 * high) + random(7.5, 11) : 0
     this.leanX = random(-0.103, 0.103)
     this.leanZ = random(-0.128, 0.06)
     this.flutter = p.id === 'carcajada' ? 32 : p.id === 'roncador' ? 14 : random(1.28, 4.4)
     this.scale = (solo ? 2.14 : roman ? 1.49 : 1.97) * random(0.94, 1.08)
-    if (solo) {
-      this.velocity.set(this.leanX, 1, this.leanZ).multiplyScalar(random(4.7, 8.1))
-    } else {
+    // A stick rocket rests on its support until the rising jet lifts it.
+    // Only the projectiles in a volley start with a departure velocity.
+    if (!solo) {
       this.velocity.set(
         fan * bias * (roman ? 3.4 : 5.35) + random(-1.36, 1.36),
         (roman ? 24.7 : 34.1) * (0.71 + high * 0.29) * random(0.91, 1.09) - Math.abs(fan) * 1.35,
@@ -80,19 +80,26 @@ export class Flight {
     }
   }
 
+  // Shared dimensionless source for acceleration, moving audio and the
+  // thermal wake. Once the source fades the body continues to coast.
+  output(time: number) {
+    return this.drive ? smoothstep(time, 0, 0.126) * (1 - smoothstep(time, this.drive * 0.74, this.drive)) : 0
+  }
   update(jet: Motion, time: number, dt: number, wind: Vector3) {
     const v = this.velocity
     const speed = v.distanceTo(wind)
     const a = this.phase + time * this.spin + 0.56 * Math.sin(time * 4.83 + this.phase)
-    const drive = this.drive
-      ? this.lift * smoothstep(time, 0, 0.108) * (1 - smoothstep(time, this.drive * 0.74, this.drive))
-      : 0
+    const drive = this.lift * this.output(time - dt * 0.5)
+    if (this.drive && !v.y && drive <= 9.81 && time < this.drive * 0.5) return false
     const flutter = this.flutter * Math.min(1, speed / 24) * (this.drive ? 1 : 0.36)
     const drag = 1 - Math.exp(-(0.049 + this.drag * speed) * dt)
     v.lerp(wind, drag)
+    const free = this.drive ? smoothstep(v.y, 0, 2.38) ** (dt * 60) : 1
     v.x += (this.leanX * drive + flutter * Math.cos(a)) * dt
     v.y += (drive - 9.81) * dt
     v.z += (this.leanZ * drive + flutter * Math.sin(a)) * dt
+    v.x *= free
+    v.z *= free
     jet.x += (jet.vx + v.x) * dt * 0.5
     jet.y += (jet.vy + v.y) * dt * 0.5
     jet.z += (jet.vz + v.z) * dt * 0.5

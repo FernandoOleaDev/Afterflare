@@ -26,6 +26,13 @@ export class Textile {
   private front = scratch(WIDTH)
   private remainder = 0
   private speed = 1
+  private travel = 0
+
+  // All braids use the same grid resolution. Rescale its clock so that
+  // a longer exposed rocket tail takes longer to traverse in either view.
+  setArc(length: number) {
+    this.travel = Math.max(1.2, Math.min(1.98, 0.79 + 13.4 * length))
+  }
   private edge = WIDTH - 1
   private segment = 0
   public position = 0
@@ -44,11 +51,16 @@ export class Textile {
     this.edge = WIDTH - 1
     this.live = this.end = false
     this.speed = range(0.94, 1.05)
+    // Slowly varying compression shared by the strands in each section
+    // of cord, superimposed on the irregularity of the individual yarn.
+    const weave = scratch(WIDTH)
+    for (let x = 0; x < WIDTH; x++)
+      weave[x] = Math.max(-0.15, Math.min(0.15, (weave[x - 1] || 0) * 0.865 + range(-0.08, 0.08)))
     let flock = 0
     for (let i = 0; i < this.count; i++) {
       if (i % WIDTH === 0) flock = range(-0.16, 0.16)
       flock = 0.79 * flock + range(-0.046, 0.046)
-      this.density[i] = range(0.845, 1.19) + flock
+      this.density[i] = range(0.845, 1.19) + flock + weave[i % WIDTH]
       this.dry[i] = range(0.04, 0.18)
     }
   }
@@ -69,7 +81,7 @@ export class Textile {
   }
   light(manual: boolean) {
     this.live = true
-    this.speed *= manual ? 0.58 : 1
+    this.speed *= this.travel ? 1 / this.travel : manual ? 0.58 : 1
     for (let j = 0; j < STRANDS; j++) {
       const i = WIDTH * (j + 1) - 1
       this.warm[i] = Math.max(this.warm[i], 0.8 + Math.random() * 0.37)
@@ -85,7 +97,7 @@ export class Textile {
       n++
       loss += this.conduct(air)
     }
-    if (n) this.flux += Math.min(1, n * 0.16) * (cap(loss / (n * 3.1)) - this.flux)
+    if (n) this.flux += Math.min(1, n * 0.16) * (cap((loss / n - 2.6) / 3.18) - this.flux)
   }
   private conduct(air: number) {
     const t = this.warm,

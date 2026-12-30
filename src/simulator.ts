@@ -99,6 +99,7 @@ export async function simulator(
     fireAt = new T.Vector3(),
     wind = new T.Vector3()
   const tip = new T.Vector3(),
+    tipAxis = new T.Vector3(),
     look = new T.Vector3()
   let windX = 0,
     windZ = 0
@@ -128,8 +129,8 @@ export async function simulator(
         scale,
       )
     }
-    if (event === 'launch') ash.emit(at, product.kind === 'rocket' ? 21 : 5, product.wrap, 0.36)
-    audio.play(event, at, level)
+    if (event === 'launch' && product.kind !== 'rocket') ash.emit(at, 5, product.wrap, 0.36)
+    audio.play(event, at, level, 0, product.id)
   })
 
   const batch = new Batch(scene, fireworks, audio)
@@ -275,7 +276,7 @@ export async function simulator(
     dirty = true
   }
   function getTip(progress: number) {
-    return fuseTip(prop, progress, tip) || tip.copy(fireAt)
+    return fuseTip(prop, progress, tip, product.kind === 'rocket' ? tipAxis : undefined) || tip.copy(fireAt)
   }
   function stop() {
     preview = false
@@ -404,9 +405,10 @@ export async function simulator(
     pending = busy = true
     stateChanged(true)
     elapsed = 0
-    audio.play('fuse', getTip(0), 0.78)
+    wickPulse = 0
   }
 
+  let wickPulse = 0
   function tickLaunch(dt: number) {
     elapsed += dt
     const kind = product.kind
@@ -415,16 +417,29 @@ export async function simulator(
       const fraction = fuse
       if (fromHand && rig.view === 'ignite' && fraction > 0.68) mode('follow')
       const point = getTip(fraction)
-      const hot = 0.44 + material.wick.flux * 0.74
-      flame.burn(point, 0.037 + hot * 0.011, dt, wind, hot * 1.12)
-      fireworks.smoulder(point, dt, hot * (rig.view === 'ignite' ? 0.68 : 1), true)
+      const rocket = kind === 'rocket'
+      const hot = (rocket ? 0.21 : 0.39) + material.wick.flux * (rocket ? 0.54 : 0.69)
+      // Feed the moving tip and its actual thermal flux to the same audio
+      // source throughout the burn. Short pauses in the display are harmless.
+      wickPulse -= dt
+      if (wickPulse <= 0 && !material.wick.end) {
+        audio.play('fuse', point, 0.38 + 0.55 * material.wick.flux, 0, product.id)
+        wickPulse = 0.048
+      }
+      flame.burn(point, rocket ? 0.008 + 0.012 * hot : 0.026 + hot * 0.012, dt, wind, hot * 1.12)
+      fireworks.smoulder(
+        point,
+        dt,
+        hot * (rocket ? 0.72 : rig.view === 'ignite' ? 0.68 : 1),
+        true,
+        rocket ? tipAxis : undefined,
+      )
       glow.color.setHex(0xffac31)
       glow.position.copy(point).y += 0.021
-      glow.intensity = 0.061 * flame.brightness
-      if (Math.random() < dt * 17) ash.emit(point, 1, product.wrap, 0.018)
-      if (elapsed > 0.45 && Math.floor(elapsed / 0.4) !== Math.floor((elapsed - dt) / 0.4))
-        audio.play('fuse', point, 0.38)
+      glow.intensity = (rocket ? 0.008 : 0.044) * flame.brightness
+      if (Math.random() < dt * 12) ash.emit(point, 1, product.wrap, 0.014, undefined, rocket ? 0.31 : 0.64)
       if (material.wick.end) {
+        audio.release('fuse')
         material.activate()
         pending = false
         glow.intensity = 0
@@ -433,7 +448,7 @@ export async function simulator(
           model.visible = false
           street.radius.value = 0
         }
-        if (!['chain', 'cracker'].includes(kind))
+        if (!['chain', 'cracker', 'rocket'].includes(kind))
           ash.mark(anchor, kind === 'cake' ? 0.85 : kind === 'sparkler' ? 0.13 : 0.355)
         if (kind !== 'chain') sites.world(fireAt)
         volume?.begin(fireAt, kind, sites.wallRadius(fireAt))
@@ -602,7 +617,8 @@ export async function simulator(
         }
       }
       if (!pending && product.kind !== 'chain' && model.visible && (busy || material.active)) {
-        material.step(dt, wind, busy && fireworks.progress < 1, peel)
+        const energy = product.kind === 'rocket' ? fireworks.motorOutput : Number(busy && fireworks.progress < 1)
+        material.step(dt, wind, energy, peel)
         if (material.peak > 0.45 && Math.random() < dt * 11) fireworks.wisp(material.flameAt, 0.62)
         const power = material.flameIntensity
         if (power > 0.02 && camera.position.distanceToSquared(material.flameAt) < 180) {

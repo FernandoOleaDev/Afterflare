@@ -8,6 +8,12 @@ Para comparar una pieza, conviene mirar primero la silueta y después el materia
 
 Los títulos comerciales se presentan con mayúsculas normalizadas y se omiten las especificaciones que no ayudan a identificar el diseño. Las cantidades corresponden a la presentación de venta. El juego puede mostrar una sola pieza de un surtido o agrupar varias en una misma demostración.
 
+## Extremos de los cohetes
+
+En [Color Show](https://petardoscm.com/producto/6-cohetes-color-show/) y [Thunder](https://petardoscm.com/producto/6-cohetes-thunder/) se distingue una cubierta roja estrecha junto a la varilla. Aparece en la pieza del visor de catálogo. En la escena de encendido el modelo enseña el cordón. La fotografía del envase oculta esa parte, por lo que su forma, tinte y longitud se han estimado. En [Roncador](https://petardoscm.com/producto/12-cohetes-3-efectos/) se aprecia un tramo verde más recto. El [modelo exterior](../src/products/rocketTrim.ts) separa las proporciones, los pliegues del papel y la posición del extremo según el artículo.
+
+[![Detalle del modelo de Color Show sin funda](cordon-color-show.webp)](handcolor-show-0.8.webm)
+
 ## Presentación documentada
 
 La ficha o el catálogo ilustrado permite reconocer el artículo y su presentación. Cuando solo se ve la caja, el dibujo de la pieza suelta queda abierto a interpretación. Las letras, los motivos y los materiales del juego se recrean para el modelo 3D.

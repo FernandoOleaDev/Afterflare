@@ -17,7 +17,7 @@ export function checkBatch() {
       return true
     },
   }
-  const batch = new Batch(scene, fx, { play() {} })
+  const batch = new Batch(scene, fx, { play() {}, release() {} })
   const original = Math.random
   let state = 117
   try {

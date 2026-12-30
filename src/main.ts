@@ -622,6 +622,16 @@ rack.ontouchend = (e) => {
   const delta = x0 - e.changedTouches[0].clientX
   if (Math.abs(delta) > 42) move(Math.sign(delta) * count)
 }
+// Let a cold audio device start on the first interaction, including
+// opening the camera menu, before the recorder requests its first block.
+function beginAudio() {
+  if (!game) return
+  game.audio.start()
+  window.removeEventListener('pointerdown', beginAudio, true)
+  window.removeEventListener('keydown', beginAudio, true)
+}
+window.addEventListener('pointerdown', beginAudio, true)
+window.addEventListener('keydown', beginAudio, true)
 document.addEventListener('pointerdown', () => {
   keyboard = false
 })

@@ -68,7 +68,7 @@ export const catalog = [
     1,
     1,
     1.15,
-    'Un crisantemo de trazos dorados. Las puntas se encienden en rojo y rosa antes de caer sobre el horizonte.',
+    'Estela dorada y apertura en rojo y rosa. Al caer, las puntas se rompen en pequeñas chispas blancas que crepitan.',
     'https://www.youtube.com/watch?v=Ca_h6t-eb0c',
   ),
   piece(
@@ -239,7 +239,7 @@ export const catalog = [
     1,
     1,
     1.15,
-    'Estela dorada y silbido que culminan en una esfera de luces verdes, rojas, ámbar y azules.',
+    'Ascenso discreto con estela dorada. La esfera de color termina en un crepitar breve.',
     item('12-rocket-surtido'),
   ),
   piece(

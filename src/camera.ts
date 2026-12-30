@@ -27,8 +27,15 @@ export class CameraRig {
     this.zoom = 1
     this.closeLook.copy(tip)
     const length =
-      (kind === 'chain' ? 0.51 : kind === 'cracker' ? 0.32 : kind === 'spinner' ? 0.44 : 0.42) *
-      Math.max(1, Math.min(1.45, 0.79 / this.eye.aspect))
+      (kind === 'chain'
+        ? 0.51
+        : kind === 'rocket'
+          ? 0.313
+          : kind === 'cracker'
+            ? 0.32
+            : kind === 'spinner'
+              ? 0.44
+              : 0.42) * Math.max(1, Math.min(1.45, 0.79 / this.eye.aspect))
     this.closeEye.set(kind === 'cracker' ? 0.115 : -0.075, length * 0.48, length).add(tip)
     this.eye.position.copy(this.closeEye)
     this.eye.lookAt(tip)

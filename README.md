@@ -1,6 +1,6 @@
 # Afterflare
 
-**[Jugar en el navegador](https://htmlpreview.github.io/?https://raw.githubusercontent.com/FernandoOleaDev/Afterflare/gh-pages/Afterflare.html)** · [Descargar el HTML autónomo](https://github.com/FernandoOleaDev/Afterflare/raw/refs/heads/gh-pages/Afterflare.html) · [Demo de la versión 0.3](docs/Afterflare.webm) · [Color Show en 0.3](docs/Color-Show.webm) · [Piezas y envases](docs/productos.md) · [Referencias](docs/referencias.md) · [Escena y combustión](docs/escena.md) · [Artículos y pruebas](docs/investigacion.md)
+**[Jugar en el navegador](https://htmlpreview.github.io/?https://raw.githubusercontent.com/FernandoOleaDev/Afterflare/gh-pages/Afterflare.html)** · [Descargar el HTML autónomo](https://github.com/FernandoOleaDev/Afterflare/raw/refs/heads/gh-pages/Afterflare.html) · [Color Show](docs/color-show-0.8.webm) · [Roncador](docs/roncador-0.8.webm) · [Piezas y envases](docs/productos.md) · [Referencias](docs/referencias.md) · [Escena y combustión](docs/escena.md) · [Artículos y pruebas](docs/investigacion.md)
 
 Simulador de pirotecnia en WebGL 2. Camina por un barrio mediterráneo, elige entre 43 artículos de nueve familias y prueba el encendido manual o automático. El viento afecta a la llama, el vuelo, el humo y las cenizas. Puedes crear tus propios cohetes en el taller. El navegador sintetiza el sonido estéreo y resuelve campos de calor, llama y humo a distintas escalas. Puedes parar el tiempo y caminar entre las chispas.
 
@@ -10,11 +10,25 @@ Simulador de pirotecnia en WebGL 2. Camina por un barrio mediterráneo, elige en
 
 Descarga [Afterflare.html](https://github.com/FernandoOleaDev/Afterflare/raw/refs/heads/gh-pages/Afterflare.html), guárdalo y ábrelo con doble clic en un navegador con WebGL 2. El escenario, los modelos, las miniaturas y el sonido funcionan sin conexión. Solo las fotos de las tiendas y los enlaces externos necesitan internet.
 
-## Probar la versión 0.7
+## Escuchar el despegue en la versión 0.8
 
-Grabaciones del motor a 1280 × 800 con audio del juego. Hay destellos y sonidos intensos.
+En **Color Show**, pulsa **Espacio**. Primero se oye el chisporroteo de la mecha. El soplido aumenta al levantarse el cohete, se apaga mientras el cuerpo sigue subiendo y la apertura se oye después de ver el destello. Prueba **Roncador** para escuchar el silbido o **Multicolor** para comparar con una apertura más discreta.
 
-[Movimiento del mechero y encendido](docs/mechero-0.7.webm) · [Lanzamiento de seis petardos y dos tracas](docs/strings-0.7.webm) · [Vuelo nocturno de Color Show](docs/rocket-0.7.webm)
+Con **L**, acerca la llama al extremo de la mecha y mantén pulsado. Las chispas siguen la inclinación del cordón a medida que se consume. Para ver la funda de transporte de Color Show o Thunder, abre la pieza en el visor 3D del catálogo.
+
+[![Encendido de Color Show en la calle](docs/mecha-color-show.webp)](docs/handcolor-show-0.8.webm)
+
+Grabaciones de Chrome a 1280 × 800 con el sonido del juego, sin normalizar el volumen. Contienen destellos y sonidos intensos.
+
+| Prueba | Vídeo |
+| --- | --- |
+| Encendido con mechero, de día | [Primer plano y seguimiento](docs/handcolor-show-0.8.webm) |
+| Despegue y apertura, de noche | [Color Show](docs/color-show-0.8.webm) · [Roncador](docs/roncador-0.8.webm) |
+| Comparación con la versión anterior | [Color Show en 0.7](docs/rocket-0.7.webm) · [Mediciones y referencias](docs/investigacion.md#el-sonido-del-despegue) |
+
+## Otras pruebas en la calle
+
+[Mechero en 0.7](docs/mechero-0.7.webm) · [Lanzamiento de seis petardos y dos tracas en 0.7](docs/strings-0.7.webm)
 
 - En **Chen Chins**, ajusta la cantidad con **+** y **−**. Elige **Tirar**, **Montón** o **En fila** y pulsa **Espacio**. Prueba después **Bola Atómica** para comparar la rodadura con el salto de un tubo. Puedes usar hasta ocho petardos del mismo modelo.
 - Selecciona **Traca 20 Chinos**, añade una segunda tira y pulsa **J**. El contador suma los estallidos de las dos. Hay ocho tipos de traca y caben tres del mismo modelo. En Noches de Luz 500, 1500 y 5000 el motor agrupa el efecto en 48, 72 y 104 secciones por tira.
@@ -107,6 +121,7 @@ Con Node.js 24 y npm, instala las dependencias con `npm ci` y arranca Vite con `
 | `npm run browser` | Interacción WebGL en Chrome, origen de cada emisión, contacto de la llama, navegación, control del tiempo, grabación, síntesis estéreo y lectura de densidad de humo con y sin viento |
 | `AFTERFLARE_FLUID=1 npm run browser` | Añade la prueba de continuidad óptica del humo a distintos pasos de tiempo y con dos vientos |
 | `npm run browser -- https://fernandooleadev.github.io/Afterflare/` | Prueba del sitio desplegado |
+| `node scripts/recordings.mjs` | Compara el nivel del despegue con la apertura en tres vídeos guardados. Requiere FFmpeg. |
 | `npm run portable` | Genera `dist/Afterflare.html` con los recursos de juego integrados para abrirlo sin conexión |
 | `npm run icons` | Renderizado de las miniaturas a partir de la geometría 3D |
 

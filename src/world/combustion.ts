@@ -8,12 +8,17 @@ const cords = new WeakMap<T.Object3D, { cord: Cord; run: number }>()
 
 /** Trace the same arc-length parameter used by TubeGeometry and the material.
  * Most cords end at the casing. A chain shares its cord with the entire row. */
-export function fuseTip(prop: T.Object3D, progress: number, out: T.Vector3) {
+export function fuseTip(prop: T.Object3D, progress: number, out: T.Vector3, direction?: T.Vector3) {
   const shape = cords.get(prop)
   if (!shape) return null
   const distance = 1 - T.MathUtils.clamp(progress, 0, 1) * shape.run
   shape.cord.geometry.parameters.path.getPointAt(distance, out)
-  return shape.cord.localToWorld(out)
+  shape.cord.localToWorld(out)
+  if (direction) {
+    shape.cord.geometry.parameters.path.getTangentAt(distance, direction)
+    direction.transformDirection(shape.cord.matrixWorld)
+  }
+  return out
 }
 
 const state = /* glsl */ `
@@ -278,11 +283,22 @@ const char = /* glsl */ `
     localHeat*=.55+porous;
   }
   if(role>=1.&&role<2.1){
-    if(solid<.36)discard;
+    #ifdef AF_ROCKET
+      // The more exposed weave breaks at the edge before its darker core.
+      // Compare against the actual remaining mass in this yarn sample.
+      if(solid<.19+.38*grit)discard;
+    #else
+      if(solid<.36)discard;
+    #endif
     // The undamaged strands darken ahead of the hot core as heat crosses
     // the outer braid. Probe in material space, not in screen coordinates.
     vec4 lead=afSample(afPoint+vec4(0.,0.,0.,.019),afWeave,afIndex);
     float toast=smoothstep(.04,.59,max(lead.r,localHeat)+.21*paperLoss);
+    #ifdef AF_ROCKET
+      vec4 adjacent=afSample(afPoint+vec4(0.,0.,0.,.042),afWeave,afIndex);
+      float singe=smoothstep(.07,.55,adjacent.r+.24*adjacent.b);
+      toast=max(toast,singe*(.29+.51*grit));
+    #endif
     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.039,.015,.007)*(.6+fibre),toast);
   }
   #ifdef AF_FOUNTAIN
@@ -364,6 +380,12 @@ export function makeCombustion(prop: T.Object3D, kind: Kind, shots: number) {
   const geometries = new Set<T.BufferGeometry>()
   const meshes: T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>[] = []
   prop.traverse((node) => {
+    // The showroom has the guard in place. In the street the visible part
+    // starts at the exposed terminal, the same object used by contact tests.
+    if (node.userData.transport) {
+      node.visible = false
+      return
+    }
     if (node instanceof T.Mesh && node.material instanceof T.MeshStandardMaterial && !node.userData.loose)
       meshes.push(node)
   })
@@ -387,6 +409,9 @@ export function makeCombustion(prop: T.Object3D, kind: Kind, shots: number) {
       terminal.quaternion.setFromUnitVectors(axis, yarn.path.getTangentAt(edge, tangent))
     }
   })
+  if (kind === 'rocket' && yarn) fire.wick.setArc(yarn.path.getLength())
+  const shell = prop.children[0]?.userData.rocketShell
+  if (kind === 'rocket' && shell) fire.bounds.fromArray(shell)
   let rod = 0
   for (const mesh of meshes) {
     if (geometries.has(mesh.geometry)) mesh.geometry = mesh.geometry.clone()

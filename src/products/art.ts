@@ -534,25 +534,60 @@ function rocket(g: Pen, p: Product, rand: Rand) {
     for (let j = 0; j < 7; j++)
       bolt(g, rand, 288 + rand() * 415, rand() * 470, rand() * 865, (rand() - 0.5) * 0.81)
     const color = id === 'roncador' ? gold : id === 'thunder' ? '#1a3b6b' : cream
-    word(
-      g,
-      id === 'trueno-rojo' ? 'FLASH ROJO' : p.label.toUpperCase(),
-      500,
-      500,
-      828,
-      156,
-      color,
-      [black, cream],
-      vertical,
-      narrow,
-      0.12,
-    )
+    if (id === 'roncador') {
+      const fill = g.createLinearGradient(-395, 0, 395, 0)
+      fill.addColorStop(0, '#e98242')
+      fill.addColorStop(0.43, '#ffb13c')
+      fill.addColorStop(1, '#ffda48')
+      word(g, 'VOLADOR', 441, 512, 770, 85, fill, [cream, black], vertical, narrow, 0.145)
+      word(g, 'RONCADOR', 544, 499, 844, 91, fill, [cream, black], vertical, narrow, 0.145)
+    } else
+      word(
+        g,
+        id === 'trueno-rojo' ? 'FLASH ROJO' : p.label.toUpperCase(),
+        500,
+        500,
+        828,
+        156,
+        color,
+        [black, cream],
+        vertical,
+        narrow,
+        0.12,
+      )
   } else if (id === 'color-show') {
-    rect(g, gradient(g, ['#8530bc', '#d02a95', '#bc269c', '#ec3c7b']))
-    sparks(g, rand, 438, 315, 166, '#53baff', 42)
-    sparks(g, rand, 579, 661, 143, '#f8cb4f', 32)
-    word(g, 'Color', 492, 393, 317, 214, '#124293', [black, cream], -0.12, script)
-    word(g, 'Show', 483, 659, 301, 202, gold, [black, cream], -0.12, script)
+    rect(g, gradient(g, ['#88236a', '#b82983', '#dc389a', '#ee4392']))
+    for (let i = 0; i < 5; i++) {
+      const y = 12 + i * 48
+      rect(g, '#3708305e', 0, y, 1000, 8)
+      rect(g, '#50032233', 0, y + 8, 1000, 12)
+      rect(g, '#ffbde137', 0, y + 34, 1000, 4)
+    }
+    const palette = ['#213985', '#2b9fbb', '#91bb24', '#ffd740', '#fa782e', '#bb1f61']
+    for (const [x, y] of [
+      [420, 355],
+      [559, 779],
+    ]) {
+      for (let j = 0; j < 21; j++) {
+        const a = (tau * j) / 21
+        for (let k = 1; k < 5; k++)
+          oval(
+            g,
+            palette[(j * 5 + k) % palette.length],
+            x + Math.cos(a) * k * 17,
+            y + Math.sin(a) * k * 42,
+            2 + k,
+            4 + k * 3,
+          )
+      }
+    }
+    // word() rotates the canvas and scales the text in glyph coordinates.
+    const paint = g.createLinearGradient(-177, 0, 177, 0)
+    palette.forEach((v, i) => paint.addColorStop(i / (palette.length - 1), v))
+    word(g, 'Color', 451, 568, 515, 93, paint, [cream, black], vertical, script, 0.08)
+    word(g, 'Show', 544, 578, 491, 96, paint, [cream, black], vertical, script, 0.08)
+    word(g, 'AFTERFLARE', 493, 141, 127, 33, cream, [black], 0, narrow)
+    star(g, 493, 91, 17, '#ffd847')
   } else if (id === 'volador' || id === 'carcajada') {
     const rainbow = ['#e42835', '#f79419', '#f7da2d', '#41ac86', '#137ddd', '#882675']
     for (let i = 0; i < 6; i++) {

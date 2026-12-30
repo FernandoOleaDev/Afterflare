@@ -1,3 +1,4 @@
+import { checkAcoustics } from './acoustics.mjs'
 import { origins } from './origins.mjs'
 import { chromium } from 'playwright'
 import { strict as assert } from 'node:assert'
@@ -270,6 +271,7 @@ try {
   )
   if (!remote) {
     await origins(page)
+    console.log('Rocket mix', await page.evaluate(checkAcoustics))
     console.log(
       'Batch ignition and contacts',
       await page.evaluate(async () => (await import('/scripts/batch.mjs')).checkBatch()),
@@ -315,12 +317,13 @@ try {
       sound.play('fuse', a, 0.8)
       sound.play('bang', a, 1.2, 0.51)
       sound.play('paper', a, 0.42, 1.86)
-      sound.play('launch', b, 1, 2.1)
-      sound.play('scream', b, 1, 2.1)
+      for (let j = 0; j < 12; j++)
+        sound.play('motor', { ...b, y: 8 + j }, Math.min(1, 0.055 + j * 0.42), 2.1 + j * 0.075, 'roncador')
       sound.play('boom', b, 1, 3.25)
       for (let i = 0; i < 5; i++) sound.play('crackle', b, 0.5, 3.75 + i * 0.076)
       for (let i = 0; i < 6; i++) sound.play('hiss', a, 0.8, 5.6 + i * 0.4)
-      sound.play('laugh', b, 0.98, 8.4)
+      for (let j = 0; j < 12; j++)
+        sound.play('motor', { ...b, y: 8 + j }, Math.min(1, 0.055 + j * 0.42), 8.4 + j * 0.075, 'carcajada')
       sound.play('boom', b, 1, 9.52)
       window.AudioContext = original
       const buf = await ctx.startRendering()

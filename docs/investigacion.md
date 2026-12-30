@@ -1,6 +1,6 @@
 # De los artículos al simulador
 
-Afterflare 0.7 combina modelos numéricos de gráficos interactivos y decisiones de dirección artística. El objetivo es que un cambio en el entorno tenga consecuencias observables durante una partida. Los datos del [catálogo visual](referencias.md) sirven para reconocer una familia y su efecto. Los parámetros internos son de juego. No se estiman composiciones, masas de carga, montajes, presiones de explosión ni distancias de seguridad.
+Afterflare 0.8 combina modelos numéricos de gráficos interactivos y decisiones de dirección artística. El objetivo es que un cambio en el entorno tenga consecuencias observables durante una partida. Los datos del [catálogo visual](referencias.md) sirven para reconocer una familia y su efecto. Los parámetros internos son de juego. No se estiman composiciones, masas de carga, montajes, presiones de explosión ni distancias de seguridad.
 
 ## Calor, desgaste y desprendimiento
 
@@ -42,13 +42,36 @@ El [ejercicio de fuegos artificiales de la Universidad de Friburgo](https://cg.i
 
 La [prueba de las fuentes](../scripts/origins.mjs) compara por separado la geometría y los puntos entregados al fluido. La [prueba del volumen](../scripts/flow.mjs) mide el campo después del transporte y comprueba la continuidad al recentrarlo. Una coordenada de emisión correcta no garantiza por sí sola el aspecto, el ritmo ni la dispersión de una nube real.
 
-## Comprobaciones de la versión 0.7
+## El sonido del despegue
+
+La salida de Color Show en 0.7 incluía el golpe de un tubo de batería. El nivel del despegue llegaba a superar el de la apertura. En 0.8 la boquilla emite un soplido de banda variable y pierde intensidad con la distancia. El golpe se reserva para la apertura en el cielo. [La prueba de vuelo](../scripts/flight.mjs) comprueba los nueve modelos con tres pasos temporales distintos. Verifica el arranque en reposo, el origen de la estela, el apagado del motor y una sola apertura posterior en altura. Los primeros destellos de una batería siguen un camino distinto.
+
+Tomamos de [Animating Fire with Sound, Stanford](https://graphics.stanford.edu/~djames/publication/etc/) la idea de separar las variaciones lentas que provienen de la simulación del detalle a frecuencia de audio. Aquí el consumo de fibras modula la mecha y el estado del vuelo modula el motor. Los detalles rápidos se sintetizan en Web Audio. Las reflexiones cercanas usan las superficies del escenario y la cola lejana se reparte en grupos de ecos difusos.
+
+Las grabaciones de campo sirven de referencia auditiva y espectral. Se escucharon el soplido de [ReadeOnly](https://freesound.org/people/ReadeOnly/sounds/186956/), el encendido de [derplayer](https://freesound.org/people/derplayer/sounds/587173/), los silbidos de [Rudmer_Rotteveel](https://freesound.org/people/Rudmer_Rotteveel/sounds/336008/) y [ReadeOnly](https://freesound.org/people/ReadeOnly/sounds/186933/) y los estampidos [a distancia](https://freesound.org/people/dobroide/sounds/5560/) y [con eco](https://freesound.org/people/dobroide/sounds/99200/) de dobroide. El juego y las demos solo contienen audio generado por el programa.
+
+### Comparación de grabaciones
+
+Para cada tramo se busca la ventana de mayor energía en la pista de audio. Se mezcla a mono a 24 kHz y se aplica una ventana de Hann de 1.024 muestras cada 5 ms. La diferencia en dB se calcula dentro de la misma toma. Los tiempos se cuentan desde el primer bloque de audio.
+
+| Toma | Máximo de salida | Máximo de apertura | Salida respecto a apertura |
+| --- | ---: | ---: | ---: |
+| [Color Show 0.7](rocket-0.7.webm) | 1,221 s | 4,341 s | +0,17 dB |
+| [Color Show 0.8](color-show-0.8.webm) | 2,216 s | 4,996 s | −11,27 dB |
+| [Roncador 0.8](roncador-0.8.webm) | 1,941 s | 4,331 s | −12,25 dB |
+| [Grabación de campo de Kolezan](https://freesound.org/people/Kolezan/sounds/132043/) | 0,561 s | 2,676 s | −14,42 dB |
+
+La grabación de Kolezan es de otro cohete, en otro lugar y con otro micrófono. Sirve para comparar el contraste entre el primer soplido y el estallido. Las cifras dependen de la cámara, la toma aleatoria y la compresión. No representan niveles de presión sonora reales.
+
+Con Node y FFmpeg, `node scripts/recordings.mjs` reproduce la comparación de los tres vídeos del repositorio. La [prueba de audio](../scripts/acoustics.mjs) usa otra trayectoria, fija, con 12 actualizaciones de una fuente móvil a 48 kHz. Comprueba el ataque, la continuidad del soplido, la diferencia espectral, la caída durante el ascenso por inercia, la ausencia de saturación y la liberación de las voces.
+
+## Comprobaciones de la versión 0.8
 
 [Physically Based Modeling and Animation of Fire](https://graphics.stanford.edu/~henrik/papers/fire/) estudia la evolución de los gases y el frente de llama. En el [mechero del juego](../src/world/flame.ts) el campo local se desplaza en sentido contrario al movimiento de la boquilla. El gas recién emitido sigue a la fuente mientras la zona caliente conserva parte de su movimiento. La [prueba de movimiento](../scripts/hand.mjs) invierte el sentido de desplazamiento a 30, 60 y 120 fotogramas por segundo y comprueba la recuperación al parar. La implementación de juego conserva un campo térmico simplificado.
 
-Resultados en Chrome con WebGL 2 y GPU del Mac el 30 de diciembre de 2026.
+Resultados en Chrome con WebGL 2 y GPU del Mac el 31 de diciembre de 2026.
 
-- [Bocas y mechas](../scripts/origins.mjs). Se compararon 43 artículos en 86 poses, con 1.323 muestras de emisión y 1.032 posiciones de salida. Se midió la coincidencia entre geometría y coordenadas del fluido.
+- [Bocas y mechas](../scripts/origins.mjs). Se compararon 43 artículos en 86 poses, con 252 comprobaciones del extremo móvil, 1.230 muestras de emisión y 1.032 posiciones de salida. Se midió la coincidencia entre geometría y coordenadas del fluido.
 - [Humo y estelas](../scripts/flow.mjs). Durante el arranque del bote, como mínimo el 99,94 % de la opacidad visible medida pertenecía a la región conectada con el orificio. Se repitió la escena en calma y con viento, a pasos de 8,33 y 116 ms. La máscara de dos estelas mostró continuidad en las 450 filas examinadas y una anchura máxima de 15 píxeles por estela en la imagen de prueba de 256 × 512. Es una medición de pantalla que depende del umbral y del encuadre.
 - [Lanzamiento en grupo](../scripts/batch.mjs). Se comprobaron ocho Chen Chins, seis bolas, seis Terminators, tres tracas de 20 y dos de 48 grupos. Se verificaron la ubicación, la separación inicial de las tracas, el número de eventos, el contador y la finalización.
 - [Materiales](../scripts/thermal.mjs). Los ensayos de las tres fuentes siguen el contacto térmico entre tapa, envoltura y cartón, el desprendimiento de papel y la deformación final. Los recortes que quedan fuera del cuerpo y los residuos granulares usan sistemas distintos.

@@ -24,6 +24,8 @@ class Unit {
   readonly body: Toss
   chain?: readonly ChainUnit[]
   delay = 0
+  soundDue = 0
+  tag = 0
   started = false
   spent = false
   constructor(
@@ -148,6 +150,8 @@ export class Batch {
     for (let i = 0; i < count; i++) {
       const unit = this.pieces[i]
       unit.mesh.visible = true
+      unit.tag = i + 1
+      unit.soundDue = 0
       unit.material.reset()
       unit.spent = unit.started = false
       unit.chain = undefined
@@ -233,17 +237,21 @@ export class Batch {
       if (!u.started) {
         u.started = true
         u.material.light(false)
-        this.audio.play('fuse', fuseTip(u.prop, 0, u.point) ?? this.origin, 0.48 / Math.sqrt(this.count))
       }
       const fraction = u.material.consume(dt, wind.length())
       const point = fuseTip(u.prop, fraction, u.point)
       if (point) {
         const heat = 0.39 + u.material.wick.flux * 0.41
+        if (this.elapsed >= u.soundDue) {
+          this.audio.play('fuse', point, heat / Math.sqrt(this.count), 0, u.product.id, u.tag)
+          u.soundDue = this.elapsed + 0.063
+        }
         this.fx.smoulder(point, dt, heat, true)
         u.flame.burn(point, 0.027 + 0.01 * heat, dt, wind, heat)
       }
       if (!u.material.wick.end) continue
       u.flame.off()
+      this.audio.release('fuse', u.tag)
       if (!chain) this.afterglow = 1.3
       u.material.activate()
       u.spent = u.body.spent = true

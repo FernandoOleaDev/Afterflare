@@ -40,9 +40,11 @@ export class Ignition {
       this.audio.start()
       this.audio.play('click', this.eye.position, 0.64)
     }
+    if (!pressed && this.pressed) this.audio.release('flame')
     this.pressed = pressed
   }
   reset() {
+    if (this.pressed) this.audio.release('flame')
     this.pressed = false
     this.heat = 0
     this.next = 0
@@ -75,7 +77,7 @@ export class Ignition {
       glow.position.z += 0.029
       glow.intensity = 0.003 + 0.012 * accuracy
       if (this.clock >= this.next) {
-        this.audio.play('flame', this.flameAt, 0.45)
+        this.audio.play('flame', this.flameAt, 0.34 * this.fire.brightness)
         this.next = this.clock + 0.153
       }
     } else {

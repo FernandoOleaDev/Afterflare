@@ -40,6 +40,35 @@ for (const manual of [true, false]) {
     assert.ok(time > 0.75 && time < 3)
   }
 }
+// A camera change cannot change how the same rocket cord burns.
+// Run identical fibres twice and compare every integration step.
+function travel(length, manual) {
+  let seed = 501
+  const rng = Math.random
+  try {
+    Math.random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296
+    const wick = new Textile()
+    wick.setArc(length)
+    wick.reset()
+    wick.light(manual)
+    const trace = []
+    while (!wick.end && trace.length < 300) {
+      wick.step(1 / 60, 1)
+      trace.push(wick.flux)
+    }
+    assert.ok(wick.end && trace.length > 48)
+    const middle = trace.slice(10, -10)
+    assert.ok(middle.every(Number.isFinite))
+    assert.ok(middle.filter((f) => f > 0.98).length < middle.length / 5, 'heat flux clipped')
+    assert.ok(Math.max(...middle) - Math.min(...middle) > 0.095, 'constant wick flux')
+    return trace
+  } finally {
+    Math.random = rng
+  }
+}
+const brief = travel(0.033, false)
+assert.deepEqual(brief, travel(0.033, true))
+assert.ok(travel(0.075, false).length > brief.length * 1.25)
 let pieces = 0
 function shed(u, v, energy, count) {
   assert.ok(u >= 0 && u <= 1 && v >= 0 && v <= 1 && Number.isFinite(energy) && energy >= 0)

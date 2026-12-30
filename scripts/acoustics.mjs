@@ -1,0 +1,113 @@
+// Self-contained so Playwright can serialize this function into the dev page.
+// Render a moving rocket without its fuse, then a single isolated aerial report.
+export async function checkAcoustics() {
+  const { StreetAudio } = await import('/src/audio.ts')
+  const hz = 48000,
+    lift = 0.1,
+    report = 2.4
+  const original = window.AudioContext,
+    random = Math.random
+  const active = new Set()
+  const check = (ok, message) => {
+    if (!ok) throw new Error('Rocket audio: ' + message)
+  }
+  let ctx,
+    seed = 0x7af23f19,
+    voices = 0
+  // Count sources on the Web Audio graph, independently of the mixer's registry.
+  class Recorder extends OfflineAudioContext {
+    constructor() {
+      super(2, 10 * hz, hz)
+      ctx = this
+    }
+    resume() {
+      return Promise.resolve()
+    }
+    createBufferSource() {
+      const node = super.createBufferSource()
+      voices++
+      active.add(node)
+      node.addEventListener('ended', () => active.delete(node), { once: true })
+      return node
+    }
+  }
+  try {
+    window.AudioContext = Recorder
+    Math.random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296
+    const engine = new StreetAudio()
+    engine.start()
+    let sustained
+    for (let i = 0; i < 12; i++) {
+      const u = i / 11
+      const position = { x: -1.6 + 4 * u, y: 0.21 + 12 * u * u, z: -4.6 }
+      const level = [0.055, 0.64, 1, 1, 1, 1, 1, 1, 1, 0.94, 0.63, 0.16][i]
+      engine.play('motor', position, level, lift + i * 0.075, 'color-show')
+      if (!i) sustained = voices
+      check(voices === sustained, 'the motor restarted during flight')
+    }
+    // The default listener is 1.65 above the ground.
+    engine.play('boom', { x: 0, y: 36.65, z: 0 }, 1, report, 'color-show')
+  } finally {
+    Math.random = random
+    window.AudioContext = original
+  }
+  const buffer = await ctx.startRendering()
+  const stereo = [buffer.getChannelData(0), buffer.getChannelData(1)]
+  const db = (a, b) => 20 * Math.log10(Math.max(1e-12, a) / Math.max(1e-12, b))
+  // Differencing weights higher frequencies more strongly. Normalize by
+  // broadband RMS to compare spectral brightness independently of volume.
+  function windowStats(from, to) {
+    const start = Math.round(hz * from),
+      end = Math.round(hz * to)
+    let energy = 0,
+      edges = 0,
+      peak = 0
+    for (const channel of stereo)
+      for (let i = start; i < end; i++) {
+        const x = channel[i]
+        energy += x * x
+        edges += (x - (channel[i - 1] ?? 0)) ** 2
+        peak = Math.max(peak, Math.abs(x))
+      }
+    return {
+      rms: Math.sqrt(energy / (2 * (end - start))),
+      brightness: Math.sqrt(edges / Math.max(1e-20, energy)),
+      peak,
+    }
+  }
+  function windows(from, to, length, step) {
+    const out = []
+    for (let i = from; i + length <= to; i += step) out.push(windowStats(i, i + length).rms)
+    return out.sort((a, b) => a - b)
+  }
+  const motor = windowStats(lift + 0.18, lift + 0.81),
+    burst = windowStats(report + 0.1, report + 0.38)
+  const m = windows(lift, lift + 1.15, 0.043, 0.005).at(-1)
+  const b = windows(report, report + 0.75, 0.043, 0.005).at(-1)
+  const rolling = windows(lift + 0.2, lift + 0.81, 0.015, 0.005)
+  const peak = windowStats(0, buffer.duration).peak
+  const metrics = {
+    motorRms: motor.rms,
+    burstRms: burst.rms,
+    peak,
+    liftVsReportDb: db(m, b),
+    brightnessDifferenceDb: db(motor.brightness, burst.brightness),
+    minimumVsMedianDb: db(rolling[0], rolling[Math.floor(rolling.length / 2)]),
+    onsetDb: db(windowStats(lift, lift + 0.06).rms, motor.rms),
+    coastDb: db(windowStats(1.7, 2.3).rms, motor.rms),
+    tailRms: windowStats(9, 10).rms,
+    voices,
+  }
+  const requireMix = (ok, what) => check(ok, what + ' ' + JSON.stringify(metrics))
+  requireMix(peak < 1 && peak > 0.01 && m > 0.0001, 'clipping or silent output')
+  requireMix(metrics.minimumVsMedianDb > -11, 'hole in moving source')
+  requireMix(metrics.liftVsReportDb < -6, 'takeoff sounds like a report')
+  requireMix(metrics.brightnessDifferenceDb > 6, 'motor lost its bright hiss')
+  requireMix(metrics.onsetDb < -14, 'impulsive attack at ignition')
+  requireMix(metrics.coastDb < -12, 'motor did not decay')
+  requireMix(metrics.tailRms < 1e-6, 'unreleased tail')
+  // Some engines deliver ended in a task after the rendering promise.
+  for (let i = 0; i < 20 && active.size; i++) await new Promise((resolve) => setTimeout(resolve, 10))
+  check(voices > 1 && active.size === 0, active.size + ' source(s) left playing')
+  return metrics
+}

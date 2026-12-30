@@ -1,6 +1,6 @@
 # La calle y los efectos de Afterflare
 
-**Versión 0.7.0** · [Volver al proyecto](../README.md)
+**Versión 0.8.0** · [Volver al proyecto](../README.md)
 
 El barrio del Olivo es un escenario ficticio que Afterflare construye en el navegador. La calzada, las casas, los árboles, los artículos y los restos comparten un sistema de coordenadas 3D. Al caminar junto a una tienda cambia lo que se ve tras el cristal. Al subir con un cohete aparecen las cubiertas, el campanario y las laderas que antes tapaban las fachadas.
 
@@ -61,6 +61,10 @@ La transición entre noche y día mezcla la luz direccional, la luz del cielo y 
 
 [La mecha](../src/products.ts) sigue una curva tridimensional. El tejido combina relieve helicoidal, hebras cruzadas, tinte irregular y fibras sueltas. El [modelo térmico](../src/world/thermal.ts) separa 112 posiciones longitudinales y 12 hebras. El calor avanza a lo largo de cada hebra y pasa a las contiguas. La posición del frente determina dónde aparecen la llama, las chispas y el humo. Los [remates de papel](../src/products/paper.ts) siguen la curva al acortarse el cordón.
 
+En los nueve cohetes, la longitud de la curva expuesta cambia la escala del cálculo térmico. Dos encendidos de la misma fibra en el mismo estado avanzan igual en vista manual y automática. La densidad varía por secciones y por hebra. La masa que se pierde durante cada paso alimenta el brillo y el siseo. La tangente local del cordón orienta la primera salida de chispas y humo. A continuación los transportan el integrador de partículas y la rejilla de fluido.
+
+![Primer plano del cordón de Color Show aislado en el visor de prueba](cordon-color-show.webp)
+
 ![Frente de la mecha visto en pausa y con zoom](mecha.webp)
 
 [La superficie del artículo](../src/world/material.ts) se representa mediante una lámina de 112 × 88 celdas. La tapa de una batería dispone de otra rejilla de 112 × 112. En pasos de 1/96 s se actualizan por separado el calor, la humedad, el papel sin consumir, el carbón y la cantidad de material que sigue unido. El grosor local, los vecinos calientes y la dirección del aire influyen en la evolución. El calor puede seguir propagándose después de terminar la emisión.
@@ -88,7 +92,7 @@ El [laboratorio](../src/grains/lab.ts) busca máximos locales de actividad. Hast
 ## Movimiento y familias de efectos
 
 - **Petardos.** El [grupo](../src/batch.ts) dispone de hasta ocho [cuerpos](../src/fx/toss.ts) con dos masas por tubo o extremos coincidentes para la esfera. En subpasos de hasta 1/180 s actúan gravedad, arrastre y fricción. Cinco iteraciones de restricciones corrigen separaciones y contactos. Los extremos del tubo reciben impulsos distintos y eso cambia el giro. Al perder una pieza, las cercanas pueden saltar. Cada curva de mecha, su punto caliente, su humo y su sonido se transforman con el cuerpo que se mueve. La fila y el montón se dejan asentar antes de encenderlos.
-- **Cohetes, candelas y baterías.** [El vuelo](../src/fx/flight.ts) depende de la velocidad relativa al aire, la resistencia, la gravedad y pequeñas variaciones de dirección. La fase de ascenso determina cuándo se abre la copa. Las baterías combinan un ritmo propio con variaciones entre disparos. Cada salida calienta la zona de la tapa correspondiente a su boca.
+- **Cohetes, candelas y baterías.** [El vuelo](../src/fx/flight.ts) depende de la velocidad relativa al aire, la resistencia, la gravedad y pequeñas variaciones de dirección. Cada cohete individual arranca en reposo. El mismo valor de empuje gobierna la aceleración, [el chorro](../src/fx/motor.ts), el calor que llega al borde de la envoltura y el sonido de la boquilla móvil. El primer soplido carece del golpe y el destello radial de las baterías. El motor se extingue y el cohete conserva su velocidad. La pérdida de velocidad ascendente determina cuándo se abre la copa. Las baterías combinan un ritmo propio con variaciones entre disparos. Cada salida calienta la zona de la tapa correspondiente a su boca.
 - **Alas y discos.** El giro, la inclinación y la pérdida de sustentación modifican la posición y la orientación del cuerpo. Las alas pueden elevarse, volcar, caer y volver a apoyarse. El disco terrestre gira y se desliza sobre el plano de contacto.
 - **Tracas.** [Cada eslabón](../src/fx/chain.ts) tiene un cuerpo móvil. La señal recorre los enlaces en orden mientras cada pieza puede desplazarse, girar, rebotar o recibir un impulso de otra. La posición actual del cuerpo determina dónde se produce su efecto y dónde se oye. La [cuerda en zigzag](../src/products/garland.ts) se apoya en nudos y extremos medidos en los modelos. Los enlaces pueden romperse. Al desaparecer cada cilindro, cinco fragmentos conservan parte de su velocidad. El mapa de sombras acompaña el centro del conjunto, incluida la fase de caída de los restos.
 - **Bengalas, fuentes y humo.** Las cinco varillas de las bengalas tienen frentes independientes. En las fuentes y los botes de humo, la emisión sostenida aporta calor cerca de la salida. El resto del recubrimiento responde al calor que recibe de las zonas vecinas.
@@ -129,11 +133,13 @@ La [estela de cada cohete](../src/fluid/wake.ts) mantiene una línea de elemento
 
 [Web Audio](../src/audio.ts) sintetiza los transitorios, el ruido filtrado, los tonos, las crepitaciones y las colas graves. El clic del mechero, la llama, la mecha y los impactos de papel tienen voces distintas. Para evitar que una lluvia de fragmentos sature la mezcla, se selecciona un contacto destacado en cada intervalo breve.
 
+[Las fuentes procedurales](../src/acoustics/textures.ts) combinan bandas de ruido, resonancias variables y grupos de impulsos breves. El motor usa una voz continua y recibe nuevas posiciones desde el integrador. La voz se apaga si cesan las actualizaciones. El crepitar de las puntas de Color Show parte de la posición de las estrellas al fragmentarse. En los lanzamientos en grupo, cada mecha tiene su propio canal de control.
+
 La cámara actúa como oyente. En cada emisión se calculan distancia, retardo, panorámica y pérdida de agudos. En las fuentes direccionales, el oído más alejado recibe una señal algo más tardía y filtrada. El silbido en movimiento cambia de tono según la variación de distancia entre emisiones.
 
 Las primeras reflexiones reutilizan la misma señal que el sonido directo. Las fachadas tienen una extensión limitada y el retorno se debilita por encima de los aleros. En los estallidos también intervienen el pavimento y el extremo de la calle. Una respuesta estéreo generada para la sesión aporta la reverberación tardía mediante convolución. El modelo aproxima el espacio acústico sin calcular la propagación entre cada balcón, hoja y ventana.
 
-La pausa suspende el contexto de audio. El cambio de velocidad modifica el tono y la duración de las voces nuevas. Las que ya habían empezado conservan su programación. [La grabadora](../src/record.ts) solicita el lienzo WebGL a 30 fotogramas por segundo y añade la mezcla interna disponible. No solicita acceso al micrófono, la cámara ni el escritorio. El archivo se guarda localmente como WebM o MP4 según los formatos que admita MediaRecorder.
+La pausa suspende el contexto de audio. El cambio de velocidad modifica el tono y la duración de las voces nuevas. El motor, el siseo y el silbido reciben los cambios de velocidad en la siguiente actualización. Los impactos que ya se han emitido conservan su programación. [La grabadora](../src/record.ts) solicita el lienzo WebGL a 30 fotogramas por segundo y añade la mezcla interna disponible. No solicita acceso al micrófono, la cámara ni el escritorio. El archivo se guarda localmente como WebM o MP4 según los formatos que admita MediaRecorder.
 
 ## Rendimiento, límites y comprobaciones
 

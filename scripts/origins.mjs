@@ -110,6 +110,12 @@ export async function checkOrigins() {
       fx.clear()
     }
     const primary = sites.world(new Vector3())
+    if (kind === 'rocket') {
+      near(fuseTip(prop, 1, new Vector3()), primary, 'terminal at nozzle')
+      prop.traverse((o) => {
+        if (o.userData.transport) assertOrigin(!o.visible, 'transport cover still on')
+      })
+    }
     const ports = shotPorts(prop, kind)
     const single = id === 'amazon'
     const rimmed = single || ['smoke', 'fountain', 'roman', 'rocket'].includes(kind)

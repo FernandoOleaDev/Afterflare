@@ -92,7 +92,7 @@ export class SurfaceFire {
       ROWS,
       kind !== 'spinner' && kind !== 'chain',
       this.backing,
-      0,
+      kind === 'rocket' ? 0.044 : 0,
       kind === 'fountain' ? 'sleeve' : 'free',
     )
     // The rigid collar conducts heat away from the paper on the can.
@@ -227,7 +227,8 @@ export class SurfaceFire {
       const low = this.kind === 'spinner' || this.kind === 'rocket'
       const x = this.kind === 'spinner' ? 0.5 : angle
       this.origin.set(x, low ? 0.06 : 0.97)
-      this.heatSkin(x, this.origin.y, 7, 1.58)
+      if (this.kind === 'rocket') this.heatSkin(x, 0.012, 3, 0.46)
+      else this.heatSkin(x, this.origin.y, 7, 1.58)
     }
   }
   // Recover 3D emission positions from the very same UV chart as the shader.
@@ -338,7 +339,8 @@ export class SurfaceFire {
     this.paper.write(this.pixels, 0)
     lining.write(this.pixels, LINING)
   }
-  step(dt: number, wind: T.Vector3, emitting: boolean, shed: Shed) {
+  step(dt: number, wind: T.Vector3, output: boolean | number, shed: Shed) {
+    const emitting = !!output
     if (!this.fuelled) return
     this.clock += dt
     this.shed = shed
@@ -354,7 +356,11 @@ export class SurfaceFire {
       if (emitting && ['smoke', 'spinner', 'rocket'].includes(this.kind)) {
         const u = this.kind === 'spinner' ? 0.5 + Math.random() * 0.09 : Math.random()
         if (this.cap) this.lid.heat(0.5, 0.5, this.kind === 'smoke' ? 4 : 7, dt * 19)
-        else this.heatSkin(u, this.origin.y, 5, dt * 34)
+        else if (this.kind === 'rocket') {
+          // Only the part folded round the mouth receives energy from
+          // the jet. The sleeve cools independently during coast.
+          this.heatSkin(u, 0.012, 3, dt * 11 * Number(output))
+        } else this.heatSkin(u, this.origin.y, 5, dt * 34)
       }
       if (this.paper.active) {
         this.paper.step(dt, x, z, this.release)

@@ -17,7 +17,7 @@ function seed(value) {
 const quiet = new Vector3()
 const anchor = new Vector3(0, 0, -24)
 const events = []
-const fx = new Fireworks(new Scene(), (name, at) => events.push({ name, at, time: fx.elapsed }))
+const fx = new Fireworks(new Scene(), (name, at, gain) => events.push({ name, at, gain, time: fx.elapsed }))
 const screens = ['home', 'follow', 'orbit'].flatMap((mode) =>
   [16 / 9, 390 / 844].map((aspect) => {
     const rig = new CameraRig(() => {})
@@ -66,6 +66,92 @@ function fly(key, wind) {
 }
 
 try {
+  // Test actual motor, plume and audio dispatch even when several time
+  // steps elapse before a frame. A ground flash and a remote sky report
+  // are intentionally separate assertions.
+  const rockets = catalog.filter((p) => p.kind === 'rocket')
+  let flights = 0
+  for (const p of rockets) {
+    for (const frame of [1 / 120, 1 / 60, 0.086]) {
+      seed(311 + flights++)
+      const wind = new Vector3(2.1, 0, -1.7)
+      const origin = anchor.clone().setY(0.36)
+      const cloud = []
+      fx.volume = {
+        inject(x, y, z, vx, vy, vz, radius, growth, life, opacity, tint, trail) {
+          if (fx.inFlight) cloud.push({ at: new Vector3(x, y, z), radius, trail, vy })
+          return true
+        },
+      }
+      begin(p, origin)
+      for (let elapsed = 0; elapsed < 8 && fx.inFlight; elapsed += frame) {
+        fx.update(frame, wind, false)
+        if (!fx.inFlight) break
+        assert.ok(fx.emitter.distanceTo(fx.exhaust) < 1e-6, p.id + ' nozzle')
+        if (fx.elapsed <= 0.025) assert.ok(fx.emitter.distanceTo(origin) < 1e-7, p.id + ' starts at rest')
+        assert.ok(fx.flash < 0.09 && (!fx.flash || fx.flashRadius < 0.21), p.id + ' ground flash')
+        if (fx.elapsed < 0.074)
+          assert.ok(
+            fx.embers.every((s) => s.fixed || (s.vy < 0 && Math.hypot(s.vx, s.vz) < 0.5)),
+            p.id + ' ground spray',
+          )
+        if (fx.elapsed > 0.15 && fx.elapsed < 0.5) assert.equal(fx.motorOutput, 1)
+        if (fx.elapsed > 1) assert.equal(fx.motorOutput, 0)
+        assert.equal(fx.crownRadius, 0)
+      }
+      const motor = events.filter((s) => s.name === 'motor')
+      assert.ok(motor.length >= 10 && motor.length <= 14, p.id + ' motor cadence')
+      assert.ok(motor[0].at.distanceTo(origin) < 1e-6 && motor[0].gain < 0.1, p.id + ' first sound')
+      assert.ok(
+        motor.every((s, i) => s.gain > 0 && s.gain <= 1 && (!i || s.at.y >= motor[i - 1].at.y)),
+        p.id + ' moving sound',
+      )
+      assert.ok(
+        motor.every((s, i) => Math.abs(i * 0.075 - s.time) < 1 / 60 + 0.00001),
+        p.id + ' timing',
+      )
+      assert.ok(
+        Math.max(...motor.map((s) => s.gain)) > 0.9 && motor.at(-1).gain < 0.43 && motor.at(-1).at.y > 5,
+        p.id + ' gain',
+      )
+      assert.ok(cloud[0].at.distanceTo(origin) < 1e-6 && cloud.length > 20, p.id + ' first smoke')
+      assert.ok(
+        cloud.every((s) => s.radius < 0.025 && s.trail === 0 && s.vy < 0),
+        p.id + ' detached smoke',
+      )
+      assert.equal(events.filter((s) => ['launch', 'bang', 'scream', 'laugh'].includes(s.name)).length, 0, p.id)
+      if (p.id === 'volador' || p.id === 'color-show') {
+        const tails = fx.embers.filter((s) => s.whiteFlick)
+        assert.ok(
+          tails.length > (p.id === 'color-show' ? 45 : 8) && tails.every((s) => s.split && s.aerial),
+          p.id + ' missing white tips',
+        )
+        const flashes = new Set()
+        for (let t = 0; t < 2.4; t += 0.05) {
+          fx.update(0.05, wind, false)
+          for (const f of fx.lights) if (f.tint[1] > 0.9 && f.tint[2] > 0.8) flashes.add(f)
+        }
+        assert.equal(flashes.size, tails.length, 'each white tip should flash once')
+        const matches = (at, s) => at.x === s.x && at.y === s.y && at.z === s.z
+        for (const s of tails)
+          assert.ok(
+            [...flashes].some((f) => matches(f.position, s)),
+            p.id + ' white tip detached',
+          )
+        const crackles = events.filter((s) => s.name === 'crackle')
+        assert.ok(crackles.length > 2 && crackles.length < 16, p.id + ' crackle clusters')
+        for (const e of crackles)
+          assert.ok(e.gain < 0.4 && tails.some((s) => matches(e.at, s)), p.id + ' crackle position or level')
+      }
+      const reports = events.filter((s) => s.name === 'boom')
+      assert.ok(
+        !fx.inFlight && reports.length === 1 && reports[0].at.y > 15 && reports[0].time > motor.at(-1).time,
+        p.id + ' sky opening',
+      )
+    }
+  }
+  fx.volume = undefined
+  console.log('Rocket liftoff: low light, directed gas, moving sound, single aerial event OK.', flights)
   const east = fly(234, new Vector3(3, 0, 0))
   const west = fly(234, new Vector3(-3, 0, 0))
   assert.ok(east.x - west.x > 1)

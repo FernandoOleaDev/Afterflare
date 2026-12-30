@@ -6,7 +6,7 @@ const tau = PI * 2
 // The centreline remains the sole TubeGeometry and the source of the moving
 // contact point. Follow its parallel-transport frame around the bends, keeping
 // UV.x equal to normalized arc length on every strand, even loose surface lint.
-export function braid(path: T.CatmullRomCurve3, width: number) {
+export function braid(path: T.CatmullRomCurve3, width: number, stock?: string) {
   const pitch = path.getLength() / (6.4 * width)
   const steps = Math.min(446, Math.ceil(pitch * 81))
   const core = new T.TubeGeometry(path, steps, width, 18)
@@ -22,11 +22,11 @@ export function braid(path: T.CatmullRomCurve3, width: number) {
 
   let state = 13062
   const rand = () => (state = (Math.imul(state, 1664525) + 1013904223) >>> 0) / 4294967296
-  const lanes = 5,
-    threads = 5,
+  const lanes = stock ? 7 : 5,
+    threads = stock ? 3 : 5,
     facets = 5
   const track = tau / lanes
-  const hairs = Math.round(pitch * 169)
+  const hairs = Math.round(pitch * (stock ? 67 : 169))
   const segments = 8
   const rows = 2 * lanes * threads
   const size = rows * (steps + 1) * (facets + 1) + hairs * (segments + 1) * 2
@@ -71,7 +71,8 @@ export function braid(path: T.CatmullRomCurve3, width: number) {
     for (let lane = 0; lane < lanes; lane++) {
       const seed = rand() * tau
       for (let row = 0; row < threads; row++) {
-        dye.set(greens[Math.floor(rand() * greens.length)])
+        if (stock) dye.set(stock).lerp(new T.Color(hand === 1 ? '#87ac6a' : '#59a087'), 0.013 + rand() * 0.16)
+        else dye.set(greens[Math.floor(rand() * greens.length)])
         const tint = 0.78 + 0.36 * rand()
         const drift = rand() * tau
         for (let i = 0; i <= steps; i++) {
@@ -95,7 +96,8 @@ export function braid(path: T.CatmullRomCurve3, width: number) {
             const oval = 0.031 * sin(angle * 2.0 + t * 0.92)
             const r = 0.906 + slack + oval + 0.116 * lift - 0.063 * edge + 0.053 * round
             const shade = (0.6 + 0.47 * round) * (0.77 + 0.26 * lift) * (1 - 0.32 * edge)
-            emit(u, angle, r, light * shade)
+            const radius = stock ? 1 + (r - 0.98) * 0.53 : r
+            emit(u, angle, radius, light * (stock ? 0.25 + 0.81 * shade : shade))
             if (j && i) link(facets + 1)
           }
         }
@@ -111,7 +113,7 @@ export function braid(path: T.CatmullRomCurve3, width: number) {
       a = tau * rand(),
       hand = rand() > 0.5 ? 1 : -1
     const length = (0.44 + rand() ** 1.61 * 2.4) / (pitch * 6.4)
-    const loft = 0.15 + rand() ** 2 * 0.31
+    const loft = (0.15 + rand() ** 2 * 0.31) * (stock ? 0.64 : 1)
     const span = 0.009 + rand() * 0.019
     const tilt = (0.28 + rand() * 0.89) * hand
     const curl = (rand() - 0.5) * 0.51
@@ -142,7 +144,7 @@ export function braid(path: T.CatmullRomCurve3, width: number) {
   return { core, cloth }
 }
 
-export function cutEnd(width: number) {
+export function cutEnd(width: number, stock?: string) {
   // A scalloped patch of darker granules inside the irregular fibre annulus.
   // The cut cap and its tuft are attached to a shared travelling pivot.
   const cap = new T.SphereGeometry(width, 64, 32)
@@ -160,7 +162,7 @@ export function cutEnd(width: number) {
     const ring = T.MathUtils.smoothstep(r + wobble, 0.47, 0.74)
     const y = v.getY(i) * 0.45 + width * (0.33 * ring + 0.192 * grain + 0.134 * sin(6 * a) * r)
     v.setXYZ(i, width * x * radial, y, width * z * radial)
-    c.set(ring > 0.5 ? (r > 0.81 ? '#447045' : '#887a50') : '#30251c')
+    c.set(ring > 0.5 ? (r > 0.81 ? (stock ?? '#447045') : '#887a50') : '#30251c')
     c.multiplyScalar(0.94 + grain * 0.36).toArray(tint, i * 3)
   }
   cap.setAttribute('color', new T.BufferAttribute(tint, 3))

@@ -1,4 +1,5 @@
 import { foil } from './products/foil'
+import { silhouette, tailPath, displayGuard, bootPaper, grain } from './products/rocketTrim'
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {
@@ -132,18 +133,18 @@ class Prop {
     this.trim(y + height, radius * 0.9, radius * 0.098, finish)
     mark(wall, 'origin', 0, height * 0.5, 0)
   }
-  cord(points: Point[], width = 0.019) {
+  cord(points: Point[], width = 0.019, stock?: string) {
     const path = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)))
     if (this.detailed) {
-      const { core, cloth } = braid(path, width)
-      this.part(core, '#24452c', 0, 0, 0)
+      const { core, cloth } = braid(path, width, stock)
+      this.part(core, stock ? '#211d19' : '#24452c', 0, 0, 0)
       const yarn = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.89 })
       this.part(cloth, yarn, 0, 0, 0).userData.threads = true
     } else {
-      this.part(new THREE.TubeGeometry(path, 26, width, 9), '#15ab66', 0, 0, 0)
+      this.part(new THREE.TubeGeometry(path, 26, width, 9), stock ?? '#15ab66', 0, 0, 0)
     }
     const tip = path.getPoint(1)
-    const end = this.detailed ? cutEnd(width) : new THREE.SphereGeometry(width, 10, 8)
+    const end = this.detailed ? cutEnd(width, stock) : new THREE.SphereGeometry(width, 10, 8)
     const material = this.detailed ? new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.89 }) : card
     const surface = this.part(end, material, tip.x, tip.y, tip.z)
     surface.userData.terminal = true
@@ -154,9 +155,10 @@ class Prop {
       )
       tuft.userData.finish = 3.24
       surface.add(tuft)
-      surface.scale.y = 0.39
+      surface.scale.y = stock ? 0.68 : 0.39
       surface.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), path.getTangentAt(1))
     }
+    return path
   }
 }
 
@@ -231,8 +233,11 @@ function cake(prop: Prop, print: Surface, count: number) {
 
 function rocket(prop: Prop, print: Surface, product: Product) {
   const { id } = product
+  const profile = silhouette(id)
+  const { bottom, collar, rim, shaft, guard } = profile
   const flat = id === 'roncador' || id === 'trueno-rojo' || id === 'carcajada'
   const color = id === 'color-show'
+  const short = collar - bottom < 0.055
   const cap = flat
     ? id === 'roncador'
       ? black
@@ -245,37 +250,69 @@ function rocket(prop: Prop, print: Surface, product: Product) {
           ? '#9c2735'
           : product.wrap
   const lower = color ? '#f7d22c' : id === 'trueno-rojo' ? '#962324' : id === 'carcajada' ? '#be1e22' : '#222533'
-  const shaft = prop.part(new RoundedBoxGeometry(0.034, 0.608, 0.032, 2, 0.002), '#deb073', -0.049, 0.304, -0.062)
-  shaft.userData.finish = 0.23
-  prop.cord(
-    [
-      [0, 0.405, 0],
-      [0.008, 0.338, 0.008],
-      [0.061, 0.308, 0.03],
-      [0.079, 0.268, 0.03],
-    ],
-    0.012,
+  const shaftHeight = collar + 0.016
+  const timber = new RoundedBoxGeometry(shaft, shaftHeight, shaft * 0.97, prop.detailed ? 4 : 2, 0.0014)
+  grain(timber, id)
+  const stick = prop.part(
+    timber,
+    new THREE.MeshStandardMaterial({ color: '#e4c594', roughness: 0.86, vertexColors: true }),
+    -0.061,
+    shaftHeight * 0.5,
+    -0.066,
   )
-  // The sleeve, narrow boot and pressed cap each catch light differently.
-  const collar = flat ? 0.464 : color ? 0.558 : 0.524
-  prop.tube(0.367, collar - 0.349, 0.061, lower, 0.064)
-  prop.trim(0.373, 0.061, 0.003, lower)
-  prop.tube(collar - 0.017, 0.026, 0.064, lower, 0.106)
-  prop.tube(collar, 0.809 - collar, 0.111, print, 0.111, true)
-  prop.lip(collar, 0.111, lower, true)
-  prop.card(0.367, 0.061, '#845e48', true)
-  const throat = prop.tube(0.364, 0.003, 0.022, '#261917')
-  mark(throat, 'origin', 0, -0.0015)
-  prop.trim(collar + 0.002, 0.11, 0.003, lower)
-  if (flat) {
-    prop.tube(0.806, 0.019, 0.112, cap)
-    prop.lid(0.826, 0.112, cap)
-    prop.trim(0.818, 0.111, 0.004, cap)
+  stick.userData.finish = 0.23
+  // The printed sleeve is scaled horizontally to match each retail profile.
+  // Keep the thread's own cross-section round and its arc length in scene
+  // proportions by cancelling that scale for every child of this mount.
+  const gauge = new THREE.Group()
+  const width = profiles[id] ?? 0.55
+  gauge.scale.set(1 / width, 1, 1 / width)
+  gauge.name = 'af:cord'
+  prop.group.add(gauge)
+  const cut = prop.group.children.length
+  const path = prop.cord(tailPath(id, profile), profile.cord, profile.green)
+  gauge.add(...prop.group.children.slice(cut))
+  if (guard) {
+    const skin = new THREE.MeshStandardMaterial({ color: guard, vertexColors: true, roughness: 0.42 })
+    const cuff = new THREE.Mesh(displayGuard(path, profile.cord, id), skin)
+    cuff.name = 'af:retail-guard'
+    cuff.userData.transport = true
+    cuff.castShadow = cuff.receiveShadow = true
+    gauge.add(cuff)
+  }
+  const boot = short ? 0.094 : 0.059
+  if (!short) {
+    // The package recolours the illustrated sleeve. Its lower band remains
+    // yellow on every variant in the Color Show retail photographs.
+    const paper = prop.detailed ? new THREE.MeshStandardMaterial({ map: bootPaper(id), roughness: 0.61 }) : lower
+    const tube = prop.tube(bottom + 0.001, collar - bottom, boot, paper, boot + 0.002, true)
+    tube.userData.finish = 0.125
+    prop.tube(collar - 0.009, 0.011, boot, lower, 0.107)
+    prop.lip(collar, 0.111, lower, true)
   } else {
-    prop.tube(0.805, 0.014, 0.114, cap)
-    prop.tube(0.818, id === 'volador' ? 0.133 : 0.113, 0.114, cap, 0.006).userData.finish = 0.274
-    prop.trim(0.818, 0.113, 0.0029, cap)
-    prop.trim(0.804, 0.111, 0.0018, color ? '#be6c65' : '#c3ab8b')
+    prop.tube(bottom + 0.001, collar - bottom, boot, lower, 0.11)
+  }
+  prop.lip(bottom + 0.002, boot, short ? lower : color ? '#edca45' : '#282539', true)
+  prop.card(bottom + 0.002, boot, '#8e6c52', true)
+  // The moving terminal reaches the same plane from which flight effects
+  // depart. Rim and origin remain on the same transform in all camera poses.
+  const throat = prop.tube(bottom, 0.003, (profile.cord * 1.38) / width, '#271d1a')
+  throat.userData.finish = 0.39
+  mark(throat, 'origin', 0, -0.0015)
+  prop.group.userData.rocketShell = [bottom, rim, boot, 0.111]
+  prop.tube(collar, rim - collar, 0.111, print, 0.111, true)
+  prop.trim(collar + 0.002, 0.11, 0.0015, lower)
+  if (flat) {
+    prop.tube(rim - 0.002, 0.009, 0.112, cap)
+    prop.lid(rim + 0.007, 0.112, cap)
+    prop.lip(rim + 0.003, 0.112, cap)
+  } else {
+    const plastic = new THREE.MeshStandardMaterial({ color: cap, roughness: 0.26 })
+    prop.tube(rim - 0.003, 0.009, 0.114, plastic)
+    const tip = prop.tube(rim + 0.005, id === 'volador' ? 0.096 : 0.089, 0.114, plastic, 0.007)
+    tip.userData.finish = 0.274
+    prop.trim(rim + 0.005, 0.113, 0.0023, cap)
+    prop.trim(rim - 0.003, 0.11, 0.0009, color ? '#be6c65' : '#c3ab8b')
   }
 }
 
@@ -594,12 +631,12 @@ function candle(prop: Prop, print: Surface, p: Product) {
 // Horizontal proportions are part of the article. The wrapper, wick,
 // thermal chart and instanced origins share this transform.
 const profiles: Record<string, number> = {
-  'color-show': 0.55,
-  thunder: 0.52,
-  roncador: 0.43,
-  volador: 0.46,
-  carcajada: 0.364,
-  'trueno-rojo': 0.424,
+  'color-show': 0.398,
+  thunder: 0.397,
+  roncador: 0.288,
+  volador: 0.259,
+  carcajada: 0.295,
+  'trueno-rojo': 0.367,
   sauce: 0.58,
   halo: 0.52,
   corazon: 0.54,

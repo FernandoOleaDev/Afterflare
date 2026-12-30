@@ -1,6 +1,6 @@
 # Afterflare
 
-**[Jugar en el navegador](https://fernandooleadev.github.io/Afterflare/)** · [Referencias visuales](docs/referencias.md) · [Creación de la escena](docs/escena.md)
+**[Jugar en el navegador](https://fernandooleadev.github.io/Afterflare/)** · [Vista previa del HTML autónomo](https://htmlpreview.github.io/?https://raw.githubusercontent.com/FernandoOleaDev/Afterflare/gh-pages/Afterflare.html) · [Referencias visuales](docs/referencias.md) · [Creación de la escena](docs/escena.md)
 
 Simulador de pirotecnia individual en WebGL 2. Elige entre 32 artículos, cambia la luz y comprueba cómo el viento desvía el vuelo y se lleva el humo. El sonido se sintetiza en el navegador al iniciar el primer lanzamiento.
 

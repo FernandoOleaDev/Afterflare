@@ -34,7 +34,13 @@ const html = String(index.source)
     () => '<script type="module">' + app.code.replaceAll('</script', '<\\/script') + '</script>',
   )
   .replace(/<link rel="stylesheet".*?>/, () => '<style>' + style.source + '</style>')
-  .replace('</body>', () => '<script type="text/plain" id="licenses">' + notices.join('\n') + '</script></body>')
+  .replace(
+    '</body>',
+    () =>
+      '<template id="licenses"><pre>' +
+      notices.join('\n').replaceAll('&', '&amp;').replaceAll('<', '&lt;') +
+      '</pre></template></body>',
+  )
 assert.ok(!html.includes('./assets/') && html.includes('data:image/webp') && html.includes('data:image/png'))
 await mkdir('dist', { recursive: true })
 await writeFile('dist/Afterflare.html', html)

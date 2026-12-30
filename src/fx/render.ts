@@ -128,7 +128,7 @@ const streakFragment = /* glsl */ `
       float halo = .26 * exp2(-1.72 * r);
       // Avoid bright knots where adjacent trail segments overlap.
       float overlap = shape.x > 1. ? .5 + .5 * clamp(min(uvPx.x,shape.x-uvPx.x)+.05,-1.,1.) : 1.;
-      gl_FragColor = vec4(radiance * (core + halo) * overlap, 1.);
+      gl_FragColor = vec4(radiance * radiance * (core + halo*.34) * overlap, 1.);
     } else {
       float edge = 1. - smoothstep(.5, 1., r);
       float glow = exp2(-5.6 * r) * edge;
@@ -137,7 +137,7 @@ const streakFragment = /* glsl */ `
         glow += .25 * spike * edge;
         glow += exp2(-155. * r * r);
       }
-      gl_FragColor = vec4(radiance * glow, 1.);
+      gl_FragColor = vec4(radiance * radiance * glow * .85, 1.);
     }
   }
 `
@@ -246,7 +246,7 @@ const fogFragment = /* glsl */ `
     float shade = f1.a * .65 + f2.g * .35;
     float ambient = .43 + .42 * detail + .48 * shade + .19 * outline.y;
     vec3 shaded = scatter * ambient + lighting * (1.3 - .5 * cloud);
-    gl_FragColor = vec4(shaded, density * opacity);
+    gl_FragColor = sRGBTransferEOTF(vec4(shaded, density * opacity));
   }
 `
 
@@ -410,16 +410,16 @@ export class ParticleRenderer {
     a[i++] = spin
     a[i++] = phase
     this.puffs = i
-    if (z < -2 && z > -12 && y < 5) {
+    if (Math.abs(x) < 7 && y < 5 && this.shadeCount < this.shadows.data.length) {
       const shadow = this.shadows.data
       let k = this.shadeCount
       shadow[k++] = x - y * 0.72
       shadow[k++] = 0.006
-      shadow[k++] = z + y * 0.21
+      shadow[k++] = z - y * 0.53
       shadow[k++] = (opacity * 0.066) / (1 + y * 0.35)
       shadow[k++] = phase
       shadow[k++] = spin
-      shadow[k++] = Math.min(radius * 1.15, -z * 0.5)
+      shadow[k++] = Math.min(radius * 1.15, 3.2)
       this.shadeCount = k
     }
   }

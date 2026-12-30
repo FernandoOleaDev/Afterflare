@@ -877,3 +877,249 @@ h2 {
     transition: none !important;
   }
 }
+
+.cambox {
+  position: relative;
+}
+#camera {
+  padding: 0 15px;
+  font-size: 14px;
+}
+#camera svg:last-child {
+  width: 16px;
+  opacity: 0.72;
+}
+#camera[aria-expanded='true'] svg:last-child {
+  transform: rotate(180deg);
+}
+#cameras {
+  width: 274px;
+  padding: 10px;
+  right: auto;
+  left: 0;
+  max-height: calc(100dvh - 92px);
+  overflow: auto;
+}
+#cameras button {
+  padding: 11px 12px;
+  border-radius: 12px;
+  width: 100%;
+  justify-content: flex-start;
+}
+#cameras button[aria-pressed='true'],
+#ignite[aria-pressed='true'] {
+  color: var(--gold);
+  background: #47331ad9;
+  border-color: #faa930;
+}
+#cameras button:hover {
+  background: #ffffff17;
+}
+#cameras kbd {
+  margin-left: auto;
+  font-size: 11px;
+}
+#cameras p {
+  font-size: 12px;
+  line-height: 1.55;
+  padding: 11px 12px 14px;
+  color: #c3c6d3;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 5px;
+}
+#record svg,
+#recstop svg {
+  color: #ff6247;
+}
+#recstop,
+#hint {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  border-radius: 100px;
+  padding: 11px 17px;
+  font-size: 13px;
+  font-weight: 700;
+  z-index: 1;
+}
+#recstop {
+  top: 12%;
+  color: white;
+}
+#recstop svg {
+  width: 14px;
+  height: 14px;
+  fill: currentColor;
+}
+#hint {
+  top: 17%;
+  background: #070b14cc;
+  pointer-events: none;
+  text-align: center;
+  max-width: 90%;
+  width: max-content;
+}
+#aim {
+  pointer-events: none;
+  position: absolute;
+  left: 50%;
+  top: 43.6%;
+  transform: translate(-50%, -50%);
+  width: 42px;
+  height: 42px;
+  border-radius: 100%;
+  background: conic-gradient(var(--gold) var(--heat, 0%), #ffffff75 0);
+  mask: radial-gradient(closest-side, transparent 83%, #000 85%);
+  filter: drop-shadow(0 1px 5px #000);
+}
+#stick {
+  touch-action: none;
+  position: absolute;
+  left: var(--pad);
+  bottom: 33%;
+  border-radius: 100%;
+  width: 72px;
+  height: 72px;
+}
+#stick svg {
+  pointer-events: none;
+}
+#scene.looking {
+  cursor: grabbing;
+}
+#scene.closeup {
+  cursor: none;
+}
+#ignite {
+  height: clamp(52px, 6.65vh, 72px);
+  border-radius: 16px;
+  font-size: 16px;
+  padding: 0 21px;
+}
+#launch svg:first-child {
+  fill: none;
+  stroke-width: 2;
+}
+body.clean header,
+body.clean .deck,
+body.clean #shade,
+body.clean #hint,
+body.clean #stick {
+  display: none;
+}
+@media (min-width: 701px) and (max-width: 960px) {
+  #cameras {
+    left: -55px;
+  }
+}
+@media (max-width: 900px), (max-height: 680px) {
+  #ignite {
+    height: 48px;
+    padding: 0 16px;
+    border-radius: 13px;
+  }
+  #camera {
+    padding: 0 12px;
+    font-size: 13px;
+  }
+}
+@media (max-width: 700px) {
+  .cambox {
+    position: static;
+  }
+  #camera {
+    width: var(--tool);
+    padding: 0;
+  }
+  #camera span,
+  #camera svg:last-child,
+  #ignite span {
+    display: none;
+  }
+  #cameras {
+    right: var(--pad);
+    left: auto;
+    top: 66px;
+  }
+  #ignite {
+    width: 43px;
+    height: 43px;
+    padding: 0;
+  }
+  #hint {
+    top: 23%;
+    font-size: 12px;
+  }
+  #recstop {
+    top: 13%;
+    font-size: 11px;
+  }
+  .titleline {
+    max-width: calc(100vw - 250px);
+  }
+  h1 {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+@media (max-width: 500px) {
+  #cameras {
+    top: calc(max(17px, env(safe-area-inset-top)) + 85px);
+    max-height: calc(100dvh - 120px);
+  }
+  .titleline {
+    max-width: calc(100vw - 240px);
+  }
+  h1 {
+    font-size: 21px;
+  }
+  #family {
+    font-size: 9px;
+    letter-spacing: 0.11em;
+  }
+}
+@media (max-width: 372px) {
+  #expand,
+  .brand img {
+    display: none;
+  }
+  #ignite,
+  #browse {
+    width: 35px;
+  }
+  .titleline {
+    max-width: calc(100vw - 216px);
+  }
+  #launch {
+    padding: 0 9px;
+  }
+}
+@media (min-width: 701px) and (max-width: 850px) {
+  #ignite span {
+    display: none;
+  }
+}
+@media (hover: hover) and (pointer: fine) {
+  #stick {
+    display: none;
+  }
+}
+
+#demo svg {
+  color: var(--gold);
+}
+#demo:disabled {
+  opacity: 0.48;
+  cursor: default;
+}
+@media (min-width: 701px) and (max-width: 785px) {
+  #camera {
+    width: var(--tool);
+    padding: 0;
+  }
+  #camera span,
+  #camera svg:last-child {
+    display: none;
+  }
+}

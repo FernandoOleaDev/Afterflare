@@ -9,14 +9,13 @@
       content="Lanza cohetes, petardos y baterías en una calle virtual. Prueba los efectos de día o de noche, con viento y audio espacial."
     />
     <link rel="icon" href="./burst.svg" type="image/svg+xml" />
-    <link rel="preload" href="./scenes/night.webp" as="image" crossorigin="anonymous" />
     <title>Afterflare — Simulador de pirotecnia</title>
   </head>
   <body>
     <main>
       <canvas
         id="scene"
-        aria-label="Calle virtual en 3D. Pulsa en la escena para lanzar en esa posición."
+        aria-label="Calle virtual en 3D. Arrastra para mirar, usa WASD para caminar y pulsa en la calzada para lanzar."
       ></canvas>
       <div id="shade"></div>
       <header>
@@ -24,6 +23,37 @@
           <img src="./burst.svg" alt="" width="45" height="45" />AFTER<span>FLARE</span>
         </div>
         <nav aria-label="Entorno y sonido">
+          <div class="cambox">
+            <button
+              type="button"
+              class="glass"
+              id="camera"
+              aria-controls="cameras"
+              aria-expanded="false"
+              aria-label="Cámara y grabación"
+              title="Cámara y grabación"
+            >
+              <i data-lucide="video"></i><span id="viewname">Cámara</span><i data-lucide="chevron-down"></i>
+            </button>
+            <div class="panel" id="cameras" hidden>
+              <button data-view="home" aria-pressed="true">
+                <i data-lucide="scan"></i>Vista inicial<kbd>R</kbd>
+              </button>
+              <button data-view="walk" aria-pressed="false">
+                <i data-lucide="footprints"></i>Cámara libre<kbd>WASD</kbd>
+              </button>
+              <button data-view="follow" aria-pressed="false">
+                <i data-lucide="focus"></i>Seguimiento<kbd>T</kbd>
+              </button>
+              <button data-view="orbit" aria-pressed="false"><i data-lucide="orbit"></i>Órbita<kbd>O</kbd></button>
+              <p>
+                Arrastra para mirar. Camina con WASD, sube con E y baja con Q. Clic derecho para colocar. Pulsa H
+                para ocultar los controles.
+              </p>
+              <button id="demo"><i data-lucide="video"></i>Grabar demo</button>
+              <button id="record"><i data-lucide="circle-dot"></i><span>Grabar vídeo</span></button>
+            </div>
+          </div>
           <div class="windbox">
             <button
               type="button"
@@ -60,6 +90,12 @@
         </nav>
       </header>
       <div id="loading" role="status">Preparando la escena…</div>
+      <button id="recstop" class="glass" hidden><i data-lucide="square"></i>Guardar vídeo</button>
+      <button id="stick" class="glass" aria-label="Arrastra para caminar" hidden>
+        <i data-lucide="move"></i>
+      </button>
+      <div id="aim" hidden></div>
+      <div id="hint" role="status" hidden></div>
       <section class="deck" aria-label="Lanzamiento">
         <div class="actionbar">
           <div class="choice" aria-live="polite">
@@ -75,8 +111,17 @@
             <button id="browse" class="glass" aria-label="Catálogo" title="Catálogo (C)">
               <i data-lucide="layout-grid"></i><span>Catálogo</span>
             </button>
+            <button
+              id="ignite"
+              class="glass"
+              aria-label="Mechero"
+              aria-pressed="false"
+              title="Encender en primera persona (L)"
+            >
+              <i data-lucide="flame"></i><span>Mechero</span>
+            </button>
             <button id="launch" disabled>
-              <i data-lucide="flame"></i><i data-lucide="square"></i><span id="launchname">Lanzar</span
+              <i data-lucide="rocket"></i><i data-lucide="square"></i><span id="launchname">Lanzar</span
               ><kbd>Espacio</kbd>
             </button>
           </div>
@@ -117,10 +162,18 @@
         </div>
         <div class="controls">
           <h3>Controles</h3>
-          <div><span>Lanzar en un punto</span><span>Clic o toque en la calle</span></div>
+          <div><span>Lanzar en la calzada</span><span>Clic o toque en la calle</span></div>
           <div><span>Lanzar o detener</span><kbd>Espacio</kbd></div>
           <div>
             <span>Cambiar de artículo</span><span><kbd>←</kbd> <kbd>→</kbd></span>
+          </div>
+          <div><span>Colocar sin encender</span><span>Clic derecho en la calle</span></div>
+          <div><span>Caminar y mirar</span><span>WASD y arrastrar</span></div>
+          <div>
+            <span>Mechero y vista inicial</span><span><kbd>L</kbd> <kbd>R</kbd></span>
+          </div>
+          <div>
+            <span>Seguimiento y órbita</span><span><kbd>T</kbd> <kbd>O</kbd></span>
           </div>
           <div><span>Acercar y alejar</span><span>Rueda del ratón</span></div>
           <div>

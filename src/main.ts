@@ -2,6 +2,14 @@ import '@fontsource/barlow-condensed/latin-800-italic.css'
 import '@fontsource-variable/manrope'
 import './style.css'
 import {
+  Video,
+  Orbit,
+  Focus,
+  Footprints,
+  Scan,
+  CircleDot,
+  Move,
+  Rocket,
   createIcons,
   createElement,
   ArrowUpRight,
@@ -24,6 +32,8 @@ import {
 } from 'lucide'
 import { catalog, families, familyName, type Kind } from './catalog'
 import { assetURL } from './assets'
+import { capture } from './record'
+import type { View } from './camera'
 import { simulator } from './simulator'
 
 const get = <E extends HTMLElement = HTMLElement>(selector: string) => document.querySelector<E>(selector)!
@@ -35,6 +45,101 @@ const rack = get('.rack')
 const info = get<HTMLDialogElement>('#info')
 const library = get<HTMLDialogElement>('#library')
 const wind = get('#breeze')
+const cameras = get('#cameras')
+const hint = get('#hint')
+const aim = get('#aim')
+const stick = get('#stick')
+let view: View = 'home'
+let dismiss: number | undefined
+let stopCapture: (() => void) | undefined
+let demo = false,
+  saveLater: number | undefined
+function message(text: string, delay = 3200) {
+  clearTimeout(dismiss)
+  hint.hidden = !text
+  hint.textContent = text
+  if (delay) dismiss = window.setTimeout(() => (hint.hidden = true), delay)
+}
+function cameraMenu(show: boolean) {
+  cameras.hidden = !show
+  get('#camera').setAttribute('aria-expanded', String(show))
+}
+function viewChanged(next: View) {
+  view = next
+  const manual = view === 'ignite'
+  const names = { home: 'Cámara', walk: 'Libre', follow: 'Seguimiento', orbit: 'Órbita', ignite: 'Mechero' }
+  $('#viewname', names[view])
+  press(get('#ignite'), manual)
+  canvas.classList.toggle('closeup', manual)
+  aim.hidden = !manual
+  stick.hidden = view !== 'walk'
+  for (const el of document.querySelectorAll<HTMLElement>('[data-view]')) press(el, el.dataset.view === view)
+  if (manual)
+    message(
+      catalog[selected].kind === 'sparkler'
+        ? 'Mantén pulsado sobre la varilla central hasta que prenda.'
+        : 'Mantén pulsado sobre la punta de la mecha hasta que prenda.',
+      0,
+    )
+  else if (view === 'walk')
+    message(
+      matchMedia('(pointer:coarse)').matches
+        ? 'Arrastra para mirar y usa el mando para caminar.'
+        : 'WASD para caminar · Q / E para bajar y subir · R para volver',
+    )
+  else message('')
+}
+function change(view: View) {
+  game?.mode(view)
+  cameraMenu(false)
+}
+get('#camera').onclick = () => cameraMenu(!!cameras.hidden)
+for (const el of document.querySelectorAll<HTMLElement>('[data-view]'))
+  el.onclick = () => change(el.dataset.view as View)
+get('#ignite').onclick = () => change(view === 'ignite' ? 'home' : 'ignite')
+const record = get('#record')
+record.hidden = !('MediaRecorder' in window && 'captureStream' in canvas)
+function finished(saved: boolean) {
+  demo = false
+  clearTimeout(saveLater)
+  game?.record(false)
+  stopCapture = undefined
+  demoButton.disabled = false
+  get('#recstop').hidden = true
+  $('#record span', 'Grabar vídeo')
+  message(saved ? 'Grabación terminada' : 'Este navegador no ha podido guardar el vídeo.')
+}
+record.onclick = () => {
+  cameraMenu(false)
+  if (!game) return
+  if (stopCapture) {
+    stopCapture()
+    return
+  }
+  try {
+    stopCapture = capture(canvas, game.audio, catalog[selected].id, finished)
+    demoButton.disabled = true
+    game.record(true)
+    get('#recstop').hidden = false
+    $('#record span', 'Guardar vídeo')
+  } catch {
+    finished(false)
+  }
+}
+get('#recstop').onclick = () => stopCapture?.()
+const demoButton = button('#demo')
+demoButton.hidden = record.hidden
+demoButton.onclick = () => {
+  if (!game || stopCapture) return
+  game.stop()
+  change('follow')
+  record.click()
+  if (stopCapture) {
+    demo = true
+    game.launch()
+  }
+}
+
 const speed = get<HTMLInputElement>('#velocity')
 const n = catalog.length
 let keyboard = false
@@ -46,6 +151,14 @@ let selected = 0,
 let game: Awaited<ReturnType<typeof simulator>> | undefined
 createIcons({
   icons: {
+    Video,
+    Orbit,
+    Focus,
+    Footprints,
+    Scan,
+    CircleDot,
+    Move,
+    Rocket,
     ArrowUpRight,
     ChevronDown,
     ChevronLeft,
@@ -152,6 +265,12 @@ function openLibrary() {
 }
 function setBusy(next: boolean) {
   busy = next
+  aim.hidden = busy || view !== 'ignite'
+  if (busy) message('')
+  else if (demo) {
+    clearTimeout(saveLater)
+    saveLater = window.setTimeout(() => stopCapture?.(), 1550)
+  }
   launch.classList.toggle('stop', busy)
   $('#launchname', busy ? 'Detener' : 'Lanzar')
   canvas.classList.toggle('busy', busy)
@@ -209,6 +328,10 @@ for (const [dir, desc] of [
 speed.oninput = updateWind
 get('#wind').onclick = () => windMenu(!!wind.hidden)
 document.addEventListener('pointerdown', (e) => {
+  if (!(e.target as Element).closest('.cambox')) {
+    if (!cameras.hidden && e.target === canvas) preventLaunch = true
+    cameraMenu(false)
+  }
   if (!(e.target as Element).closest('.windbox')) {
     if (!wind.hidden && e.target === canvas) preventLaunch = true
     windMenu(false)
@@ -251,12 +374,73 @@ get('#previous').onclick = () => move(-count)
 get('#next').onclick = () => move(count)
 launch.onclick = fire
 let preventLaunch = false
-canvas.onpointerdown = () => {
+let drag: { x: number; y: number; id: number; looking: boolean } | undefined
+function point(e: PointerEvent) {
+  game?.ignition.aim(e.clientX / innerWidth, e.clientY / innerHeight)
+}
+canvas.onpointerdown = (e) => {
+  if (drag || !e.isPrimary) return
   preventLaunch = false
+  if (!wind.hidden || !cameras.hidden) return
+  canvas.setPointerCapture(e.pointerId)
+  drag = { x: e.clientX, y: e.clientY, id: e.pointerId, looking: false }
+  if (view === 'ignite' && !busy) {
+    point(e)
+    game?.ignition.press(true)
+  }
 }
-canvas.onclick = (e) => {
-  if (!preventLaunch) game?.launch(e.clientX / innerWidth, e.clientY / innerHeight)
+canvas.onpointermove = (e) => {
+  if (view === 'ignite' && !busy) point(e)
+  if (!drag || drag.id !== e.pointerId || view === 'ignite') return
+  const dx = e.clientX - drag.x,
+    dy = e.clientY - drag.y
+  if (!drag.looking && Math.hypot(dx, dy) < 5) return
+  drag.looking = true
+  canvas.classList.add('looking')
+  game?.rig.look(dx, dy, innerHeight)
+  drag.x = e.clientX
+  drag.y = e.clientY
 }
+canvas.oncontextmenu = (e) => e.preventDefault()
+canvas.onpointerup = (e) => {
+  if (!drag || e.pointerId !== drag.id) return
+  if (!preventLaunch && !drag.looking && view !== 'ignite' && !busy) {
+    if (e.button === 2 || e.shiftKey) {
+      game?.place(e.clientX / innerWidth, e.clientY / innerHeight)
+      message('Pieza colocada · L para encender con el mechero')
+    } else if (e.button === 0) game?.launch(e.clientX / innerWidth, e.clientY / innerHeight)
+  }
+  drag = undefined
+  game?.ignition.press(false)
+  canvas.classList.remove('looking')
+}
+canvas.onlostpointercapture = canvas.onpointercancel = () => {
+  drag = undefined
+  game?.ignition.press(false)
+  canvas.classList.remove('looking')
+}
+const walking = ['KeyW', 'KeyS', 'KeyA', 'KeyD']
+function moveStick(e: PointerEvent) {
+  const box = stick.getBoundingClientRect()
+  const x = e.clientX - box.x - box.width / 2,
+    y = e.clientY - box.y - box.height / 2
+  const state = [y < -9, y > 9, x < -9, x > 9]
+  walking.forEach((code, i) => game?.step(code, state[i]))
+  get('#stick svg').style.transform =
+    'translate(' + Math.min(18, Math.max(-18, x)) + 'px,' + Math.min(18, Math.max(-18, y)) + 'px)'
+}
+stick.onpointerdown = (e) => {
+  stick.setPointerCapture(e.pointerId)
+  moveStick(e)
+}
+stick.onpointermove = (e) => {
+  if (stick.hasPointerCapture(e.pointerId)) moveStick(e)
+}
+stick.onlostpointercapture = () => {
+  walking.forEach((code) => game?.step(code, false))
+  get('#stick svg').style.transform = ''
+}
+window.onkeyup = (e) => game?.step(e.code, false)
 let x0 = 0
 rack.ontouchstart = (e) => (x0 = e.touches[0].clientX)
 rack.ontouchend = (e) => {
@@ -270,14 +454,24 @@ window.onkeydown = (e) => {
   if (e.code === 'Tab') keyboard = true
   if (library.open || info.open || e.ctrlKey || e.metaKey || e.altKey) return
   if (e.key === 'Escape') {
-    if (!wind.hidden) {
+    if (document.body.classList.contains('clean')) document.body.classList.remove('clean')
+    else if (!cameras.hidden) cameraMenu(false)
+    else if (view === 'ignite' && !busy) change('home')
+    else if (!wind.hidden) {
       windMenu(false)
       get('#wind').focus()
     } else game?.stop()
     return
   }
   if (e.target instanceof HTMLInputElement || e.repeat) return
-  if (e.code === 'Space') {
+  if ([...walking, 'KeyQ', 'KeyE', 'ShiftLeft', 'ShiftRight'].includes(e.code)) {
+    game?.step(e.code, true)
+  } else if (e.code === 'KeyR') change('home')
+  else if (e.code === 'KeyL') change(view === 'ignite' ? 'home' : 'ignite')
+  else if (e.code === 'KeyT') change('follow')
+  else if (e.code === 'KeyO') change('orbit')
+  else if (e.code === 'KeyH') document.body.classList.toggle('clean')
+  else if (e.code === 'Space') {
     if (keyboard && e.target instanceof HTMLButtonElement) return
     e.preventDefault()
     fire()
@@ -292,7 +486,7 @@ window.onkeydown = (e) => {
 fitRack()
 select(0)
 window.addEventListener('resize', fitRack)
-simulator(canvas, catalog[0], setBusy)
+simulator(canvas, catalog[0], setBusy, viewChanged, (p) => aim.style.setProperty('--heat', p * 100 + '%'))
   .then((sim) => {
     game = sim
     if (selected !== 0) game.choose(catalog[selected])

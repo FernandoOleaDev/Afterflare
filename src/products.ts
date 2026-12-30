@@ -16,6 +16,7 @@ function paper(texture: THREE.Texture) {
 
 // Decorative props use local, unitless coordinates. The front of a printed sleeve is always +Z.
 class Prop {
+  constructor(readonly detailed: boolean) {}
   group = new THREE.Group()
   palette = new Map<string, THREE.MeshStandardMaterial>()
 
@@ -45,7 +46,9 @@ class Prop {
   }
 
   tube(y: number, height: number, radius: number, finish: Surface, top = radius, open = false) {
-    const geometry = new THREE.CylinderGeometry(top, radius, height, 48, 1, open, -pi)
+    // Long paper sleeves need enough axial rings to crumple progressively.
+    const rings = this.detailed && open ? Math.ceil(height * 48) : 1
+    const geometry = new THREE.CylinderGeometry(top, radius, height, 48, rings, open, -pi)
     return this.part(geometry, finish, 0, y + height / 2, 0)
   }
 
@@ -55,9 +58,90 @@ class Prop {
 
   cord(points: Point[], width = 0.019) {
     const path = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)))
-    this.part(new THREE.TubeGeometry(path, 26, width, 9), '#15ab66', 0, 0, 0)
+    const pitch = path.getLength() / (width * 6.4)
+    const turns = this.detailed ? Math.min(384, Math.ceil(pitch * 48)) : 26
+    const cable = new THREE.TubeGeometry(path, turns, width, this.detailed ? 36 : 9)
+    if (this.detailed) {
+      // Six helical ribs give the braided yarn a lobed silhouette at macro range.
+      const { position, normal, uv } = cable.attributes
+      const pt = new THREE.Vector3(),
+        out = new THREE.Vector3()
+      for (let i = 0; i < position.count; i++) {
+        const s = uv.getX(i),
+          t = uv.getY(i)
+        const rib = Math.cos(12 * pi * (t + s * pitch))
+        const relief = width * (0.046 * rib + 0.015 * Math.sin(66 * pi * (t - s * pitch * 0.35)))
+        pt.fromBufferAttribute(position, i).addScaledVector(out.fromBufferAttribute(normal, i), relief)
+        position.setXYZ(i, pt.x, pt.y, pt.z)
+      }
+      cable.computeVertexNormals()
+    }
+    this.part(cable, '#15ab66', 0, 0, 0)
+    if (this.detailed) {
+      // Loose paper fibres bow away from the jacket and end in frayed tips.
+      // UV.x keeps individual threads attached to the retreating cut line.
+      const positions: number[] = [],
+        uv: number[] = [],
+        indices: number[] = []
+      let seed = 68197
+      const rand = () => (seed = Math.imul(seed, 16807) >>> 0) / 4294967296
+      const n = new THREE.Vector3(),
+        b = new THREE.Vector3(),
+        pt = new THREE.Vector3()
+      for (let i = 0; i < Math.round(pitch * 27); i++) {
+        const s = rand(),
+          a = rand() * pi * 2,
+          length = ((0.57 + rand() * 1.8) * width) / path.getLength()
+        const height = 0.14 + rand() * 0.32,
+          tilt = rand() - 0.34,
+          span = 0.012 + 0.027 * rand()
+        for (let j = 0; j <= 6; j++) {
+          const t = j / 6,
+            u = Math.min(1, s + t * length)
+          const m = Math.min(turns - 1, Math.floor(u * turns)),
+            w = u * turns - m
+          n.lerpVectors(cable.normals[m], cable.normals[m + 1], w)
+          b.lerpVectors(cable.binormals[m], cable.binormals[m + 1], w)
+          const angle = a + tilt * t
+          for (const side of [-1, 1]) {
+            const theta = angle + side * span * (1 - 0.98 * t)
+            const radius = width * (0.945 + height * Math.sin(t * 2.35))
+            path
+              .getPointAt(u, pt)
+              .addScaledVector(n, -Math.cos(theta) * radius)
+              .addScaledVector(b, Math.sin(theta) * radius)
+            positions.push(...pt.toArray())
+            uv.push(u, theta / (pi * 2))
+          }
+          if (j > 0) {
+            const k = positions.length / 3 - 4
+            indices.push(k, k + 1, k + 3, k, k + 3, k + 2)
+          }
+        }
+      }
+      const fibres = new THREE.BufferGeometry()
+      fibres.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
+      fibres.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2))
+      fibres.setIndex(indices)
+      fibres.computeVertexNormals()
+      this.part(fibres, '#73bc72', 0, 0, 0).userData.threads = true
+    }
     const tip = path.getPoint(1)
-    this.part(new THREE.SphereGeometry(width, 10, 8), card, tip.x, tip.y, tip.z)
+    const end = new THREE.SphereGeometry(width, this.detailed ? 36 : 10, this.detailed ? 20 : 8)
+    if (this.detailed) {
+      const p = end.attributes.position
+      for (let i = 0; i < p.count; i++) {
+        const bumps = 0.93 + 0.064 * Math.sin(p.getX(i) * 1917 + p.getY(i) * 1377 + p.getZ(i) * 1889)
+        p.setXYZ(i, bumps * p.getX(i), bumps * p.getY(i), bumps * p.getZ(i))
+      }
+      end.computeVertexNormals()
+    }
+    const surface = this.part(end, this.detailed ? '#463c29' : card, tip.x, tip.y, tip.z)
+    surface.userData.terminal = true
+    if (this.detailed) {
+      surface.scale.y = 0.39
+      surface.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), path.getTangentAt(1))
+    }
   }
 }
 
@@ -70,6 +154,19 @@ function cake(prop: Prop, print: Surface, count: number) {
   const stepZ = (depth - 0.04) / rows
   prop.box(0, 0.95, width, depth, print)
   prop.box(0.94, 0.027, width, depth, black)
+  if (prop.detailed) {
+    const x = -width * 0.34,
+      z = depth * 0.5
+    prop.cord(
+      [
+        [x, 0.83, z - 0.025],
+        [x, 0.843, z + 0.044],
+        [x - 0.06, 0.902, z + 0.098],
+        [x - 0.11, 0.874, z + 0.17],
+      ],
+      0.017,
+    )
+  }
   // Recessed, rolled paper rims. Instancing keeps the perforated top to a single draw.
   const profile = [
     [0.124, 0],
@@ -96,6 +193,7 @@ function cake(prop: Prop, print: Surface, count: number) {
     const z = (Math.floor(i / columns) - (rows - 1) / 2) * stepZ
     rims.setMatrixAt(i, new THREE.Matrix4().makeTranslation(x, 0.962, z))
   }
+  rims.userData.ports = true
   prop.group.add(rims)
 }
 
@@ -134,6 +232,16 @@ function fountain(prop: Prop, print: Surface, trim: string) {
 
 function spinner(prop: Prop, product: Product, print: Surface) {
   if (product.id === 'ojos-locos') {
+    if (prop.detailed)
+      prop.cord(
+        [
+          [-0.423, 0.49, 0.032],
+          [-0.512, 0.52, 0.039],
+          [-0.57, 0.607, 0.07],
+          [-0.675, 0.615, 0.101],
+        ],
+        0.02,
+      )
     // Illustrated spinning disc, front towards +Z in the catalogue.
     const disc = prop.part(new THREE.CylinderGeometry(0.49, 0.49, 0.15, 48), print, 0, 0.49, 0)
     disc.rotation.x = Math.PI / 2
@@ -211,6 +319,7 @@ function chain(prop: Prop, product: Product, print: Surface) {
     sticks.setMatrixAt(i, matrix.setPosition(sign * 0.113, y, 0))
     ends.setMatrixAt(i, matrix.setPosition(sign * 0.21, y - 0.059, 0))
   }
+  sticks.userData.ports = true
   prop.group.add(sticks, ends)
   prop.box(0.615, 0.27, 0.469, 0.109, print)
 }
@@ -269,8 +378,8 @@ function cylinder(prop: Prop, print: Surface, slender: boolean) {
 }
 
 /** A free-standing, 1 unit tall prop, with the origin on the ground. */
-export function createProduct(product: Product): THREE.Group {
-  const prop = new Prop()
+export function createProduct(product: Product, detailed = true): THREE.Group {
+  const prop = new Prop(detailed)
   const print = paper(wrapper(product))
   switch (product.kind) {
     case 'rocket':
@@ -305,6 +414,23 @@ export function createProduct(product: Product): THREE.Group {
   model.add(prop.group)
   model.name = product.id
   return model
+}
+
+// Actual world-space origins from instanced props, including angled cases.
+export function shotPorts(prop: THREE.Object3D, kind: Product['kind']) {
+  const ports: THREE.Vector3[] = []
+  prop.updateWorldMatrix(true, true)
+  const m = new THREE.Matrix4()
+  prop.traverse((o) => {
+    if (!(o instanceof THREE.InstancedMesh) || !o.userData.ports) return
+    for (let i = 0; i < o.count; i++) {
+      o.getMatrixAt(i, m)
+      const port = new THREE.Vector3(0, kind === 'cake' ? 0.044 : 0, 0).applyMatrix4(m).applyMatrix4(o.matrixWorld)
+      ports.push(port)
+    }
+  })
+  if (kind === 'chain') ports.reverse()
+  return ports
 }
 
 export function disposeProduct(model: THREE.Group): void {
@@ -351,7 +477,7 @@ export function renderProductIcon(product: Product, size = 240): string {
     thumbnail.imageSmoothingQuality = 'high'
   }
   const pivot = new THREE.Group()
-  const model = createProduct(product)
+  const model = createProduct(product, false)
   pivot.add(model)
   const tilt = {
     rocket: -0.7,

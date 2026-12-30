@@ -1,4 +1,4 @@
-import type { Vector3 } from 'three'
+import type { PerspectiveCamera, Vector3 } from 'three'
 
 const range = (a: number, b: number) => a + Math.random() * (b - a)
 
@@ -43,6 +43,19 @@ export class StreetAudio {
   private lastTick = -1
   private voices = new Set<AudioScheduledSourceNode>()
   muted = false
+
+  private listener?: PerspectiveCamera
+  setListener(eye: PerspectiveCamera) {
+    this.listener = eye
+  }
+
+  recording() {
+    this.start()
+    if (!this.ctx) return
+    const tap = this.ctx.createMediaStreamDestination()
+    this.master.connect(tap)
+    return { track: tap.stream.getAudioTracks()[0], disconnect: () => this.master.disconnect(tap) }
+  }
 
   start() {
     if (this.muted || !window.AudioContext) return
@@ -106,14 +119,20 @@ export class StreetAudio {
   play(event: string, position: Vector3, intensity = 1, after = 0) {
     const ctx = this.ctx
     if (!ctx || this.muted || !intensity) return
-    const distance = Math.hypot(position.x, position.y - 1.65, position.z)
+    const eye = this.listener
+    const dx = position.x - (eye?.position.x ?? 0),
+      dy = position.y - (eye?.position.y ?? 1.65),
+      dz = position.z - (eye?.position.z ?? 0)
+    const right = eye?.matrixWorld.elements
+    const lateral = right ? dx * right[0] + dy * right[1] + dz * right[2] : dx
+    const distance = Math.hypot(dx, dy, dz)
     const t = ctx.currentTime + after + 0.004 + distance / 343
     if (event === 'crackle') {
       if (t - this.lastTick < 0.012) return
       this.lastTick = t
     }
     const pan = ctx.createStereoPanner()
-    pan.pan.value = Math.max(-1, Math.min(1, (1.6 * position.x) / Math.max(1, distance)))
+    pan.pan.value = Math.max(-1, Math.min(1, (1.6 * lateral) / Math.max(1, distance)))
     const gain = ctx.createGain()
     gain.gain.value = (intensity * range(0.9, 1.07)) / (1 + distance * 0.023)
     const air = ctx.createBiquadFilter()
@@ -169,7 +188,13 @@ export class StreetAudio {
         noise(tt, range(0.016, 0.09), vol * range(0.26, 1), range(3000, 11900), 580)
       }
     }
-    if (event === 'boom' || event === 'bang') {
+    if (event === 'click') {
+      noise(t, 0.022, 0.49, 8100, 4100)
+      noise(t + 0.034, 0.045, 0.36, 4700, 870)
+      tone(t + 0.036, 0.031, 0.042, 2450, 820)
+    } else if (event === 'flame') {
+      noise(t, 0.21, 0.045, 3250, 1810, 0.024, 'bandpass')
+    } else if (event === 'boom' || event === 'bang') {
       const far = event === 'boom'
       // The leading snap, resonant low impact and turbulent tail have different
       // envelopes. The tail lasts longer over the rooftops than on the ground.

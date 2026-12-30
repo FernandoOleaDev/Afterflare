@@ -1,18 +1,26 @@
 # Afterflare
 
-**[Jugar en el navegador](https://fernandooleadev.github.io/Afterflare/)** · [Vista previa del HTML autónomo](https://htmlpreview.github.io/?https://raw.githubusercontent.com/FernandoOleaDev/Afterflare/gh-pages/Afterflare.html) · [Referencias visuales](docs/referencias.md) · [Creación de la escena](docs/escena.md)
+**[Jugar en el navegador](https://htmlpreview.github.io/?https://raw.githubusercontent.com/FernandoOleaDev/Afterflare/gh-pages/Afterflare.html)** · [Descargar el HTML autónomo](https://github.com/FernandoOleaDev/Afterflare/raw/refs/heads/gh-pages/Afterflare.html) · [Demo grabada en el simulador](docs/Color-Show.webm) · [Referencias](docs/referencias.md) · [Escena y combustión](docs/escena.md)
 
-Simulador de pirotecnia individual en WebGL 2. Elige entre 32 artículos, cambia la luz y comprueba cómo el viento desvía el vuelo y se lleva el humo. El sonido se sintetiza en el navegador al iniciar el primer lanzamiento.
+Simulador de pirotecnia individual en WebGL 2. Camina por un barrio mediterráneo, elige entre 32 artículos de nueve familias y prueba el encendido manual o automático. El viento afecta a la llama, el vuelo, el humo y las cenizas. El sonido se sintetiza en el navegador.
 
-[![Color Show sobre la calle de Afterflare, captura de la aplicación en Chrome](docs/afterflare.webp)](https://fernandooleadev.github.io/Afterflare/)
+[![Color Show sobre el barrio del Olivo, captura de la aplicación en Chrome](docs/afterflare.webp)](https://htmlpreview.github.io/?https://raw.githubusercontent.com/FernandoOleaDev/Afterflare/gh-pages/Afterflare.html)
 
 ## Para empezar
 
-Prueba **Color Show** de noche, **Nitro** de día y **Humo rosa** con el viento a cero. Mientras se forma la nube, abre el panel del viento y aumenta la velocidad hacia la izquierda. Para ver una secuencia larga, abre el catálogo y elige **Bogotá**. Puedes detenerla en cualquier momento.
+1. Selecciona **Nitro**, cambia a **Día** y pulsa **Mechero**. Mueve el puntero hasta el círculo y mantén pulsado para que la llama alcance la punta. El anillo muestra el calor acumulado. Después puedes acercarte a los restos.
+2. Prueba **Color Show** de noche. En **Cámara**, elige **Seguimiento** y pulsa **Lanzar**. Para guardar el vuelo en un solo paso elige **Grabar demo**. El vídeo incluye el audio del juego y omite la interfaz.
+3. Elige **Humo rosa**, deja el viento a cero y aumenta la velocidad cuando se forme la nube. Prueba **Órbita** con **Kilauea** para ver el desgaste de la fuente.
 
 | Control | Acción |
 | --- | --- |
 | Clic o toque en la escena | Lanzar en la zona elegida dentro del encuadre |
+| Clic derecho o Mayús + clic | Colocar una pieza en la calzada sin encenderla |
+| L | Entrar o salir del primer plano con mechero |
+| Arrastrar y WASD | Mirar y caminar. Mayús acelera y en pantalla táctil aparece un mando |
+| Q y E | Bajar y subir la cámara libre |
+| T, O y R | Seguimiento, órbita y vista inicial |
+| H | Ocultar o recuperar la interfaz |
 | Espacio | Lanzar o detener el efecto |
 | 1–8 | Seleccionar una tarjeta visible |
 | ← y → | Recorrer los artículos |
@@ -22,11 +30,12 @@ Prueba **Color Show** de noche, **Nitro** de día y **Humo rosa** con el viento 
 | Rueda del ratón | Cambiar el zoom |
 | Esc | Cerrar el panel abierto o limpiar la escena |
 
-El juego contiene destellos y sonidos intensos. La pantalla inicial muestra un instante de la simulación en pausa. Cada lanzamiento nuevo tiene pequeñas variaciones.
+El juego contiene destellos y sonidos intensos. El primer efecto es silencioso. Cada lanzamiento varía. Al terminar quedan restos hasta limpiar con Esc o cambiar de pieza. La grabación libre se inicia en **Cámara → Grabar vídeo** y termina en **Guardar vídeo**. La compatibilidad y la cadencia dependen del navegador y de la GPU.
 
 ## Cómo funciona
 
-- Los modelos, vuelos y estelas son tridimensionales. La cámara encuadra el asfalto o el cielo según el artículo. Las fachadas y el horizonte proceden de [dos fondos generados para este proyecto](docs/escena.md), observados desde un punto fijo.
+- El [escenario 3D](docs/escena.md) tiene calzada, aceras, árboles, casas, un campanario y relieve a distancia. La iluminación, las sombras y el postprocesado cambian con el entorno.
+- El mechero genera un campo local de calor. La llama ilumina el cordón trenzado. La emisión sigue el frente de combustión y las superficies cambian a medida que se consumen.
 - La simulación actualiza las partículas con gravedad, arrastre, viento con rachas y rebotes. Three.js dibuja los grupos de chispas, los reflejos, el humo y sus sombras mediante instancias de WebGL. El humo combina nubes orientadas a la cámara y ruido procedural. Se ilumina con los destellos.
 - Web Audio combina ruido filtrado, osciladores, retardos por distancia, paneo estéreo y una respuesta al impulso generada para la calle. El juego no descarga muestras de sonido.
 - Se estudiaron [Three.Quarks](https://docs.quarks.art/docs/getting-started) y [GPU Particle Fireworks](https://cdn.charliehoey.com/threejs-demos/gpu-particle-fireworks.html). El motor propio permite ajustar las trayectorias, la persistencia de los trazos y el encendido del humo para cada familia.
@@ -40,12 +49,12 @@ Con Node.js 24 y npm, instala las dependencias con `npm ci` y arranca Vite con `
 | --- | --- |
 | `npm test` | Catálogo, iconos, ciclos de vida, señales de audio y liberación de partículas |
 | `npm run build` | Verificación de TypeScript y compilación en `dist/` |
-| `npm run browser` | Interacción WebGL en Chrome y renderizado de audio estéreo sin altavoces |
+| `npm run browser` | Interacción WebGL en Chrome, contacto de la llama, navegación, grabación y síntesis estéreo |
 | `npm run browser -- https://fernandooleadev.github.io/Afterflare/` | Prueba del sitio desplegado |
 | `npm run portable` | Genera `dist/Afterflare.html` con los recursos de juego integrados para abrirlo sin conexión |
 | `npm run icons` | Renderizado de las miniaturas a partir de la geometría 3D |
 
-Las pruebas de navegador y el generador de iconos necesitan Chrome instalado. GitHub Actions ejecuta las pruebas del motor y publica la compilación en Pages tras cada actualización de `main`.
+Las pruebas de navegador y el generador de iconos necesitan Chrome instalado. El flujo de GitHub Actions está configurado para probar y publicar `main`. La rama `gh-pages` contiene la compilación estática y el HTML autónomo.
 
 ### Añadir una pieza
 

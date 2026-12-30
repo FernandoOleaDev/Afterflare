@@ -3,7 +3,7 @@ import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises'
 import { strict as assert } from 'node:assert'
 
 const media = {}
-for (const dir of ['icons', 'scenes']) {
+for (const dir of ['icons', 'surfaces']) {
   for (const name of await readdir('public/' + dir)) {
     if (!/\.(webp|png)$/.test(name)) continue
     const key = dir + '/' + name

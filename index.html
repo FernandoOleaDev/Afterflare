@@ -10,8 +10,8 @@
     />
     <link rel="icon" href="./burst.svg" type="image/svg+xml" />
     <title>Afterflare — Simulador de pirotecnia</title>
-    <script type="module" crossorigin src="./assets/index-DdSoVEFe.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-C8Wkzvxw.css">
+    <script type="module" crossorigin src="./assets/index-BcXe8Z6g.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-CFlAAAk8.css">
   </head>
   <body>
     <main>
@@ -25,6 +25,15 @@
           <img src="./burst.svg" alt="" width="45" height="45" />AFTER<span>FLARE</span>
         </div>
         <nav aria-label="Entorno y sonido">
+          <div class="glass transport" role="group" aria-label="Tiempo de simulación">
+            <button id="pause" aria-label="Pausar" aria-pressed="false" title="Pausar (P)">
+              <i data-lucide="pause"></i>
+            </button>
+            <button id="advance" hidden aria-label="Avanzar un fotograma" title="Avanzar 1/60 s (.)">
+              <i data-lucide="step-forward"></i>
+            </button>
+            <button id="rate" title="Cámara lenta (V)" aria-label="Velocidad de simulación">1×</button>
+          </div>
           <div class="cambox">
             <button
               type="button"
@@ -50,7 +59,7 @@
               <button data-view="orbit" aria-pressed="false"><i data-lucide="orbit"></i>Órbita<kbd>O</kbd></button>
               <p>
                 Arrastra para mirar. Camina con WASD, sube con E y baja con Q. Clic derecho para colocar. Pulsa H
-                para ocultar los controles.
+                para ocultar los controles. P pausa la simulación y V cambia la velocidad.
               </p>
               <button id="demo"><i data-lucide="video"></i>Grabar demo</button>
               <button id="record"><i data-lucide="circle-dot"></i><span>Grabar vídeo</span></button>
@@ -177,6 +186,10 @@
           <div>
             <span>Seguimiento y órbita</span><span><kbd>T</kbd> <kbd>O</kbd></span>
           </div>
+          <div>
+            <span>Pausa y cámara lenta</span><span><kbd>P</kbd> <kbd>V</kbd></span>
+          </div>
+          <div><span>Avanzar 1/60 s en pausa</span><kbd>.</kbd></div>
           <div><span>Acercar y alejar</span><span>Rueda del ratón</span></div>
           <div>
             <span>Catálogo y ficha</span><span><kbd>C</kbd> <kbd>I</kbd></span>

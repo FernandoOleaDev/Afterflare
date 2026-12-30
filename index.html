@@ -10,9 +10,9 @@
     />
     <link rel="icon" href="./burst.svg" type="image/svg+xml" />
     <title>Afterflare — Simulador de pirotecnia</title>
-    <script type="module" crossorigin src="./assets/index-skLe1Ilr.js"></script>
+    <script type="module" crossorigin src="./assets/index-DnSd9o-G.js"></script>
     <link rel="modulepreload" crossorigin href="./assets/three-RZI_6FST.js">
-    <link rel="stylesheet" crossorigin href="./assets/index-BL-YhQBS.css">
+    <link rel="stylesheet" crossorigin href="./assets/index-D1Ntqf2X.css">
   </head>
   <body>
     <main>
@@ -103,9 +103,38 @@
               <i data-lucide="moon"></i>
             </button>
           </div>
-          <button id="sound" class="glass round" title="Silenciar (M)" aria-label="Silenciar" aria-pressed="true">
-            <i data-lucide="volume-2"></i><i data-lucide="volume-x"></i>
-          </button>
+          <div class="earbox">
+            <div class="glass audio-tools">
+              <button id="sound" class="round" title="Silenciar (M)" aria-label="Silenciar" aria-pressed="true">
+                <i data-lucide="volume-2"></i><i data-lucide="volume-x"></i>
+              </button>
+              <button
+                id="listen"
+                aria-controls="acoustics"
+                aria-expanded="false"
+                aria-label="Punto de escucha"
+                title="Punto de escucha (Ajustar distancia)"
+              >
+                <span>Escucha</span><i data-lucide="chevron-down"></i>
+              </button>
+            </div>
+            <div class="panel" id="acoustics" hidden>
+              <strong>Punto de escucha</strong>
+              <div class="mics">
+                <button data-ear="0" aria-pressed="true">Cámara</button>
+                <button data-ear="100" aria-pressed="false">100 m</button>
+                <button data-ear="300" aria-pressed="false">300 m</button>
+                <button data-ear="600" aria-pressed="false">600 m</button>
+              </div>
+              <label for="distance">Micrófono <output id="ear-position"></output></label>
+              <input type="range" min="0" max="750" step="5" value="0" id="distance" />
+              <div class="scale"><span>Cámara</span><span>750 m</span></div>
+              <label for="air-temp">Temperatura <output id="thermometer"></output></label>
+              <input type="range" min="-10" max="40" step="1" value="20" id="air-temp" />
+              <div id="propagation"><i data-lucide="audio-lines"></i><b></b><small></small></div>
+              <p>Separa el micrófono de la cámara para escuchar desde lejos. Pulsa J para medir cada estallido.</p>
+            </div>
+          </div>
           <button id="expand" class="glass round" title="Pantalla completa (F)" aria-label="Pantalla completa">
             <i data-lucide="maximize"></i><i data-lucide="minimize"></i>
           </button>
@@ -117,6 +146,7 @@
         <small></small><strong></strong>
         <svg viewBox="0 0 196 43" aria-hidden="true"><path fill="none" stroke="#ffb940" stroke-width="1.8" /></svg>
         <span></span>
+        <output></output>
       </aside>
       <div id="loading" role="status">Preparando la escena…</div>
       <button id="recstop" class="glass" hidden><i data-lucide="square"></i>Guardar vídeo</button>
@@ -248,6 +278,7 @@
             <div class="shelf-bar">
               <div class="shelves">
                 <button id="shelf-all" aria-pressed="true">Todos <span id="total"></span></button>
+                <button id="shelf-new" aria-pressed="false">Nuevos <span id="new-count"></span></button>
                 <button id="shelf-favs" aria-pressed="false">
                   <i data-lucide="heart"></i> Favoritos <span id="fav-count"></span>
                 </button>
@@ -382,7 +413,7 @@
               <label for="volume">Volumen <input id="volume" type="range" min="0" max="100" value="65" /></label>
             </div>
             <p class="note">
-              Afterflare 0.8 · Destellos y sonidos intensos. Las medidas y los tiempos son del mundo virtual.
+              Afterflare 0.9 · Destellos y sonidos intensos. Las medidas y los tiempos son del mundo virtual.
             </p>
           </section>
         </div>

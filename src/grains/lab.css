@@ -1,0 +1,240 @@
+#grains-open {
+  height: clamp(52px, 6.65vh, 72px);
+  border-radius: 16px;
+  padding: 0 20px;
+}
+#grains-open svg {
+  color: #ffd47d;
+}
+#grain-panel,
+.grains-on :is(.deck, .cambox, #hint, #aim, #stick, #instruments),
+body.clean #grain-panel {
+  display: none !important;
+}
+.grains-on:not(.clean) #grain-panel {
+  display: block !important;
+}
+.grain-title,
+.grain-footer {
+  position: absolute;
+  display: flex;
+  align-items: center;
+}
+.grain-title {
+  top: calc(var(--tool) + 7vh);
+  left: var(--pad);
+  gap: 18px;
+  text-shadow: 0 2px 6px #000b;
+}
+.grain-title h2 {
+  font-size: clamp(17px, 2.1vw, 28px);
+  font-weight: 830;
+  letter-spacing: -0.04em;
+}
+#grain-state {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+#grain-exit {
+  height: 43px;
+  padding: 0 14px;
+  border-radius: 13px;
+  font-size: 14px;
+}
+#grain-panel svg {
+  width: 18px;
+  height: 18px;
+}
+.grain-footer {
+  bottom: max(15px, 3.8vh);
+  left: 50%;
+  transform: translateX(-50%);
+  flex-direction: column;
+  gap: 14px;
+  max-width: 96vw;
+}
+.grain-note,
+.grain-tools,
+.grain-swatches,
+.grain-edit {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.grain-note,
+.grain-edit {
+  font-size: 13px;
+  gap: 24px;
+  text-shadow: 0 1px 5px #000;
+}
+.grain-note strong {
+  color: #ffdc94;
+  font-size: 15px;
+}
+.grain-note span,
+.grain-edit button {
+  color: #c5cad6;
+}
+.grain-tools {
+  padding: 9px;
+  border-radius: 22px;
+  background: #0b0e16e8;
+  box-shadow: 0 10px 24px #02061766;
+  flex-wrap: wrap;
+  width: max-content;
+  max-width: 96vw;
+}
+.grain-tools button {
+  border: 1px solid transparent;
+  border-radius: 14px;
+  padding: 0 14px;
+  height: 48px;
+  gap: 8px;
+  font-size: 14px;
+}
+.grain-tools button:hover {
+  background: #ffffff17;
+}
+.grain-tools button[aria-pressed='true'] {
+  border-color: var(--ore, #ffd27b);
+  color: var(--ore, #ffc44d);
+  background: #ffffff0b;
+}
+.grain-swatches button:before {
+  content: '';
+  width: 17px;
+  height: 17px;
+  display: block;
+  border-radius: 50%;
+  background: radial-gradient(circle at 30% 20%, white -15%, var(--ore) 47%, #080b1299);
+  box-shadow: inset 0 0 0 1px #fff3;
+}
+.grain-size {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 0 14px;
+  font-size: 11px;
+  color: #c5cad6;
+  border-inline: 1px solid #fff3;
+}
+#grain-radius {
+  width: 97px;
+  accent-color: var(--gold);
+}
+#grain-auto {
+  background: var(--gold);
+  color: #110f09;
+  font-weight: 840;
+}
+#grain-auto:hover {
+  background: #ffcf74;
+}
+#grain-auto svg {
+  fill: currentColor;
+  width: 15px;
+}
+.grain-edit button:hover {
+  color: white;
+}
+@media (max-width: 1250px) {
+  #grains-open span {
+    display: none;
+  }
+  #grains-open {
+    padding: 0;
+    width: 52px;
+  }
+}
+@media (max-width: 980px) {
+  #grains-open {
+    width: 45px;
+    height: 48px;
+    border-radius: 13px;
+  }
+  .grain-tools button {
+    padding: 0 10px;
+    font-size: 13px;
+    height: 39px;
+  }
+  .grain-size {
+    padding: 0 7px;
+  }
+  #grain-radius {
+    width: 71px;
+  }
+}
+@media (max-width: 795px) {
+  #grains-open {
+    width: 39px;
+    height: 43px;
+  }
+  .grain-note span {
+    display: none;
+  }
+  .grain-title {
+    top: 80px;
+  }
+  .grain-tools {
+    max-width: min(96vw, 510px);
+  }
+  .grain-footer {
+    gap: 8px;
+  }
+  .grain-swatches {
+    width: 100%;
+  }
+  .grain-size {
+    display: none;
+  }
+}
+@media (max-width: 630px) {
+  #grains-open {
+    position: absolute;
+    right: 0;
+    bottom: calc(100% + 10px);
+  }
+  .actionbar {
+    position: relative;
+  }
+  .grain-title {
+    top: 72px;
+    gap: 11px;
+  }
+  .grain-tools button {
+    height: 38px;
+    padding: 0 8px;
+    gap: 5px;
+  }
+  .grain-tools {
+    padding: 6px;
+  }
+  .grain-title h2 {
+    font-size: 17px;
+  }
+  .grain-edit {
+    gap: 15px;
+  }
+}
+@media (max-height: 500px) {
+  #grains-open {
+    height: 36px;
+  }
+  .grain-title {
+    top: 60px;
+  }
+  .grain-tools {
+    padding: 4px;
+  }
+  .grain-footer {
+    bottom: 8px;
+    gap: 4px;
+  }
+  .grain-note {
+    display: none;
+  }
+  .grain-tools button {
+    height: 34px;
+  }
+}

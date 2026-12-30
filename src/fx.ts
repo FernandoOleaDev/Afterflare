@@ -129,8 +129,12 @@ export class Fireworks {
       tint: readonly number[],
     ) => boolean
   }
-  onPort?: (i: number) => void
+  onPort?: (i: number, site: Vector3) => void
   rodFront?: (pin: number) => number
+  rodSite?: (pin: number, fraction: number, out: Vector3) => Vector3
+  readonly rotorOutlets: Vector3[] = []
+  readonly exhaust = new Vector3()
+  private readonly spinningJet = new Vector3()
   chain: readonly ChainUnit[] = []
   private tracked?: Job
   private facing = new Vector3()
@@ -220,6 +224,7 @@ export class Fireworks {
     this.chain = chain?.units ?? []
     this.elapsed = 0
     this.emitter.copy(origin)
+    this.exhaust.copy(origin)
     this.crownCenter.copy(origin)
     this.crownRadius = 0
     this.emitterRotation.identity()
@@ -320,25 +325,44 @@ export class Fireworks {
     const count = Math.floor(dt * energy * 725 + Math.random())
     if (lit && count > 0) this.specks(x, y, z, count, rand(0.48, 1.69), gold, 0.00039, 0.185, true)
     if (lit) this.light(x, y, z, 0.092 * energy, champagne, rand(0.4, 0.63) * energy, 0.049)
-    for (let i = dt * (lit ? 50 : 20) * energy; i > Math.random(); i--)
+    if (dt > 0 && energy > 0)
       this.cloud(
         x,
         y,
         z,
-        unit() * 0.095,
-        0.18 + Math.random() * 0.38,
-        unit() * 0.095,
-        0.009 + Math.random() * 0.021,
-        0.082 + Math.random() * 0.093,
-        rand(0.39, 1.52),
-        rand(0.12, 0.32) * energy,
+        unit() * 0.042,
+        0.28 + 0.14 * energy,
+        unit() * 0.042,
+        lit ? 0.012 : 0.017,
+        0.083,
+        1.42,
+        (lit ? 9.8 : 3.3) * dt * energy,
         [0.84, 0.85, 0.89],
       )
+  }
+  granules(at: Vector3, dt: number, energy: number, tone: RGB, cloud: RGB, showers: number, density: number) {
+    const { x, y, z } = at
+    this.cloud(
+      x,
+      y,
+      z,
+      unit() * 0.06,
+      0.24 + 0.53 * energy,
+      unit() * 0.06,
+      0.028 + 0.014 * energy,
+      0.16,
+      2.1,
+      density * dt * energy,
+      cloud,
+    )
+    const n = Math.floor(energy * dt * showers + Math.random())
+    if (n) this.specks(x, y, z, n, 0.47 + Math.random() * 0.92, tone, 0.0011, 0.36, true)
+    this.light(x, y, z, 0.112, tone, 0.35 * energy, 0.042)
   }
   wisp(at: Vector3, energy: number) {
     this.cloud(
       at.x,
-      at.y + 0.008,
+      at.y,
       at.z,
       unit() * 0.042,
       0.14 + 0.32 * energy,
@@ -477,7 +501,12 @@ export class Fireworks {
 
   // The rod endpoints coincide with the burning front on each mesh.
   private pin(origin: Vector3, pin: number, u: number) {
-    const tip = 0.25 - 0.45 * (this.rodFront?.(pin) ?? u),
+    const front = this.rodFront?.(pin) ?? u
+    if (this.rodSite) {
+      this.rodSite(pin, front, this.emitter)
+      return
+    }
+    const tip = 0.25 - 0.45 * front,
       scale = 0.88 / 0.997,
       angle = 0.22 * pin
     this.emitter.set(
@@ -499,29 +528,29 @@ export class Fireworks {
         job.shot++
         const port = garland?.units[index].position ?? job.ports[index]
         if (port) origin.copy(port)
-        if (kind === 'chain' || kind === 'cake' || kind === 'roman') this.onPort?.(index)
+        if (kind === 'chain' || kind === 'cake' || kind === 'roman') this.onPort?.(index, origin)
         if (kind === 'cracker' || kind === 'chain') {
           const { x, y, z } = origin
           const chain = kind === 'chain'
-          const strength = power * (chain ? (job.shot === shots ? 0.96 : rand(0.36, 0.55)) : 1)
-          this.light(x, y, z, 2.85 * strength, champagne, strength, 0.37)
+          const strength = power * (garland?.units[index].pulse ?? rand(0.89, 1.07))
+          this.light(x, y, z, 3.1 * strength, champagne, strength * 1.52, chain ? 0.104 : 0.155)
           this.audio('bang', x, y, z, strength)
-          this.specks(x, y, z, 228 * strength, 7.3 * strength, gold, 0.0038, 0.56, true)
+          this.specks(x, y, z, (chain ? 67 : 135) * strength, 7.3 * strength, gold, 0.0026, rand(0.15, 0.38), true)
           // A fast, spreading cloud near the paving followed by a slower billow.
-          for (let k = 0; k < (chain ? 10 : 61); k++) {
+          for (let k = 0; k < (chain ? 5 : 10); k++) {
             const theta = rand(0, TAU)
             const speed = rand(0.3, 5.2) * strength
             this.cloud(
               x,
-              y + rand(0, 0.08),
+              y,
               z,
               Math.cos(theta) * speed,
               rand(0.2, 2.65) * strength,
               Math.sin(theta) * speed,
-              rand(0.09, 0.27) * strength,
+              Math.max(0.042, rand(0.067, 0.136) * strength),
               rand(0.38, 0.82) * strength,
               rand(2.6, 6.7),
-              rand(0.28, 0.76),
+              rand(0.56, 1.07),
             )
           }
         } else if (p.id === 'rafaga' || p.id === 'amazon') {
@@ -533,12 +562,12 @@ export class Fireworks {
       if (garland) {
         this.duration = job.shot === shots ? this.elapsed : Math.max(this.duration, this.elapsed + dt)
         if (garland.front && !garland.front.spent) {
-          this.emitter.copy(garland.front.position)
+          this.emitter.copy(garland.front.tip)
           this.smoulder(this.emitter, dt, 0.47, true)
         }
       }
       job.time += dt
-      return job.shot >= shots
+      return garland ? garland.settled : job.shot >= shots
     }
 
     const u = clamp(time / duration)
@@ -566,6 +595,10 @@ export class Fireworks {
       }
     }
     let { x, y, z } = rotor?.position ?? origin
+    if (rotor && this.rotorOutlets.length) {
+      this.exhaust.copy(this.rotorOutlets[0]).applyQuaternion(rotor.rotation).add(rotor.position)
+      ;({ x, y, z } = this.exhaust)
+    }
     if (sparkler) {
       this.pin(origin, (Math.floor(114 * time) % 5) - 2, u)
       x = this.emitter.x
@@ -584,28 +617,37 @@ export class Fireworks {
       if (fountain && crackling) this.audio('crackle', x, y, z, 0.37 * pulse)
       job.nextSound += 0.4
     }
-    const rate = smoke ? 22 : sparkler ? 623 : spinner ? 676 : 1335 * pulse
-    // Keep the original smoke flux independent of the number of visible sparks.
-    const cloudsPerSecond = sparkler ? 214 * 0.03 : (spinner ? 265 : 544 * pulse) * 0.053
+    if (smoke) {
+      // A flux at the rim, integrated over time even on sub-frame steps.
+      // The fluid solver owns advection. No wind or ballistic offset here.
+      const flux = fade * clamp(time * 8 + 0.21) * (0.97 + 0.05 * Math.sin(time * 5.7 + job.phase))
+      this.cloud(
+        x,
+        y,
+        z,
+        unit() * 0.056,
+        2.13 * flux + rand(0.025, 0.19),
+        unit() * 0.058,
+        0.048,
+        0.58,
+        5.6,
+        22 * dt * flux,
+        [phaseColor[0] * 1.18 + 0.064, phaseColor[1] * 1.22 + 0.094, phaseColor[2] * 1.18 + 0.064],
+      )
+      job.time += dt
+      return job.time >= duration
+    }
+    const rate = sparkler ? 623 : spinner ? 676 : 1335 * pulse
+    if (fountain)
+      this.cloud(x, y, z, unit() * 0.14, 1.83 * pulse, unit() * 0.15, 0.042, 0.38, 3.8, dt * fade * 9, neutral)
+    if (rotor) {
+      for (const local of this.rotorOutlets) {
+        const q = this.spinningJet.copy(local).applyQuaternion(rotor.rotation).add(rotor.position)
+        this.cloud(q.x, q.y, q.z, unit() * 0.25, 0.13, unit() * 0.25, 0.025, 0.253, 2, 0.81 * dt * fade, neutral)
+      }
+    }
     job.bank += dt * rate * fade
     for (; job.bank >= 1; job.bank--) {
-      if (smoke) {
-        // Even dark smoke (xxl-negro) scatters a little skylight.
-        this.cloud(
-          x,
-          y,
-          z,
-          unit() * 0.41,
-          rand(1.05, 2.05),
-          unit() * 0.38,
-          rand(0.055, 0.185),
-          rand(0.33, 0.86),
-          rand(3.1, 6.4),
-          rand(0.36, 0.88),
-          [phaseColor[0] * 1.2 + 0.08, phaseColor[1] * 1.2 + 0.08, phaseColor[2] * 1.2 + 0.08],
-        )
-        continue
-      }
       if (sparkler) {
         // A step can span several particles across all five rods.
         this.pin(origin, (Math.floor(job.bank + time * rate) % 5) - 2, u)
@@ -613,11 +655,20 @@ export class Fireworks {
         y = this.emitter.y
         z = this.emitter.z
       }
+      const edge =
+        rotor && this.rotorOutlets.length
+          ? this.rotorOutlets[Math.floor(job.bank) % this.rotorOutlets.length]
+          : null
+      if (edge && rotor) {
+        const q = this.spinningJet.copy(edge).applyQuaternion(rotor.rotation).add(rotor.position)
+        x = q.x
+        y = q.y
+        z = q.z
+      }
       const theta = rotor
-        ? -rotor.angle +
-          rotor.signedRate * dt * Math.random() +
-          rand(-0.13, 0.13) +
-          (job.bank % 2 < 1 ? Math.PI : 0)
+        ? Math.atan2(z - rotor.position.z, x - rotor.position.x) +
+          rand(-0.16, 0.16) +
+          Math.sign(rotor.signedRate) * 0.52
         : rand(0, TAU)
       const bead = fountain && Math.random() < 0.13
       const speed =
@@ -661,9 +712,9 @@ export class Fireworks {
         // Release particles from both moving edges, carrying the body's
         // motion at emission. Account for the fraction of a substep since.
         const v = rotor.velocity
-        s.x += 0.104 * Math.cos(theta) - v.x * offset
+        s.x -= v.x * offset
         s.y -= v.y * offset
-        s.z += 0.104 * Math.sin(theta) - v.z * offset
+        s.z -= v.z * offset
         s.vx += v.x * 0.67
         s.vy += v.y * 0.35 - (groundSpinner ? 0 : 1.15)
         s.vz += v.z * 0.67
@@ -680,7 +731,7 @@ export class Fireworks {
       s.split = Math.random() < (sparkler ? 0.29 : crackling ? 0.079 : 0.013)
       s.blink = silver && Math.random() < 0.36
       this.embers.push(s)
-      if (Math.random() < cloudsPerSecond / rate)
+      if (sparkler && Math.random() < 6.42 / rate)
         this.cloud(
           x,
           y,
@@ -694,7 +745,7 @@ export class Fireworks {
           sparkler ? 0.18 : 0.39,
         )
     }
-    if (!smoke && time >= job.nextLight) {
+    if (time >= job.nextLight) {
       this.light(
         x,
         y,
@@ -917,6 +968,7 @@ export class Fireworks {
     // The second layer consists of faster-fading, shorter filaments.
     const n = Math.round((palm ? 23 : ring ? 118 : crackle ? 143 : chrys ? 259 : 201) * (rocket ? 1 : 0.62))
     const inner = ring ? 0 : Math.round(n * 0.28)
+    const splitStart = this.embers.length
     for (let i = 0; i < n + inner; i++) {
       const heart = i >= n
       const u = heart ? unit() : ((i + 0.5) * 2) / n - 1
@@ -969,6 +1021,28 @@ export class Fireworks {
       }
       e.aerial = true
       this.embers.push(e)
+    }
+    // Project the relative velocities onto a zero-momentum subspace, then
+    // restore the parent velocity. Each star carries its own visual weight.
+    const stars = this.embers
+    const centre = new Vector3()
+    let mass = 0
+    for (let i = splitStart; i < stars.length; i++) {
+      const e = stars[i],
+        w = e.width * e.width * e.width
+      mass += w
+      centre.x += e.vx * w
+      centre.y += e.vy * w
+      centre.z += e.vz * w
+    }
+    if (mass > 0) {
+      centre.multiplyScalar(1 / mass)
+      for (let i = splitStart; i < stars.length; i++) {
+        const e = stars[i]
+        e.vx += shell.jet.vx - centre.x
+        e.vy += shell.jet.vy - centre.y
+        e.vz += shell.jet.vz - centre.z
+      }
     }
   }
 

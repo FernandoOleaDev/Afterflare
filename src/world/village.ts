@@ -1,3 +1,4 @@
+import { streetFurniture } from './furniture'
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
@@ -315,6 +316,40 @@ function oak(random: () => number) {
   return painted(p, true)
 }
 
+// One shared transfer sheet for the six shopfronts. The clear part is
+// cut out so the changing reflection and the view inside survive.
+function lettering() {
+  const p = canvas(1024, 1536)
+  const descriptions = ['CAFÉS Y TÉS', 'PANADERÍA', 'VINOS Y TAPAS', 'RESTAURANTE', 'FLORES', 'ULTRAMARINOS']
+  const names = ['Alma', 'La Tahona', 'La Plazuela', 'Casa Luna', 'El Azahar', 'Hnos. Solís']
+  for (let i = 0; i < 6; i++) {
+    p.save()
+    p.translate(256 + (i % 2) * 512, 256 + Math.floor(i / 2) * 512)
+    p.fillStyle = p.strokeStyle = '#ffedcd'
+    p.textAlign = 'center'
+    p.lineWidth = 4
+    p.beginPath()
+    p.arc(0, 0, 188, 0.4, Math.PI - 0.4)
+    p.stroke()
+    p.beginPath()
+    p.arc(0, 0, 188, -Math.PI + 0.4, -0.4)
+    p.stroke()
+    p.font = 'italic bold 75px Georgia, serif'
+    p.fillText(names[i], 0, 18, 458)
+    p.font = 'bold 31px Georgia, serif'
+    p.fillText(descriptions[i], 0, 75, 278)
+    for (const sign of [-1, 1]) {
+      p.beginPath()
+      p.moveTo(32 * sign, -96)
+      p.lineTo(95 * sign, -96)
+      p.stroke()
+    }
+    p.fill(new Path2D('M0 -137L8 -104L24 -96L8 -88L0 -59L-8 -88L-24 -96L-8 -104Z'))
+    p.restore()
+  }
+  return painted(p)
+}
+
 const shops = ['ALMA · CAFÉ', 'LA TAHONA', 'LA PLAZUELA', 'CASA LUNA', 'EL AZAHAR', 'HERMANOS SOLÍS']
 function ceramic() {
   const p = canvas(1024, 1024)
@@ -379,7 +414,7 @@ export function makeVillage(scene: T.Scene, plaster: T.Texture, stone: T.Texture
       ...(bump ? { bumpMap: map, bumpScale: bump } : {}),
     })
   const windowMap = panes(random)
-  const wallMat = standard(plaster, 0.014)
+  const wallMat = standard(plaster, 0.008)
   const baseMat = standard(stone, 0.024)
   const tileMat = standard(tiles, 0.038)
   const contacts = new Occlusion()
@@ -401,8 +436,15 @@ export function makeVillage(scene: T.Scene, plaster: T.Texture, stone: T.Texture
         float grime=texture2D(weather,st*vec2(.13,.061)).g;
         float wash=texture2D(weather,st*vec2(1.47,.087)).g;
         float base=1.-smoothstep(.21,.98+grime,place.y+wash*.38);
-        float mineral=smoothstep(.03,.61,grime*.72+wash*.28);
-        diffuseColor.rgb*=mix(vec3(.58,.52,.45),vec3(1.09,1.08,1.06),mineral);
+        float mineral=smoothstep(.21,.6,grime*.68+wash*.32);
+        float pore=texture2D(weather,st*vec2(.81,.74)).g;
+        float trace=smoothstep(.36,.57,texture2D(weather,st*vec2(.51,.089)).g);
+        float salts=(1.-smoothstep(.12,1.44+mineral,place.y+.54*pore))*(1.-trace);
+        diffuseColor.rgb*=mix(vec3(.64,.62,.48),vec3(1.),1.-salts);
+        diffuseColor.rgb*=.71+.61*pore;
+        // Eroded patches around exposed corners of the lime render.
+        diffuseColor.rgb*=mix(vec3(.53,.44,.33),vec3(1.),smoothstep(.22,.38,pore+.09*trace));
+        diffuseColor.rgb*=mix(vec3(.62,.54,.48),vec3(1.21,1.18,1.15),mineral);
         diffuseColor.rgb*=1.-base*(.68-.45*wash);
       `,
         )
@@ -410,12 +452,17 @@ export function makeVillage(scene: T.Scene, plaster: T.Texture, stone: T.Texture
   }
   const trimMat = standard(plaster, 0.004)
   const timberMat = standard(oak(random), 0.003, 0.66)
+  streetFurniture(scene, timberMat.map!)
   const metalMat = standard(undefined, 0, 0.43)
   metalMat.metalness = 0.29
   const porcelainMat = standard(ceramic(), 0, 0.52)
-  const glass = standard(windowMap, 0, 0.28)
+  const letteringMat = standard(lettering(), 0, 0.47)
+  letteringMat.alphaTest = 0.36
+  letteringMat.emissive.setHex(0x352819)
+
+  const glass = standard(windowMap, 0, 0.19)
   glass.userData.window = true
-  glass.color.setHex(0x2d3946)
+  glass.color.setHex(0x3e4c51)
   glass.emissiveMap = windowMap
   const warm = glass.clone()
   warm.emissive.setHex(0xffa245)
@@ -479,13 +526,14 @@ export function makeVillage(scene: T.Scene, plaster: T.Texture, stone: T.Texture
       group.rotation.y = (-side * Math.PI) / 2
       group.position.set(side * 9.9, 0.14, -6)
       village.add(group)
-      const wall = new Mason(3),
+      const wall = new Mason(2.15),
         base = new Mason(3.2),
         roof = new Mason(2),
         trim = new Mason(),
         wood = new Mason(0.96)
       const bars = new Mason(),
         signs = new Mason(),
+        letters = new Mason(),
         light = new Mason(),
         dark = new Mason(),
         pearl = new Mason(),
@@ -1111,11 +1159,23 @@ export function makeVillage(scene: T.Scene, plaster: T.Texture, stone: T.Texture
                 }
               }
             }
+            if (storefront && (bay === 0 || bay === entry + 1)) {
+              const mark = Math.min(0.718, bw * 0.423)
+              letters.face(
+                cx - 0.25 * bw - mark * 0.5,
+                1.68 - mark * 0.5,
+                inset + 0.003,
+                mark,
+                mark,
+                '#fff5df',
+                atlas(Math.floor(number / 4), 2, 3),
+              )
+            }
             if (storefront) {
               const d = z + 0.918,
                 a = head + 0.08,
                 b = head - 0.308
-              const awning = choice(['#7f3023', '#243f38', '#334454', '#997344'])
+              const awning = choice(['#9d3627', '#0a614d', '#2a4e7a', '#b77628'])
               const stripes = 11,
                 width = bw + 0.296
               for (let j = 0; j < stripes; j++) {
@@ -1128,7 +1188,26 @@ export function makeVillage(scene: T.Scene, plaster: T.Texture, stone: T.Texture
                   D: Point = [x, a, z + 0.024]
                 trim.quad(A, B, C, D, color)
                 trim.quad(D, C, B, A, shade(color, 0.59))
-                trim.face(x, b - 0.137, d, x2 - x, 0.137, color)
+                // Canvas hangs in shallow scallops between the seams.
+                const point = (u: number): Point => [
+                  x + (x2 - x) * u,
+                  b - 0.119 - 0.043 * Math.sin(u * Math.PI),
+                  d + 0.016 * Math.sin(u * Math.PI),
+                ]
+                for (let k = 0; k < 4; k++) {
+                  const m = point(k * 0.25),
+                    n = point((k + 1) * 0.25)
+                  trim.quad(
+                    m,
+                    n,
+                    [n[0], b, d],
+                    [m[0], b, d],
+                    shade(color, 0.86 + 0.044 * k),
+                    [m[0], 0, n[0], 0.15],
+                    color,
+                  )
+                  trim.quad([m[0], m[1] - 0.009, m[2]], [n[0], n[1] - 0.009, n[2]], n, m, shade(color, 0.51))
+                }
               }
               for (const sign of [-1, 1]) {
                 bars.block(
@@ -1167,6 +1246,7 @@ export function makeVillage(scene: T.Scene, plaster: T.Texture, stone: T.Texture
       wood.finish(group, 'Carpintería', timberMat)
       bars.finish(group, 'Forja', metalMat)
       signs.finish(group, 'Azulejos y comercios', porcelainMat, false)
+      letters.finish(group, 'Rotulación en vidrio', letteringMat, false)
       dark.finish(group, 'Cristales', glass, false)
       light.finish(group, 'Interiores', warm, false)
       pearl.finish(group, 'Visillos', neutral, false)
@@ -1236,8 +1316,8 @@ export function makeVillage(scene: T.Scene, plaster: T.Texture, stone: T.Texture
   village.add(lines)
   const update = (day: number) => {
     const evening = (1 - day) ** 2
-    warm.emissiveIntensity = 0.012 + 1.21 * evening
-    neutral.emissiveIntensity = 0.011 + 0.74 * evening
+    warm.emissiveIntensity = 0.084 + 1.21 * evening
+    neutral.emissiveIntensity = 0.067 + 0.74 * evening
     reveals.emissiveIntensity = 0.126 * evening
   }
   update(0)

@@ -217,7 +217,12 @@ export class Sheet {
   readonly rows: number
   private wrap: boolean
   private backing: number
-  constructor(rows: number, wrap: boolean, backing: number) {
+  constructor(
+    rows: number,
+    wrap: boolean,
+    backing: number,
+    private readonly cooling = 0,
+  ) {
     this.rows = rows
     this.wrap = wrap
     this.backing = backing
@@ -314,7 +319,7 @@ export class Sheet {
       const advection = shear * (t[l] - t[r]) + pull * (t[down] - t[up])
       const weight = this.thickness[i]
       const f = stock[i]
-      const leak = 0.011 + 0.0025 * Math.abs(axial) + 0.007 * (1 - f)
+      const leak = 0.011 + this.cooling + 0.0025 * Math.abs(axial) + 0.007 * (1 - f)
       let heat = Math.max(0, h + ((0.72 + 0.28 * f) * (conduction + advection)) / weight - h * leak)
       const steam = Math.min(this.water[i], 0.028 * heat)
       this.water[i] -= steam

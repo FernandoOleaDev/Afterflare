@@ -1,7 +1,12 @@
 import '@fontsource/barlow-condensed/latin-800-italic.css'
 import '@fontsource-variable/manrope'
 import './style.css'
+import './grains/lab.css'
 import {
+  FlaskConical,
+  Eraser,
+  Undo2,
+  Trash2,
   ChartLine,
   Pause,
   Play,
@@ -177,6 +182,10 @@ let selected = 0,
 let game: Awaited<ReturnType<typeof simulator>> | undefined
 createIcons({
   icons: {
+    FlaskConical,
+    Eraser,
+    Undo2,
+    Trash2,
     ChartLine,
     Pause,
     Play,
@@ -436,6 +445,50 @@ for (const dialog of [library, info]) {
   }
 }
 get('#details').onclick = openInfo
+let previousDay = false
+function enterLab() {
+  if (!game || game.lab.active) return
+  cameraMenu(false)
+  windMenu(false)
+  previousDay = get('#day').getAttribute('aria-pressed') === 'true'
+  if (paused) playback(false)
+  game.grains(true)
+  light(true)
+}
+function leaveLab() {
+  game?.grains(false)
+  light(previousDay)
+  if (location.hash === '#polvos') history.replaceState(null, '', location.pathname + location.search)
+}
+button('#grains-open').onclick = enterLab
+button('#grain-exit').onclick = leaveLab
+get('#ultra').onclick = () => {
+  if (!game) return
+  game.resolution(!game.ultra)
+  press(get('#ultra'), game.ultra)
+  cameraMenu(false)
+  message(game.ultra ? 'Resolución ultra · U para volver a automática' : 'Resolución automática')
+}
+function openScene() {
+  if (!game || document.querySelector('dialog[open]')) return
+  const hash = location.hash
+  if (hash === '#polvos') {
+    enterLab()
+    return
+  }
+  if (game.lab.active) leaveLab()
+  if (hash === '#catalogo') {
+    openLibrary()
+    return
+  }
+  const index = catalog.findIndex((p) => p.id === (hash === '#humo' ? 'xxl-azul' : hash.slice(1)))
+  if (index < 0) return
+  select(index)
+  const ground = ['chain', 'smoke', 'cracker', 'fountain', 'spinner'].includes(catalog[index].kind)
+  if (ground) light(true)
+  change('follow')
+}
+window.addEventListener('hashchange', openScene)
 get('#browse').onclick = openLibrary
 get('#day').onclick = () => light(true)
 get('#night').onclick = () => light(false)
@@ -534,6 +587,28 @@ document.addEventListener('pointerdown', () => {
 window.onkeydown = (e) => {
   if (e.code === 'Tab') keyboard = true
   if (document.querySelector('dialog[open]') || e.ctrlKey || e.metaKey || e.altKey) return
+  if (e.code === 'KeyU' && !e.repeat) {
+    button('#ultra').click()
+    return
+  }
+  if (game?.lab.active && !['KeyP', 'KeyV', 'KeyH', 'Period', 'KeyM', 'KeyF'].includes(e.code)) {
+    if (e.repeat) return
+    if (e.key === 'Escape' && document.body.classList.contains('clean')) document.body.classList.remove('clean')
+    else if (e.key === 'Escape' && !wind.hidden) windMenu(false)
+    else if (e.key === 'Escape' || e.code === 'KeyB') leaveLab()
+    else if (e.code === 'KeyL') game.lab.select(3)
+    else if (e.code === 'KeyX') game.lab.select(-1)
+    else if (/^[123]$/.test(e.key)) game.lab.select(Number(e.key) - 1)
+    else if (e.code === 'Space' && !(keyboard && e.target instanceof HTMLButtonElement)) {
+      e.preventDefault()
+      game.lab.test()
+    }
+    return
+  }
+  if (e.code === 'KeyB' && !e.repeat) {
+    enterLab()
+    return
+  }
   if (e.key === 'Escape') {
     if (document.body.classList.contains('clean')) document.body.classList.remove('clean')
     else if (!cameras.hidden) cameraMenu(false)
@@ -593,9 +668,11 @@ simulator(canvas, catalog[0], setBusy, viewChanged, (p) => aim.style.setProperty
     if (get('#day').getAttribute('aria-pressed') === 'true') game.setDay(true)
     updateWind()
     launch.disabled = false
+    button('#grains-open').disabled = false
     get('#loading').hidden = true
     if (library.open || info.open) game.inspect(true)
-    else if (location.hash === '#catalogo' && !document.querySelector('dialog[open]')) openLibrary()
+    else openScene()
+    press(get('#ultra'), game.ultra)
   })
   .catch((error) => {
     console.error(error)

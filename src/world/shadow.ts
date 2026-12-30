@@ -33,16 +33,30 @@ export function makeShadow(renderer: T.WebGLRenderer, scene: T.Scene, road: T.Ma
       )
   }
   const aim = new T.Vector3()
-  let baked = false
-  return (object: T.Object3D, day: number, moving: boolean) => {
+  let baked = false,
+    wide = false
+  return (object: T.Object3D, day: number, moving: boolean, chainAnchor?: T.Vector3) => {
     if (!object.visible || object.position.y > 1.8) {
       shadow.value = 0
       baked = false
       return
     }
     shadow.value = (0.39 + 0.29 * day) * T.MathUtils.clamp(1.3 - object.position.y, 0, 1)
-    if (!moving && baked && aim.x === object.position.x && aim.z === object.position.z) return
-    aim.copy(object.position).setY(0)
+    // An unfolded chain pivots about one end. Keep the receiver centred on
+    // the actual placement, with extra coverage for the loose paper nearby.
+    const center = chainAnchor ?? object.position
+    if (!!chainAnchor !== wide) {
+      wide = !!chainAnchor
+      const extent = wide ? 2.36 : 1.32
+      light.left = light.bottom = -extent
+      light.right = light.top = extent
+      light.updateProjectionMatrix()
+      const size = wide ? 640 : 384
+      map.setSize(size, size)
+      baked = false
+    }
+    if (!moving && baked && aim.x === center.x && aim.z === center.z) return
+    aim.copy(center).setY(0)
     light.position.copy(aim).add(new T.Vector3(2.1, 2.6, 1.4))
     light.lookAt(aim)
     light.updateMatrixWorld()

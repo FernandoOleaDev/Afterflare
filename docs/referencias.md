@@ -49,3 +49,15 @@ El repositorio conserva estos enlaces y notas. Las grabaciones y las imágenes d
 - [Ojos Locos](https://petardosonline.com/petardos/efectos-de-tierra-y-girasuelos/3-ojos-locos/) gira en el suelo. Se agrupa con las alas por su giro y lleva un modelo de disco propio. La nube negra procede de la referencia de humos anterior. Corazón es una figura propia.
 
 Esta ampliación se ha contrastado con descripciones comerciales, sin una comparación fotograma a fotograma de cada pieza.
+
+## Comprobaciones visuales de la versión 0.6
+
+- En las vistas previas de [Humo azul XXL de Petardos CM](https://www.youtube.com/watch?v=R9cEFUg6XHA) se distingue un arranque estrecho y de color intenso que se ensancha en lóbulos irregulares. El penacho se curva mientras la base permanece en el mismo sitio. El juego toma como referencia esa continuidad. La cámara, el viento y la exposición de la grabación no se conocen con precisión.
+- La [fotografía de una traca valenciana](https://commons.wikimedia.org/wiki/File:Traca_Valenciana.jpg) y las imágenes de [La Traca](https://www.youtube.com/watch?v=csl70KUkeKI) orientaron la cuerda en zigzag, los cilindros de papel y el remate de color turquesa. En la escena nocturna se aprecia un destello rasante con chispas radiales y humo iluminado. En [este plano de plaza](https://www.youtube.com/watch?v=WulWQw82xZQ) se acumula humo claro.
+- En la simulación se colocan 22 piezas sobre un tramo abreviado. La cantidad, las dimensiones, el movimiento de los cuerpos y la cadena de impulsos se eligieron para una prueba jugable. La imagen del estuche comercial no permite medirlos.
+
+Las imágenes de YouTube utilizadas en esta revisión son vistas previas sin tiempos verificables. El análisis sirve para comparar siluetas y emplazamientos. Las capturas siguientes se obtuvieron en la simulación, con la misma cámara en ambas.
+
+![Traca antes del lanzamiento](traca-reposo.webp)
+
+![Desplazamiento, humo y restos durante la prueba](traca.webp)

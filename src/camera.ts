@@ -1,3 +1,4 @@
+import { streetObstacles } from './world/furniture'
 import * as T from 'three'
 import type { Kind } from './catalog'
 import type { Fireworks } from './fx'
@@ -6,6 +7,7 @@ const obstacles = treeBeds.flatMap((lane) =>
   [...lane.palms, ...lane.oranges, -51, -36, -21, -6, 9, 24, 39].map((z) => ({ x: lane.x, z })),
 )
 
+obstacles.push(...streetObstacles)
 export type View = 'home' | 'walk' | 'follow' | 'orbit' | 'ignite'
 const { clamp, smoothstep, lerp } = T.MathUtils
 const up = new T.Vector3(0, 1, 0)
@@ -209,10 +211,17 @@ export class CameraRig {
             subject.z + radius * Math.cos(az),
           )
         } else {
+          const closeSmoke = kind === 'smoke',
+            chain = kind === 'chain',
+            cracker = kind === 'cracker'
+          if (closeSmoke) subject.y = 0.32
+          if (chain) subject.y = 0.05
+          if (cracker) subject.y = 0.1
           goal.set(
-            subject.x + 0.94,
-            spinner ? 1.21 + subject.y * 0.74 : 1.04,
-            subject.z + sign * (tall ? 5.2 : kind === 'chain' ? 3.01 : 2.55 + lift * 2.54),
+            subject.x + (closeSmoke ? 0.35 : chain ? 0.51 : cracker ? 0.26 : 0.94),
+            spinner ? 1.21 + subject.y * 0.74 : closeSmoke ? 0.73 : chain ? 0.84 : cracker ? 0.34 : 1.04,
+            subject.z +
+              sign * (closeSmoke ? 1.58 : tall ? 4.7 : chain ? 2.54 : cracker ? 0.9 : 2.55 + lift * 2.54),
           )
         }
         if (spinner || kind === 'chain') factor = Math.min(1, c.aspect / (kind === 'chain' ? 1.09 : 0.66))

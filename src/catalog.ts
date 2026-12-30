@@ -153,7 +153,7 @@ export const catalog = [
     'Traca valenciana',
     'chain',
     'crackle',
-    '#e83713',
+    '#c8904d',
     [gold, white],
     0.85,
     22,

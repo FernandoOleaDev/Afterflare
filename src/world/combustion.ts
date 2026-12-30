@@ -22,7 +22,7 @@ const state = /* glsl */ `
   uniform vec2 afSize;
   uniform vec4 afState;
   uniform vec3 afSeed;
-  uniform float afPitch,afCount;
+  uniform float afPitch;
   uniform vec4 afSocket;
   varying vec2 afWeave;
   varying vec4 afPoint;
@@ -35,13 +35,6 @@ const state = /* glsl */ `
     if(s.w>2.5&&s.w<3.5)return vec4(afState.x,1.,0.,1.);
     if(s.w>=1.&&s.w<2.1){
       float lengthwise=s.w-1.;
-      #ifdef AF_CHAIN
-        if(lengthwise<.83){
-          float port=clamp(lengthwise/.83*afCount,.5,afCount-.5);
-          return texture2D(afCells,vec2(port,${LINKS}.+.5)/vec2(${WIDTH}.,${HEIGHT}.));
-        }
-        lengthwise=(lengthwise-.83)/.17;
-      #endif
       grid=vec2(clamp(lengthwise,.0,1.)*${WIDTH - 1}.+.5,${WICK}.+.5+fract(weave.y)*${STRANDS - 1}.);
     }else if(s.w>=4.){
       float pin=floor((s.w-4.)/2.);
@@ -61,8 +54,8 @@ const state = /* glsl */ `
         theta=clamp(p.x/.469+.5,.006,.994);
       #endif
       grid=vec2(theta*${WIDTH}.,clamp(v,0.,1.)*${ROWS - 1}.+.5);
-      #ifdef AF_CAKE
-        if(p.y>.945||id>=0.){
+      #if defined(AF_CAKE) || defined(AF_SMOKE) || defined(AF_FOUNTAIN) || defined(AF_ROMAN)
+        if(p.y>afBounds.y-.002||id>=0.){
           grid=clamp(p.xz/afSize+.5,0.,1.)*${WIDTH - 1}.+vec2(.5,${TOP}.+.5);
         }
       #endif
@@ -298,10 +291,11 @@ export function makeCombustion(prop: T.Object3D, kind: Kind, shots: number) {
   const geometries = new Set<T.BufferGeometry>()
   const meshes: T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>[] = []
   prop.traverse((node) => {
-    if (node instanceof T.Mesh && node.material instanceof T.MeshStandardMaterial) meshes.push(node)
+    if (node instanceof T.Mesh && node.material instanceof T.MeshStandardMaterial && !node.userData.loose)
+      meshes.push(node)
   })
   const cord = meshes.find((mesh) => mesh.geometry instanceof T.TubeGeometry)
-  if (cord) cords.set(prop, { cord: cord as Cord, run: kind === 'chain' ? 0.17 : 1 })
+  if (cord) cords.set(prop, { cord: cord as Cord, run: 1 })
   const yarn = cord?.geometry instanceof T.TubeGeometry ? cord.geometry.parameters : null
   const pitch = yarn ? yarn.path.getLength() / (yarn.radius * 6.4) : 1
   const terminal = meshes.find((mesh) => mesh.userData.terminal)
@@ -315,7 +309,7 @@ export function makeCombustion(prop: T.Object3D, kind: Kind, shots: number) {
     if (!terminal || !yarn) return
     terminal.visible = progress < 1
     if (terminal.visible) {
-      const edge = 1 - (kind === 'chain' ? 0.17 : 1) * progress
+      const edge = 1 - progress
       yarn.path.getPointAt(edge, terminal.position)
       terminal.quaternion.setFromUnitVectors(axis, yarn.path.getTangentAt(edge, tangent))
     }
@@ -338,7 +332,8 @@ export function makeCombustion(prop: T.Object3D, kind: Kind, shots: number) {
       point.fromBufferAttribute(positions, i)
       let role = mesh.userData.finish ?? 0
       if (mesh.userData.support) role = 0.59
-      else if (g instanceof T.CylinderGeometry && g.parameters.openEnded) role = 0.125
+      else if (mesh.userData.finish == null && g instanceof T.CylinderGeometry && g.parameters.openEnded)
+        role = 0.125
       else if (mesh === cord || mesh.userData.threads) role = 1 + g.attributes.uv.getX(i)
       else if (mesh === terminal) role = 3
       else if (stick) role = 4 + 2 * slot + (0.25 - point.y) / 0.45
@@ -358,7 +353,7 @@ export function makeCombustion(prop: T.Object3D, kind: Kind, shots: number) {
       shader.uniforms.afBounds = { value: fire.bounds }
       shader.uniforms.afSize = { value: fire.size }
       shader.uniforms.afSeed = { value: seed }
-      shader.uniforms.afCount = { value: shots }
+
       shader.uniforms.afPitch = { value: pitch }
       shader.uniforms.afSocket = { value: socket }
       const prefix = '#define AF_' + kind.toUpperCase() + '\n' + state

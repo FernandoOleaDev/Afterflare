@@ -106,3 +106,6 @@ console.log('Camera, thermal contact, cooling, persistence and cleanup OK.')
 
 await import('./flight.mjs')
 await import('./thermal.mjs')
+
+await import('./garland.mjs')
+await import('./grains.mjs')

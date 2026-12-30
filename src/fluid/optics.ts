@@ -1,45 +1,82 @@
-// Store premultiplied in-scattered radiance. A transmission integral toward
-// the key light is shared by all camera rays that intersect the same cell.
+// Cache premultiplied in-scattered radiance. Reuse transmission toward each
+// light for all the eye rays intersecting this cell. The street pass can
+// supply the actual building and tree shadows from the directional PCF map.
 export const scatter = /* glsl */ `
   uniform vec3 lightAt,flash;
   uniform float day,extinction;
+
   out vec4 result;
-  const vec3 sun=vec3(.58,.71,.39);
+  const vec3 sun=normalize(vec3(.58,.71,.39));
+  #ifdef STREET_SHADOW
+    precision highp sampler2DShadow;
+    uniform sampler2DShadow sunlight;
+    uniform mat4 fromLight;
+    float exposed(vec3 world){
+      vec4 ndc=fromLight*vec4(world,1.);
+      vec3 uv=ndc.xyz/ndc.w;
+      if(any(greaterThan(abs(uv-.5),vec3(.5))))return 1.;
+      uv.z-=.00017;
+      vec2 penumbra=.85/vec2(textureSize(sunlight,0));
+      return .25*(texture(sunlight,uv+vec3(penumbra,0.))+
+        texture(sunlight,uv-vec3(penumbra,0.))+
+        texture(sunlight,uv+vec3(penumbra.x,-penumbra.y,0.))+
+        texture(sunlight,uv+vec3(-penumbra.x,penumbra.y,0.)));
+    }
+  #endif
   float thickness(vec3 p,vec3 direction,float reach){
-    float optical=0.;
-    float previous=0.;
-    for(int i=1;i<=13;i++){
+    float optical=0.,previous=0.;
+    for(int i=1;i<=16;i++){
       float k=float(i);
-      float offset=min(reach,k*(.61+k*.289));
-      vec3 at=p+direction*offset;
-      if(any(lessThan(at,vec3(0.)))||any(greaterThan(at,cells)))break;
+      float offset=min(reach,k*(.61+k*.237));
+      vec3 at=p+direction*(.5*(offset+previous));
+      if(outside(at))break;
       optical+=linearCell(dye,at).a*(offset-previous);
       previous=offset;
-      if(offset>=reach)break;
+      if(offset>=reach||optical*dx*extinction>13.)break;
     }
     return optical*dx*extinction;
   }
   void main(){
     vec3 p=voxel();
     vec4 ink=getCell(dye,p);
-    if(ink.a<.00028){result=vec4(0.);return;}
+    if(ink.a<.00012){result=vec4(0.);return;}
     vec3 particle=ink.rgb/ink.a;
     vec3 w=minCorner+p*dx;
-    float tau=thickness(p,sun,65.);
+    if(mouth.w>0.&&fine<.1){
+      // Blend between the coarse column and the fine source in world
+      // space. Otherwise a single large voxel can hide the entire product.
+      vec3 separation=w-mouth.xyz;
+      separation.y=min(separation.y,0.)*.28+max(separation.y,0.);
+      float clear=smoothstep(.096,.41,length(separation));
+      clear*=smoothstep(-.07,.27,separation.y);
+      ink*=mix(1.,clear,mouth.w);
+    }
+    float tau=thickness(p,sun,70.);
     float visibility=exp(-tau);
     float diffuse=exp(-tau*.31);
-    float sky=exp(-.51*extinction*dx*(getCell(dye,p+Y*2.).a+getCell(dye,p+Y*5.).a+getCell(dye,p+Y*9.).a));
-    float bounce=.44+.56*smoothstep(-.1,1.65,w.y);
-    vec3 ambient=mix(vec3(.042,.062,.105),vec3(.268,.301,.359),day)*bounce*(.34+.66*sky);
-    vec3 direct=mix(vec3(.062,.079,.151),vec3(.744,.702,.63),day)*(.025+.76*visibility+.215*diffuse);
+    float sceneSun=1.;
+    #ifdef STREET_SHADOW
+      sceneSun=exposed(w);
+    #endif
+    // Approximate a diffuse sky with a widening upward cone. Cloud cores
+    // receive some indirect light even where direct transmission is zero.
+    float cover=2.*getCell(dye,p+Y).a+3.*getCell(dye,p+Y*3.+X).a+
+      5.*getCell(dye,p+Y*7.-Z*2.).a+8.*getCell(dye,p+Y*13.-X*3.).a+
+      11.*getCell(dye,p+Y*21.+Z*5.).a;
+    float sky=exp(-.51*extinction*dx*cover);
+    float bounce=.59+.41*smoothstep(-.1,1.65,w.y);
+    vec3 ambient=mix(vec3(.042,.062,.105),vec3(.32,.371,.449),day)*bounce*(.35+.65*sky);
+    vec3 direct=mix(vec3(.052,.069,.13),vec3(.824,.76,.645),day)*
+        (.023+sceneSun*.78*visibility+(.07+.127*sceneSun)*diffuse);
     vec3 toFlash=lightAt-w;
     float dist=length(toFlash)+.0001;
     float through=1.;
-    if(dot(flash,flash)>.0001)through=.17+.83*exp(-.81*thickness(p,toFlash/dist,dist/dx));
+    if(dot(flash,flash)>.0001)through=.105+.895*exp(-.91*thickness(p,toFlash/dist,dist/dx));
     vec3 impact=flash/(.11+dist*dist)*through;
-    if(dx<.01) impact=flash*.21/(.00135+dist*dist)*through;
+    if(fine>.9) impact=flash*.18/(.0029+dist*dist)*through;
+    impact/=1.+.118*max(impact.r,max(impact.g,impact.b));
     float lampZ=clamp(round((w.z+51.)/15.),.0,6.)*15.-51.;
-    vec3 toLamp=vec3(7.55-abs(w.x),4.56-w.y,lampZ-w.z);
+    vec3 toLamp=vec3(mix(-7.55,7.55,step(0.,w.x)),4.56,lampZ)-w;
     float r=length(toLamp)+.0001;
     vec3 street=(1.-day)*vec3(5.3,2.52,1.08)/(1.+r*r);
     if(day<.99&&w.y<9.)street*=.23+.77*exp(-thickness(p,toLamp/r,r/dx));
@@ -58,7 +95,7 @@ export const march = /* glsl */ `
   uniform mat4 unproject;
   uniform float day,fade,extinction;
   out vec4 result;
-  const vec3 sun=vec3(.58,.71,.39);
+  const vec3 sun=normalize(vec3(.58,.71,.39));
   float grain(vec2 p){return fract(52.982*fract(dot(p,vec2(.06711056,.00583715))));}
   vec2 bounds(vec3 pos,vec3 ray,float distanceLimit){
     vec3 inv=1./(ray+vec3(1e-8));
@@ -90,7 +127,7 @@ export const march = /* glsl */ `
     vec2 span=bounds(cameraEye,ray,distanceToScene);
     float jitter=grain(gl_FragCoord.xy);
     float shade=0.;
-    if(dx>.01 && depth<.99999 && hit.y<9.){
+    if(fine<.9 && depth<.99999 && hit.y<9.){
       if(day>.001)shade=day*.61*occlusion(hit,sun,150.,jitter);
       if(day<.999&&dx<.25){
         float z=clamp(round((hit.z+51.)/15.),0.,6.)*15.-51.;
@@ -100,26 +137,45 @@ export const march = /* glsl */ `
       }
     }
     if(span.y<=span.x){result=vec4(0.,0.,0.,shade);return;}
-    float stride=max(dx*.74,(span.y-span.x)/144.);
-    float t=span.x+jitter*stride;
+    float stride=max(dx*mix(.66,.44,fine),(span.y-span.x)/mix(156.,202.,fine));
+    float t=span.x+mix(jitter,.5,.5*fine)*stride;
     float transmit=1.;
     vec3 color=vec3(0.);
-    float phase=1.+day*.4*pow(max(0.,dot(ray,sun)),6.);
-    for(int i=0;i<146;i++){
+    // Anisotropic forward lobe (Henyey-Greenstein) over an isotropic
+    // multiply scattered component. Keep the angular result continuous.
+    float mu=dot(ray,sun);
+    float phase=1.+day*.17*(.7399/pow(1.2601-1.02*mu,1.5)-1.);
+    for(int i=0;i<204;i++){
       if(t>=span.y||transmit<.006)break;
       vec3 w=cameraEye+ray*t;
       vec3 p=(w-minCorner)/dx;
       vec4 v=linearCell(lit,p);
-      if(v.a>.00065){
-        vec3 q=(w-drift)*(.022/dx);
-        vec4 n=texture(detail,q);
-        vec4 micro=texture(detail,q*2.82+n.zxy*.145);
-        vec3 twist=((n.xyz-.5)*3.37+(micro.xyz-.5)*1.37);
-        v=mix(v,linearCell(lit,p+twist),.89);
-        float lace=texture(detail,q*6.28+.18*micro.zxy).w;
-        float turbulent=max(.012,.96+1.4*(n.w-.5)+1.04*(micro.w-.5)+.57*(lace-.5));
+      if(v.a>.00025){
+        // Use the transported displacement instead of scrolling a mask over
+        // smoke. Small curls move with each individual rising billow.
+        vec3 offset=linearCell(displacement,p).xyz;
+        vec3 q=((w-drift)-offset*dx)*(.027/min(dx,.086));
+        vec4 n=textureLod(detail,q,0.);
+        vec4 micro=textureLod(detail,q*2.53+n.zxy*.131,0.);
+        vec3 twist=((n.xyz-.5)*4.84+(micro.xyz-.5)*2.21)*(1.-.44*fine);
+        // Do not optically warp the column off its physical origin.
+        float freeFlow=mix(1.,smoothstep(.015,.138,distance(w,mouth.xyz)),mouth.w);
+        v=mix(v,linearCell(lit,p+twist*freeFlow*min(1.,.092/dx)),.91);
+        if(vessel.w>0.){
+          // A trilinear footprint at a coarse boundary must not paint
+          // pigment through the cylindrical shell or below the lid.
+          float r=distance(w.xz,vessel.xz);
+          float surface=max(w.y-vessel.y,r-vessel.w);
+          v*=smoothstep(-.009,.008,surface);
+          if(fine<.1) v*=mix(smoothstep(-.02,.16,w.y-vessel.y),1.,smoothstep(.38,1.04,r));
+        }
+        float lace=textureLod(detail,q*5.31+.16*micro.zxy,0.).w;
+        float turbulent=max(.019,.98+(1.-.26*fine)*(1.89*(n.w-.5)+1.55*(micro.w-.5)+.95*(lace-.5)));
+        turbulent=mix(1.,turbulent,freeFlow);
+        float surface=textureLod(detail,q*2.53+n.zxy*.131+sun*.064,0.).w;
+        float relief=clamp(1.+day*.76*(micro.w-surface),.62,1.34);
         float scatter=1.-exp(-v.a*turbulent*extinction*stride*fade);
-        color+=transmit*scatter*(v.rgb/max(.0001,v.a))*phase;
+        color+=transmit*scatter*(v.rgb/max(.0001,v.a))*phase*relief;
         transmit*=1.-scatter;
       }
       t+=stride;

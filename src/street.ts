@@ -1,3 +1,5 @@
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
+import { pavingWear } from './world/furniture'
 import { software } from './world/device'
 import { captureFronts } from './world/irradiance'
 import { makeShadow } from './world/shadow'
@@ -18,19 +20,23 @@ export async function makeStreet(scene: T.Scene, renderer: T.WebGLRenderer) {
     if (name.endsWith('diff')) tex.colorSpace = T.SRGBColorSpace
     return tex
   }
-  const [plaster, stone, tiles, map, normalMap, roughnessMap, patches, walk, relief] = await Promise.all(
-    [
-      'white_stucco_02_diff',
-      'white_sandstone_bricks_diff',
-      'roof_tiles_diff',
-      'asphalt_03_diff',
-      'asphalt_03_nor_gl',
-      'asphalt_03_rough',
-      'aerial_asphalt_01_diff',
-      'concrete_pavement_02_diff',
-      'concrete_pavement_02_nor_gl',
-    ].map(load),
-  )
+  const [plaster, stone, tiles, map, normalMap, roughnessMap, patches, walk, relief, gravel, height, worn] =
+    await Promise.all(
+      [
+        'white_stucco_02_diff',
+        'white_sandstone_bricks_diff',
+        'roof_tiles_diff',
+        'asphalt_03_diff',
+        'asphalt_03_nor_gl',
+        'asphalt_03_rough',
+        'aerial_asphalt_01_diff',
+        'concrete_pavement_02_diff',
+        'concrete_pavement_02_nor_gl',
+        'asphalt_07_diff',
+        'asphalt_07_disp',
+        'asphalt_02_diff',
+      ].map(load),
+    )
   const daytime = new T.Uniform(0)
   const contact = new T.Uniform(new T.Vector3())
   const radius = new T.Uniform(0)
@@ -57,17 +63,18 @@ export async function makeStreet(scene: T.Scene, renderer: T.WebGLRenderer) {
   road.userData.pavement = true
   for (const tex of [map, normalMap, roughnessMap]) tex.repeat.set(14 / 2.55, 180 / 2.55)
   const repairs = resurfacing(),
-    aggregate = aggregateDetail()
+    aggregate = aggregateDetail(gravel, height)
   road.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, {
       patches: { value: patches },
+      worn: { value: worn },
       repairs: { value: repairs },
       aggregate: { value: aggregate },
       contact,
       radius,
     })
     shader.fragmentShader =
-      'uniform sampler2D patches,repairs,aggregate; uniform vec3 contact; uniform float radius;\n' +
+      'uniform sampler2D patches,repairs,aggregate,worn; uniform vec3 contact; uniform float radius;\n' +
       shader.fragmentShader
         .replace(
           '#include <map_fragment>',
@@ -77,15 +84,40 @@ export async function makeStreet(scene: T.Scene, renderer: T.WebGLRenderer) {
       vec2 p=worldPos.xz;
       vec3 old=texture2D(patches,p/26.+.31).rgb;
       vec2 seal=texture2D(repairs,p/vec2(14.,28.)+vec2(.5,.317)).rg;
+      // A second survey breaks up the matte binder around old fractures.
+      // Bend it over several metres to avoid rows of parallel seams.
+      vec2 scarUV=mat2(.899,.438,-.438,.899)*(p+vec2(.0,5.3))/3.54;
+      scarUV.x+=.094*sin(p.y*.82)+.163*sin(p.x*1.03);
+      vec3 fissure=texture2D(worn,scarUV+vec2(.065,.31)).rgb;
       float grain=diffuseColor.g;
-      diffuseColor.rgb=diffuseColor.rgb*vec3(.57,.96,1.32)*(.13+old*4.76);
+      diffuseColor.rgb=diffuseColor.rgb*vec3(.61,.96,1.22)*(.067+old*4.87);
       // Resolve a fine second layer of chips on close approaches to the asphalt.
-      float scale=1.-smoothstep(.0,.004,length(fwidth(p)));
-      vec2 uvDetail=p/.392;
+      float footprint=max(length(dFdx(p)),length(dFdy(p)));
+      float scale=1.-smoothstep(.001,.036,footprint);
+      vec2 uvDetail=p/1.27;
       vec2 towardEye=(cameraPosition.xz-p)/max(.065,cameraPosition.y);
-      float depth0=texture2D(aggregate,uvDetail).b;
-      vec4 chip=texture2D(aggregate,uvDetail+towardEye*(depth0-.29)*.00186*scale);
-      diffuseColor.rgb*=mix(1.,.30+.94*chip.a+.46*chip.b,scale);
+      // Trace a short segment of the height field while keeping derivatives
+      // independent of the displaced UV. Otherwise ridges blur themselves.
+      vec2 dx=dFdx(uvDetail),dy=dFdy(uvDetail);
+      vec4 chip=textureGrad(aggregate,uvDetail,dx,dy);
+      if(footprint<.009){
+        vec2 shift=towardEye*.0037*(1.-smoothstep(.001,.009,footprint));
+        float first=chip.b-.5;
+        float next=textureGrad(aggregate,uvDetail+shift*first,dx,dy).b-.5;
+        chip=textureGrad(aggregate,uvDetail+shift*mix(first,next,.61),dx,dy);
+      }
+      vec4 fines=texture2D(aggregate,p.yx*vec2(-1.,1.)/.334);
+      float micro=1.-smoothstep(.0007,.0056,footprint);
+      vec2 ridge=(chip.rg-.5)*scale;
+      float cavity=smoothstep(.22,.62,chip.b);
+      float fleck=.12+chip.a*chip.a*3.23;
+      diffuseColor.rgb*=mix(1.,fleck*(.56+.64*cavity),scale);
+      diffuseColor.rgb*=mix(1.,.26+fines.a*1.61,micro);
+      diffuseColor.rgb+=scale*vec3(.012,.008,.003)*smoothstep(.73,.92,chip.a);
+      float flaw=1.-smoothstep(.007,.082,fissure.g);
+      float fracture=flaw*smoothstep(.058,.142,old.g);
+      diffuseColor.rgb*=mix(vec3(1.),clamp(fissure*8.15,.19,2.1),.57);
+      diffuseColor.rgb*=1.-fracture*.76;
       diffuseColor.rgb*=1.-seal.r*.87-seal.g*.24;
       float side=abs(p.x);
       float line=abs(side-5.22);
@@ -93,7 +125,10 @@ export async function makeStreet(scene: T.Scene, renderer: T.WebGLRenderer) {
       float end=abs(p.y+6.);
       float stripe=abs(fract(p.x*.91)-.5);
       float zebra=(1.-smoothstep(.22,.24+fwidth(p.x),stripe))*(1.-smoothstep(1.48,1.56,abs(end-46.)))*(1.-smoothstep(5.,5.1,side));
-      float paint=max(zebra,edge*smoothstep(1.89,2.,abs(end-46.)))*(1.-seal.r);
+      float bays=abs(mod(p.y+2.4,5.42)-2.71);
+      float whiteTab=(1.-smoothstep(.038,.049+fwidth(p.y),bays))*
+        smoothstep(5.18,5.23,side)*(1.-smoothstep(5.54,5.62,side))*(1.-smoothstep(36.,37.,end));
+      float paint=max(zebra,max(whiteTab,edge)*smoothstep(1.89,2.,abs(end-46.)))*(1.-seal.r)*(1.-.78*fracture);
       paint*=smoothstep(.028,.115,texture2D(patches,p/4.61+.56).g);
       diffuseColor.rgb+=vec3(.53,.524,.456)*paint*smoothstep(.03,.087,grain)*smoothstep(.045,.15,old.g);
       float track=abs(abs(side-2.42+.15*sin(p.y*.54))-.79);
@@ -101,8 +136,8 @@ export async function makeStreet(scene: T.Scene, renderer: T.WebGLRenderer) {
       diffuseColor.rgb*=1.-(.16+old.g*.81)*wear-.58*smoothstep(6.6,7.,side);
       float scar=texture2D(patches,p/7.9+vec2(.13,.21)).g;
       float polish=clamp(.18+.43*wear+(old.g-.107)*7.4+(scar-.12)*3.8+(.102-grain)*2.8,.0,1.);
-      polish*=1.-min(1.,seal.r+seal.g*.52);
-      diffuseColor.rgb*=1.08-.32*polish;
+      polish*=1.-min(1.,seal.r+seal.g*.52+fracture*.91);
+      diffuseColor.rgb*=1.23-.34*polish;
       // Build up grit on the verges and recover fine chip shadows at
       // inspection distance, where the normal map resolves each aggregate.
       float grit=smoothstep(5.8,7.21,side+scar*2.7+.51*grain)*smoothstep(.067,.27,old.g);
@@ -117,14 +152,17 @@ export async function makeStreet(scene: T.Scene, renderer: T.WebGLRenderer) {
           '#include <roughnessmap_fragment>',
           `
         #include <roughnessmap_fragment>
-        roughnessFactor=clamp(roughnessFactor*(1.-.31*polish+(.18-.48*chip.b)*scale),.34,.99);
+        roughnessFactor=clamp(roughnessFactor*(1.-.31*polish+(.22-.42*chip.b)*scale),.34,.99);
       `,
         )
         .replace(
           '#include <normal_fragment_maps>',
           `
         #include <normal_fragment_maps>
-        vec2 detailSlope=(chip.rg-.5)*vec2(1.,-1.)*scale;
+        float cavityDepth=fracture*.004+seal.r*.008;
+        vec2 erosion=vec2(dFdx(cavityDepth),dFdy(cavityDepth));
+        normal=normalize(normal+vec3(erosion/max(vec2(.002),vec2(length(dFdx(p)),length(dFdy(p)))),0.));
+        vec2 detailSlope=ridge*vec2(1.72,-1.72)+vec2(1.13)*(fines.gr-.5)*micro;
         normal=normalize(normal+tbn*vec3(detailSlope,0.));
       `,
         )
@@ -132,10 +170,20 @@ export async function makeStreet(scene: T.Scene, renderer: T.WebGLRenderer) {
   mesh(flat(14, 180), road, 0, 0, -5)
   for (const tex of [walk, relief]) tex.repeat.set(2, 90)
   const sidewalk = new T.MeshStandardMaterial({ map: walk, normalMap: relief, roughness: 0.92 })
+  pavingWear(sidewalk)
   sidewalk.userData.pavers = true
+  const edges = new RoundedBoxGeometry(0.265, 0.193, 0.986, 1, 0.014)
+  const uv = edges.getAttribute('uv')
+  const vertices = edges.getAttribute('position')
+  for (let i = 0; i < uv.count; i++) {
+    const x = vertices.getX(i),
+      y = vertices.getY(i),
+      z = vertices.getZ(i)
+    uv.setXY(i, z * 0.48 + 0.5, 0.4 + (Math.abs(x) - y) * 0.44)
+  }
   const curb = new T.InstancedMesh(
-    new T.BoxGeometry(0.265, 0.193, 0.986),
-    new T.MeshStandardMaterial({ map: stone, roughness: 0.94 }),
+    edges,
+    new T.MeshStandardMaterial({ map: plaster, bumpMap: plaster, bumpScale: 0.007, roughness: 0.94 }),
     360,
   )
   let i = 0
@@ -143,12 +191,13 @@ export async function makeStreet(scene: T.Scene, renderer: T.WebGLRenderer) {
     mesh(flat(4, 180), sidewalk, 9 * sign, 0.14, -5)
     for (let z = -94.5; z < 85; z++) {
       curb.setMatrixAt(i, new T.Matrix4().makeTranslation(7.13 * sign, 0.053, z))
-      curb.setColorAt(i++, new T.Color().setScalar(0.69 + 0.19 * Math.sin(z * 1.14)))
+      curb.setColorAt(i++, new T.Color(0xdacdbb).multiplyScalar(0.69 + 0.092 * Math.sin(z * 1.14)))
     }
   }
   curb.receiveShadow = curb.castShadow = true
   scene.add(curb)
   ironwork(scene)
+  const grit = scatterGrit(scene)
   const shadow = makeShadow(renderer, scene, road)
   const fronts = lightStreet(scene, daytime, renderer)
   const vista = makeVista(scene)
@@ -160,9 +209,9 @@ export async function makeStreet(scene: T.Scene, renderer: T.WebGLRenderer) {
   const sunNight = sun.color.clone(),
     sunDay = new T.Color('#fff1d2')
   const skyNight = hemi.color.clone(),
-    skyDay = new T.Color('#bbdaff')
+    skyDay = new T.Color('#b0d1ff')
   const floorNight = hemi.groundColor.clone(),
-    floorDay = new T.Color('#d9b795')
+    floorDay = new T.Color('#e4ae7f')
   sun.position.set(42, 52, 21)
   sun.target.position.z = -7
   renderer.shadowMap.enabled = true
@@ -174,20 +223,21 @@ export async function makeStreet(scene: T.Scene, renderer: T.WebGLRenderer) {
   sun.shadow.mapSize.set(size, size)
   Object.assign(sun.shadow.camera, { left: -58, right: 58, top: 45, bottom: -45, near: 1, far: 147 })
   sun.shadow.camera.updateProjectionMatrix()
-  sun.shadow.bias = -0.00015
-  sun.shadow.normalBias = 0.027
-  sun.shadow.radius = 1.6
+  sun.shadow.bias = size === 1024 ? -0.00038 : -0.00016
+  sun.shadow.normalBias = size === 1024 ? 0.082 : 0.03
+  sun.shadow.radius = size === 1024 ? 1.14 : 1.62
   scene.add(sun, sun.target, hemi)
   let current = -1
   function update(eye: T.Vector3) {
     sky.position.copy(eye)
+    grit.visible = eye.y < 1.6
     const d = daytime.value
     if (d === current) return
     current = d
     fog.color.copy(nightMist).lerp(dayMist, d)
-    fog.density = 0.0054 - 0.0009 * d
-    sun.intensity = 0.14 + 4.07 * d
-    hemi.intensity = 0.38 + 2.05 * d
+    fog.density = 0.0054 - 0.00202 * d
+    sun.intensity = 0.17 + 5.34 * d
+    hemi.intensity = 0.4 + 1.64 * d
     sun.color.copy(sunNight).lerp(sunDay, d)
     hemi.color.copy(skyNight).lerp(skyDay, d)
     hemi.groundColor.copy(floorNight).lerp(floorDay, d)
@@ -396,58 +446,109 @@ function ironwork(scene: T.Scene) {
   }
 }
 
-// A seamless height field of crushed aggregate for inspection-distance
-// views. Rasterise chipped, irregular facets into the asphalt binder, then
-// take central differences in the same texture to recover their normals.
-function aggregateDetail() {
-  const n = 512,
-    mask = n - 1
-  const pixels = new Uint8Array(4 * n * n)
-  const elevation = new Float32Array(n * n)
-  let seed = 8127
-  const rand = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296
-  const index = (x: number, y: number) => (y & mask) * n + (x & mask)
-  for (let i = 0; i < elevation.length; i++) {
-    elevation[i] = rand() * 0.16
-    pixels[4 * i + 3] = 74 + rand() * 55
+// Pack the scanned asphalt into one tile for the steepest viewing angles.
+// RG carry the slope, B relief, A the mineral reflectance corrected for the
+// slow colour variation already provided by the wider road survey.
+function aggregateDetail(gravel: T.Texture, height: T.Texture) {
+  const n = (gravel.image as HTMLImageElement).width
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = n
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })!
+  const read = (texture: T.Texture) => {
+    ctx.drawImage(texture.image as HTMLImageElement, 0, 0)
+    return ctx.getImageData(0, 0, n, n).data
   }
-  for (let i = 0; i < 9300; i++) {
-    const x0 = rand() * n,
-      y0 = rand() * n
-    const radius = 1.1 + rand() ** 2 * 6.86,
-      aspect = 0.51 + rand() * 0.45
-    const angle = rand() * Math.PI,
-      c = Math.cos(angle) / radius,
-      s = Math.sin(angle) / radius
-    const height = 0.18 + rand() * 0.55,
-      tilt = (rand() - 0.5) * 0.49
-    const tint = 94 + rand() ** 1.64 * 158
-    for (let y = Math.floor(y0 - radius * 1.35); y <= y0 + radius * 1.35; y++)
-      for (let x = Math.floor(x0 - radius * 1.35); x <= x0 + radius * 1.35; x++) {
-        const a = (x - x0) * c + (y - y0) * s,
-          b = ((y - y0) * c - (x - x0) * s) / aspect
-        const d = Math.max(Math.abs(a), Math.abs(b), Math.abs(a + b) * 0.77, Math.abs(a - b) * 0.64)
-        if (d > 1) continue
-        const id = index(x, y)
-        const h = Math.min((1 - d) * 2.1, height + tilt * a) + rand() * 0.071
-        if (h <= elevation[id]) continue
-        elevation[id] = h
-        pixels[id * 4 + 3] = tint
-      }
-  }
-  for (let y = 0; y < n; y++)
+  const albedo = read(gravel),
+    relief = read(height)
+  const pixels = new Uint8ClampedArray(n * n * 4)
+  const index = (x: number, y: number) => 4 * ((y & (n - 1)) * n + (x & (n - 1)))
+  for (let y = 0; y < n; y++) {
     for (let x = 0; x < n; x++) {
-      const i = index(x, y) * 4
-      pixels[i] = 128 + 121 * (elevation[index(x - 1, y)] - elevation[index(x + 1, y)])
-      pixels[i + 1] = 128 + 121 * (elevation[index(x, y - 1)] - elevation[index(x, y + 1)])
-      pixels[i + 2] = Math.min(255, elevation[i / 4] * 255)
+      const i = index(x, y)
+      const dx = relief[index(x - 1, y)] - relief[index(x + 1, y)]
+      const dy = relief[index(x, y - 1)] - relief[index(x, y + 1)]
+      const mean =
+        (albedo[index(x - 9, y) + 1] +
+          albedo[index(x + 9, y) + 1] +
+          albedo[index(x, y - 9) + 1] +
+          albedo[index(x, y + 9) + 1]) *
+        0.25
+      pixels[i] = 128 + dx * 2.35
+      pixels[i + 1] = 128 + dy * 2.35
+      pixels[i + 2] = relief[i]
+      pixels[i + 3] = 111 + 2.25 * (albedo[i + 1] - 71) + 0.55 * (albedo[i + 1] - mean)
     }
-  const map = new T.DataTexture(pixels, n, n)
+  }
+  const map = new T.DataTexture(new Uint8Array(pixels.buffer), n, n)
   map.wrapS = map.wrapT = T.RepeatWrapping
   map.generateMipmaps = true
   map.magFilter = T.LinearFilter
   map.minFilter = T.LinearMipmapLinearFilter
-  map.anisotropy = 4
+  map.anisotropy = 8
   map.needsUpdate = true
   return map
+}
+
+// A sparse set of dislodged chips catches grazing light above the base
+// material. Wrap the lattice around the eye in world coordinates, fading
+// at its perimeter. The distribution stays fixed during a walk or orbit.
+function scatterGrit(scene: T.Scene) {
+  const stone = new T.IcosahedronGeometry(1, 0)
+  const colour = stone.getAttribute('position')
+  const rgb = new Float32Array(colour.count * 3)
+  for (let i = 0; i < colour.count; i++) {
+    const ao = 0.14 + 0.9 * T.MathUtils.smoothstep(colour.getY(i), -0.11, 0.8)
+    rgb.fill(ao, 3 * i, 3 * i + 3)
+  }
+  stone.setAttribute('color', new T.BufferAttribute(rgb, 3))
+  const material = new T.MeshStandardMaterial({ roughness: 0.71, vertexColors: true })
+  const grit = new T.InstancedMesh(stone, material, 776)
+  let seed = 42335
+  const rand = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296
+  const m = new T.Matrix4(),
+    v = new T.Vector3(),
+    q = new T.Quaternion(),
+    scale = new T.Vector3()
+  for (let i = 0; i < grit.count; i++) {
+    const r = 0.00087 + rand() ** 3 * 0.0041
+    v.set(rand() * 2.9, 0, rand() * 2.9)
+    q.setFromAxisAngle(new T.Vector3(0, 1, 0), rand() * 6.28)
+    scale.set(r, 0.46 * r, r * (rand() * 0.71 + 0.31))
+    grit.setMatrixAt(i, m.compose(v, q, scale))
+    grit.setColorAt(
+      i,
+      new T.Color(i % 7 === 0 ? 0x796b5b : i % 5 === 0 ? 0x545353 : 0x4b4945).multiplyScalar(rand() + 0.57),
+    )
+  }
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <project_vertex>',
+        `
+      vec2 origin=instanceMatrix[3].xz;
+      vec2 tile=cameraPosition.xz+mod(origin-cameraPosition.xz+1.45,2.9)-1.45;
+      vec2 delta=cameraPosition.xz-tile;
+      float weight=(1.-smoothstep(.31,1.42,length(delta)))*
+        (1.-smoothstep(.58,1.6,cameraPosition.y))*(1.-smoothstep(6.91,6.99,abs(tile.x)));
+      vec4 mvPosition=instanceMatrix*vec4(transformed*weight,1.);
+      mvPosition.xz+=tile-origin;
+      mvPosition=modelViewMatrix*mvPosition;
+      gl_Position=projectionMatrix*mvPosition;
+      `,
+      )
+      .replace(
+        '#include <worldpos_vertex>',
+        `
+      #include <worldpos_vertex>
+      #ifdef USE_SHADOWMAP
+        worldPosition.xz+=tile-origin;
+      #endif
+    `,
+      )
+  }
+  grit.name = 'Gravilla suelta'
+  grit.receiveShadow = true
+  grit.frustumCulled = false
+  scene.add(grit)
+  return grit
 }

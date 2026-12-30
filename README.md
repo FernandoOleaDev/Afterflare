@@ -10,6 +10,15 @@ Simulador de pirotecnia individual en WebGL 2. Camina por un barrio mediterráne
 
 Descarga [Afterflare.html](https://github.com/FernandoOleaDev/Afterflare/raw/refs/heads/gh-pages/Afterflare.html), guárdalo y ábrelo con doble clic en un navegador con WebGL 2. El escenario, los modelos, las miniaturas y el sonido funcionan sin conexión. Solo las fotos de las tiendas y los enlaces externos necesitan internet.
 
+## Probar la versión 0.6
+
+- **Polvos** o **B** abre tres montones de materiales virtuales. Mantén pulsado y arrastra para verter, selecciona el mechero con **L** y acerca la llama a un punto del montón. Prueba a dibujar dos islas, unirlas con un trazo y borrar un tramo con **X**. El calor solo pasa si encuentra contacto. Con **Espacio** se enciende automáticamente una zona que aún tenga material.
+- **1**, **2** y **3** eligen Ámbar, Plata o Violeta. Cada uno tiene un color, una reacción y un residuo propios. Puedes combinarlos libremente. Para cambiar el ángulo, arrastra con el botón derecho o Mayús. Usa la rueda para acercarte. **B** o **Esc** vuelve al catálogo de lanzamiento. El botón **Limpiar** retira los montones, el humo y los restos.
+- En la calle elige **Traca valenciana** y pulsa **T** para verla de cerca. Activa la cámara lenta con **V**. Observa qué partes de la cuerda se rompen y dónde caen las envolturas. Repite con **Espacio** para obtener otra disposición.
+- En **Humo azul**, prueba la vista de seguimiento con viento cero y después con viento lateral. Con **P** puedes detener el tiempo mientras compruebas el contacto de la nube con el orificio. Con **U** cambias entre resolución automática y ultra. El límite de imagen en ultra es de 8,3 megapíxeles y puede afectar mucho a la fluidez, sobre todo con renderizado por software.
+
+![Tres montones de polvos virtuales en la calzada](docs/polvos.webp)
+
 ## Catálogo y visor 3D
 
 Pulsa **C** y escribe el nombre de una pieza o un efecto. Puedes filtrar por familia y guardar favoritos con el corazón. El navegador los conserva para ese sitio si el almacenamiento local está disponible. Pulsa una tarjeta para inspeccionar el artículo. **Seleccionar**, un doble clic o Intro lo llevan a la calle. Pulsa **I** durante el juego para examinar el modelo que tienes seleccionado. La inspección conserva el estado de la simulación. Durante una grabación el tiempo sigue su curso.
@@ -32,10 +41,12 @@ Pulsa **C** y escribe el nombre de una pieza o un efecto. Puedes filtrar por fam
 
 ![Taller de cohetes](docs/taller.webp)
 
-![Humo rosa con viento lateral y sombra en la calzada](docs/humo.webp)
+![Bote de humo azul en cámara de seguimiento](docs/humo-azul.webp)
 
 | Control | Acción |
 | --- | --- |
+| B | Abrir o cerrar los polvos virtuales |
+| U | Cambiar el límite de resolución de la imagen |
 | Clic o toque en la escena | Lanzar en la zona elegida dentro del encuadre |
 | Clic derecho o Mayús + clic | Colocar una pieza en la calzada sin encenderla |
 | L | Entrar o salir del primer plano con mechero |
@@ -73,13 +84,13 @@ El juego contiene destellos y sonidos intensos. El primer efecto es silencioso. 
 
 ## Desarrollo
 
-Con Node.js 24 y npm, instala las dependencias con `npm ci` y arranca Vite con `npm run dev`. La aplicación funciona desde una subruta y sirve todos los recursos de juego desde el mismo origen. Añade `#catalogo` a la URL local para abrir el selector al arrancar.
+Con Node.js 24 y npm, instala las dependencias con `npm ci` y arranca Vite con `npm run dev`. La aplicación funciona desde una subruta y sirve todos los recursos de juego desde el mismo origen. Añade `#catalogo`, `#traca`, `#humo` o `#polvos` a la URL local para abrir directamente una prueba. También puedes usar el identificador de otra pieza, por ejemplo `#nitro`. La opción `?ultra` activa la resolución alta desde el inicio.
 
 | Comando | Comprobación |
 | --- | --- |
-| `npm test` | Catálogo, iconos, ciclos de vida, cámaras, movimiento, traca, transferencia de calor y masa desprendida |
+| `npm test` | Catálogo, iconos, ciclos de vida, cámaras, movimiento, traca, conservación de material granular, transferencia de calor y masa desprendida |
 | `npm run build` | Verificación de TypeScript y compilación en `dist/` |
-| `npm run browser` | Interacción WebGL en Chrome, contacto de la llama, navegación, control del tiempo, grabación, síntesis estéreo y lectura de densidad de humo con y sin viento |
+| `npm run browser` | Interacción WebGL en Chrome, origen de cada emisión, contacto de la llama, navegación, control del tiempo, grabación, síntesis estéreo y lectura de densidad de humo con y sin viento |
 | `npm run browser -- https://fernandooleadev.github.io/Afterflare/` | Prueba del sitio desplegado |
 | `npm run portable` | Genera `dist/Afterflare.html` con los recursos de juego integrados para abrirlo sin conexión |
 | `npm run icons` | Renderizado de las miniaturas a partir de la geometría 3D |

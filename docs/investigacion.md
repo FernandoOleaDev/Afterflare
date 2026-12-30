@@ -1,6 +1,6 @@
 # De los artículos al simulador
 
-Afterflare 0.4 combina modelos numéricos de gráficos interactivos y decisiones de dirección artística. El objetivo es que un cambio en el entorno tenga consecuencias observables durante una partida. Los datos del [catálogo visual](referencias.md) sirven para reconocer una familia y su efecto. Los parámetros internos son de juego. No se estiman composiciones, masas de carga, montajes, presiones de explosión ni distancias de seguridad.
+Afterflare 0.6 combina modelos numéricos de gráficos interactivos y decisiones de dirección artística. El objetivo es que un cambio en el entorno tenga consecuencias observables durante una partida. Los datos del [catálogo visual](referencias.md) sirven para reconocer una familia y su efecto. Los parámetros internos son de juego. No se estiman composiciones, masas de carga, montajes, presiones de explosión ni distancias de seguridad.
 
 ## Calor, desgaste y desprendimiento
 
@@ -31,3 +31,13 @@ El [método de fuentes imagen de Allen y Berkley](https://jontalle.web.engr.illi
 ## Evidencia reproducible
 
 Las pruebas de [materiales](../scripts/thermal.mjs), [trayectorias y traca](../scripts/flight.mjs) y [fluido](../scripts/flow.mjs) comprueban propiedades del sistema programado. La validación experimental de una pieza concreta exigiría medidas independientes y calibración. Las [capturas de la calle](escena.md) y el taller permiten evaluar la apariencia por separado.
+
+## Qué cambió en 0.6
+
+El trabajo [Physically-Based Interactive Sand Simulation](https://robotica.uv.es/~ignacio/papers/EG08/poster_EG08.pdf) motivó la elección de un modelo celular para los montones. El [código del lecho](../src/grains/bed.ts) compara pendientes, reparte material y transporta el estado térmico junto con las cantidades desplazadas. Usa una altura por celda. Las cavidades internas y las trayectorias de cada grano quedan fuera del modelo.
+
+El [ejercicio de fuegos artificiales de la Universidad de Friburgo](https://cg.informatik.uni-freiburg.de/course_notes/sim_exercise_02_fireworks.pdf) propone tener en cuenta el momento lineal al dividir un cuerpo. Al abrirse una corona, Afterflare estima un peso visual para cada estrella, elimina la deriva media ponderada de las velocidades relativas y suma el movimiento heredado del centro. Esa aproximación evita que una figura se desplace solo por el muestreo aleatorio de los radios.
+
+[Wavelet Turbulence for Fluid Simulation](https://www.tkim.graphics/WTURB/) y [Curl-Noise for Procedural Fluid Flow](https://www.cs.ubc.ca/~rbridson/docs/bridson-siggraph2007-curlnoise.pdf) ayudan a distinguir el flujo resuelto de los detalles a menor escala. El juego guarda desplazamientos transportados por el aire, limita el estiramiento acumulado y reduce la perturbación óptica cerca del orificio. No implementa la descomposición completa en ondículas. Las fuerzas de confinamiento de la vorticidad se aplican antes de resolver la presión. En los botes se impone el flujo en la cara abierta y se excluye el volumen del recipiente.
+
+La [prueba de las fuentes](../scripts/origins.mjs) compara por separado la geometría y los puntos entregados al fluido. La [prueba del volumen](../scripts/flow.mjs) mide el campo después del transporte y comprueba la continuidad al recentrarlo. Una coordenada de emisión correcta no garantiza por sí sola el aspecto, el ritmo ni la dispersión de una nube real.

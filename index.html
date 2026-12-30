@@ -62,6 +62,13 @@
               <button id="instrument-switch" aria-pressed="false" aria-controls="instruments">
                 <i data-lucide="chart-line"></i>Mediciones<kbd>J</kbd>
               </button>
+              <button
+                id="ultra"
+                aria-pressed="false"
+                title="Subir el límite de resolución de la imagen a 8,3 megapíxeles"
+              >
+                <i data-lucide="expand"></i>Resolución ultra<kbd>U</kbd>
+              </button>
               <button id="demo"><i data-lucide="video"></i>Grabar demo</button>
               <button id="record"><i data-lucide="circle-dot"></i><span>Grabar vídeo</span></button>
             </div>
@@ -115,6 +122,38 @@
       </button>
       <div id="aim" hidden></div>
       <div id="hint" role="status" hidden></div>
+      <section id="grain-panel" aria-label="Polvos virtuales">
+        <div class="grain-title">
+          <button class="glass" id="grain-exit" title="Volver (Esc)"><i data-lucide="undo-2"></i>Volver</button>
+          <div>
+            <h2>Polvos virtuales</h2>
+            <span id="grain-state"></span>
+          </div>
+        </div>
+        <div class="grain-footer">
+          <div class="grain-note">
+            <strong id="grain-help" aria-live="polite"></strong
+            ><span>Gira con clic derecho · Rueda para acercar</span>
+          </div>
+          <div class="glass grain-tools">
+            <div class="grain-swatches">
+              <button data-grain="0" style="--ore: #f6aa53" title="Ámbar (1)">Ámbar</button>
+              <button data-grain="1" style="--ore: #cbdfff" title="Plata (2)">Plata</button>
+              <button data-grain="2" style="--ore: #c692ff" title="Violeta (3)">Violeta</button>
+            </div>
+            <label class="grain-size"
+              >Tamaño<input type="range" min="4" max="21" value="10" id="grain-radius"
+            /></label>
+            <button data-grain="-1" aria-label="Borrar" title="Borrar (X)"><i data-lucide="eraser"></i></button>
+            <button data-grain="3" title="Mechero (L)"><i data-lucide="flame"></i>Mechero</button>
+            <button id="grain-auto" title="Prender un montón (Espacio)"><i data-lucide="play"></i>Prender</button>
+          </div>
+          <div class="grain-edit">
+            <button id="grain-sample"><i data-lucide="rotate-ccw"></i>Restaurar muestra</button>
+            <button id="grain-clear"><i data-lucide="trash-2"></i>Limpiar</button>
+          </div>
+        </div>
+      </section>
       <section class="deck" aria-label="Lanzamiento">
         <div class="actionbar">
           <div class="choice" aria-live="polite">
@@ -134,6 +173,15 @@
             </div>
           </div>
           <div class="actions">
+            <button
+              disabled
+              id="grains-open"
+              class="glass"
+              aria-label="Polvos virtuales"
+              title="Polvos virtuales (B)"
+            >
+              <i data-lucide="flask-conical"></i><span>Polvos</span>
+            </button>
             <button id="browse" class="glass" aria-label="Catálogo" title="Catálogo (C)">
               <i data-lucide="layout-grid"></i><span>Catálogo</span>
             </button>
@@ -314,7 +362,7 @@
               <label for="volume">Volumen <input id="volume" type="range" min="0" max="100" value="65" /></label>
             </div>
             <p class="note">
-              Afterflare 0.5 · Destellos y sonidos intensos. Las medidas y los tiempos son del mundo virtual.
+              Afterflare 0.6 · Destellos y sonidos intensos. Las medidas y los tiempos son del mundo virtual.
             </p>
           </section>
         </div>

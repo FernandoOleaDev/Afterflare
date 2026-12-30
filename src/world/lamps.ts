@@ -34,11 +34,41 @@ export function lamps(scene: T.Scene) {
         .translate(0, 4.56, 0.242)
         .rotateY((i * Math.PI) / 3),
     )
-  const frame = new T.InstancedMesh(
-    mergeGeometries(post),
-    new T.MeshStandardMaterial({ color: 0x344041, roughness: 0.48, metalness: 0.21 }),
-    14,
-  )
+  // Anchors and maintenance hatch are cast into the shaft. Fluting
+  // catches grazing highlights as the player passes it on foot.
+  for (let i = 0; i < 12; i++) {
+    const yaw = (i * Math.PI) / 6
+    post.push(
+      new T.CylinderGeometry(0.009, 0.013, 0.539, 6).rotateX(-0.059).translate(0, 0.655, 0.14).rotateY(yaw),
+    )
+    if (i % 3 === 0)
+      post.push(new T.CylinderGeometry(0.019, 0.019, 0.036, 6).translate(0, 0.276, 0.193).rotateY(yaw + 0.78))
+  }
+  post.push(new T.BoxGeometry(0.091, 0.236, 0.016).rotateX(-0.056).translate(0, 0.784, 0.138))
+  for (const y of [0.689, 0.878])
+    post.push(
+      new T.CylinderGeometry(0.009, 0.009, 0.012, 6)
+        .rotateX(Math.PI / 2)
+        .translate(0, y, 0.154 - (y - 0.78) * 0.056),
+    )
+  const metal = new T.MeshStandardMaterial({ color: 0x344041, roughness: 0.49, metalness: 0.27 })
+  metal.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <map_fragment>',
+      `
+      #include <map_fragment>
+      vec3 here=cameraPosition-(vec4(vViewPosition,0.)*viewMatrix).xyz;
+      float ring=min(abs(here.y-1.17),min(abs(here.y-.35),abs(here.y-4.05)));
+      float coat=smoothstep(.15,.55,here.y);
+      float powder=fract(sin(dot(floor(here*420.), vec3(1.33,8.35,3.55)))*4417.);
+      float close=1.-smoothstep(.002,.007,length(fwidth(here)));
+      diffuseColor.rgb*=mix(vec3(.39,.28,.22),vec3(1.),coat);
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.254,.172,.074),1.-smoothstep(.012,.024,ring));
+      diffuseColor.rgb*=1.+close*(powder-.5)*.51;
+    `,
+    )
+  }
+  const frame = new T.InstancedMesh(mergeGeometries(post), metal, 14)
   const glass = new T.InstancedMesh(
     new T.CylinderGeometry(0.293, 0.179, 0.52, 6),
     new T.MeshStandardMaterial({ color: 0xb1b1aa, emissive: 0xffe6a3 }),
@@ -130,6 +160,12 @@ export function lightStreet(scene: T.Scene, day: T.Uniform<number>, renderer: T.
         float obscurance=coverage*mix(texel.r,bounce.r,.58);
         reflectedLight.indirectDiffuse*=max(.15,1.-1.05*obscurance);
         reflectedLight.indirectSpecular*=max(.2,1.-obscurance);
+        // Sky fill cools the shaded side. Sunlit limewash opposite returns
+        // a warmer, diffuse component which falls off near the eaves.
+        float sideBounce=streetDay*smoothstep(3.,9.,pos.x)*(1.-smoothstep(4.,8.,pos.y));
+        reflectedLight.indirectDiffuse*=mix(vec3(1.),vec3(1.08,1.16,1.32),sideBounce);
+        reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(.041,.032,.019)*sideBounce*
+          (1.-.89*obscurance)*max(0.,-N.x);
         if(streetDay<.999){
           vec3 V=normalize(cameraPosition-pos);
           float lampStart=floor((pos.z+51.)/15.)*15.-51.;

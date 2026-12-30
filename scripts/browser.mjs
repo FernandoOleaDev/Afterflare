@@ -1,3 +1,4 @@
+import { origins } from './origins.mjs'
 import { chromium } from 'playwright'
 import { strict as assert } from 'node:assert'
 import { createServer } from 'vite'
@@ -204,6 +205,27 @@ try {
   await page.waitForSelector('#launch.stop')
   await page.keyboard.press('Escape')
   await page.waitForSelector('#launch:not(.stop)')
+  await page.locator('#grains-open').click()
+  await page.waitForSelector('#grain-auto')
+  await page.locator('[data-grain="3"]').click()
+  await page.mouse.move(736, 390)
+  await page.mouse.down()
+  await page.waitForFunction(() => document.querySelector('#grain-state').textContent.includes('%'), null, {
+    timeout: cpu ? 30000 : 5000,
+  })
+  await page.mouse.up()
+  await snap('polvos')
+  await page.locator('#grain-clear').click()
+  assert.equal(await page.locator('#grain-state').innerText(), 'Superficie vacía')
+  await page.keyboard.press('2')
+  await page.mouse.move(716, 445)
+  await page.mouse.down()
+  await page.waitForFunction(() => document.querySelector('#grain-state').textContent.includes('Listos'))
+  await page.mouse.up()
+  await page.locator('#grain-auto').click()
+  await page.waitForFunction(() => document.querySelector('#grain-state').textContent.includes('%'))
+  await page.keyboard.press('Escape')
+  await page.waitForSelector('#launch:enabled')
   await page.setViewportSize({ width: 390, height: 844 })
   await page.locator('#camera').click()
   const cam = await page.locator('#cameras').boundingBox()
@@ -231,6 +253,7 @@ try {
       ' icons, showroom, packs, favorites, filters, light, launches, wind, sound, manual ignition, slow motion, pause, orbit, cameras, workshop and mobile panels',
   )
   if (!remote) {
+    await origins(page)
     const flow = await page.evaluate(async () => (await import('/scripts/flow.mjs')).checkFlow())
     console.log('GPU fluid: still, right, left, wick', flow)
     for (const { first, last } of flow) {

@@ -47,6 +47,10 @@ export class SurfaceFire {
   private readonly attitude = new T.Quaternion()
   private readonly id: string
   private readonly backing: number
+  private readonly cap: boolean
+  get peak() {
+    return Math.max(this.paper.peak, this.lid.peak)
+  }
   constructor(
     model: T.Object3D,
     kind: Kind,
@@ -56,6 +60,7 @@ export class SurfaceFire {
   ) {
     this.prop = model.children[0]
     this.id = model.name
+    this.cap = kind === 'smoke' || kind === 'fountain' || kind === 'roman' || this.id === 'amazon'
     this.kind = kind
     this.shots = shots
     this.socket = socket
@@ -70,12 +75,13 @@ export class SurfaceFire {
     const rows = Math.floor(Math.sqrt(shots)),
       cols = Math.ceil(shots / rows)
     this.size = new T.Vector2(0.54 + 0.18 * cols, 0.38 + 0.17 * rows)
-    if (this.id === 'amazon') this.size.set(0.2, 0.2)
+    if (this.cap) this.size.setScalar(this.bounds.w * 2)
     this.rods = kind === 'sparkler' ? Array.from({ length: 5 }, () => new Textile()) : []
     // Rigid supports retain a carbonized layer. Loose paper tears away.
     this.backing = ['cake', 'smoke', 'sparkler', 'rocket'].includes(kind) ? 0.28 : 0
     this.paper = new Sheet(ROWS, kind !== 'spinner' && kind !== 'chain', this.backing)
-    this.lid = new Sheet(WIDTH, false, 0.27)
+    // The rigid collar conducts heat away from the paper on the can.
+    this.lid = new Sheet(WIDTH, false, 0.27, kind === 'smoke' ? 0.049 : 0)
     this.reset()
   }
   reset() {
@@ -151,7 +157,7 @@ export class SurfaceFire {
       const v = 1 - (index + 1) / this.shots
 
       this.heatSkin(0.5, (0.09 + 0.79 * v - this.bounds.x) / (this.bounds.y - this.bounds.x), 13, 1.33)
-    } else if (this.kind === 'roman') this.heatSkin(Math.random(), 0.985, 8, 1.07)
+    } else if (this.kind === 'roman') this.lid.heat(0.5, 0.5, 10, 1.07)
   }
   private heatSkin(x: number, y: number, r: number, q: number) {
     this.paper.heat(x, y, r, q)
@@ -162,7 +168,9 @@ export class SurfaceFire {
     this.moveCap(1)
     if (this.kind === 'sparkler') {
       for (const rod of this.rods) rod.light(false)
-    } else if (this.kind !== 'cracker' && this.kind !== 'chain') {
+    } else if (this.cap) {
+      this.lid.heat(0.5, 0.5, this.kind === 'smoke' ? 4 : 8, 1.39)
+    } else if (this.kind !== 'cracker' && this.kind !== 'chain' && this.kind !== 'cake') {
       const angle = Math.atan2(this.socket.x, this.socket.z) / TAU + 0.5
       const low = this.kind === 'spinner' || this.kind === 'rocket'
       const x = this.kind === 'spinner' ? 0.5 : angle
@@ -192,12 +200,23 @@ export class SurfaceFire {
     return point.applyMatrix4(this.prop.matrixWorld)
   }
   private release: Loss = (u, v, h, n) => this.shed?.(this.unroll(u, v, this.scratch), h, n)
-  private releaseLid: Loss = (u, v, h, n) =>
-    this.shed?.(
-      this.scratch.set((u - 0.5) * this.size.x, 0.96, (v - 0.5) * this.size.y).applyMatrix4(this.prop.matrixWorld),
-      h,
-      n,
+  private atLid(u: number, v: number, point: T.Vector3) {
+    point.set(
+      (u - 0.5) * this.size.x,
+      this.cap ? Math.max(this.bounds.y, this.socket.y) : 0.963,
+      (v - 0.5) * this.size.y,
     )
+    if (this.cap) {
+      const r = this.size.x * 0.496
+      const len = Math.hypot(point.x, point.z)
+      if (len > r) {
+        point.x *= r / len
+        point.z *= r / len
+      }
+    }
+    return point.applyMatrix4(this.prop.matrixWorld)
+  }
+  private releaseLid: Loss = (u, v, h, n) => this.shed?.(this.atLid(u, v, this.scratch), h, n)
   step(dt: number, wind: T.Vector3, emitting: boolean, shed: Shed) {
     if (!this.fuelled) return
     this.clock += dt
@@ -211,7 +230,8 @@ export class SurfaceFire {
     // emissions stop. No percentage of product duration is used here.
     if (emitting && ['fountain', 'smoke', 'spinner', 'rocket'].includes(this.kind)) {
       const u = this.kind === 'spinner' ? 0.5 + Math.random() * 0.09 : Math.random()
-      this.heatSkin(u, this.origin.y, 5, dt * 34)
+      if (this.cap) this.lid.heat(0.5, 0.5, this.kind === 'smoke' ? 4 : 7, dt * 19)
+      else this.heatSkin(u, this.origin.y, 5, dt * 34)
     }
     if (this.paper.active) {
       this.paper.step(dt, x, z, this.release)
@@ -225,12 +245,14 @@ export class SurfaceFire {
       rod.step(dt * 0.127, wind.length())
       rod.writeRod(this.pixels, i)
     })
-    const patch = this.paper.peak > 0.42 ? this.paper.burningPatch() : -1
-    const focus = patch >= 0 ? patch : this.paper.hot
-    this.flameIntensity = patch >= 0 ? T.MathUtils.smoothstep(this.paper.sample(patch).temperature, 0.42, 1.31) : 0
-    this.uv.set(((focus % WIDTH) + 0.5) / WIDTH, (Math.floor(focus / WIDTH) + 0.5) / ROWS)
-    this.unroll(this.uv.x, this.uv.y, this.flameAt)
-    this.heartbeat.z = this.paper.peak
+    const sheet = this.paper.peak >= this.lid.peak ? this.paper : this.lid
+    const patch = sheet.peak > 0.42 ? sheet.burningPatch() : -1
+    const focus = patch >= 0 ? patch : sheet.hot
+    this.flameIntensity = patch >= 0 ? T.MathUtils.smoothstep(sheet.sample(patch).temperature, 0.42, 1.31) : 0
+    this.uv.set(((focus % WIDTH) + 0.5) / WIDTH, (Math.floor(focus / WIDTH) + 0.5) / sheet.rows)
+    if (sheet === this.lid) this.atLid(this.uv.x, this.uv.y, this.flameAt)
+    else this.unroll(this.uv.x, this.uv.y, this.flameAt)
+    this.heartbeat.z = this.peak
     this.heartbeat.w = this.clock
     this.surface.needsUpdate = true
   }

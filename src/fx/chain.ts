@@ -1,175 +1,391 @@
 import { Quaternion, Vector3 } from 'three'
 
-/** Poses are in world space, in shotPorts order. Rotation is the change
- * around each original port, so decorations can use the same rigid transform. */
+// All dimensions below belong to the game. The unit models supply their
+// actual attachment points, so the solver also works after scaling or tilting.
+export interface ChainAnchor {
+  knot: Vector3
+  tip: Vector3
+  radius: number
+}
+export type ChainPorts = Vector3[] & { anchors?: ChainAnchor[] }
+
 export interface ChainUnit {
   position: Vector3
   rotation: Quaternion
+  tip: Vector3
+  knot: Vector3
+  scraps: readonly Scrap[]
   detached: boolean
   spent: boolean
   energized: boolean
   energy: number
+  pulse: number
+  severed: boolean
+  embers: number
 }
 
-class Link implements ChainUnit {
-  position: Vector3
-  rotation = new Quaternion()
+const signed = () => Math.random() * 2 - 1
+const clamp = (x: number) => Math.max(-1, Math.min(1, x))
+const up = new Vector3(0, 1, 0)
+const axis = new Vector3(),
+  shift = new Vector3(),
+  torque = new Vector3(),
+  cross = new Vector3()
+const spin = new Quaternion()
+
+class Particle {
   velocity = new Vector3()
+  asleep = false
+  constructor(
+    readonly position: Vector3,
+    readonly radius: number,
+  ) {}
+
+  advance(dt: number, wind: Vector3, drag: number) {
+    if (this.asleep) return
+    this.velocity.lerp(wind, 1 - Math.exp(-dt * drag))
+    this.velocity.y -= 9.81 * dt
+    this.position.addScaledVector(this.velocity, dt)
+    if (Math.abs(this.position.x) > 6.78) {
+      this.position.x = Math.sign(this.position.x) * 6.78
+      this.velocity.x *= -0.29
+    }
+  }
+
+  pavement(dt: number, support: number, friction: number) {
+    const { position, velocity } = this
+    if (position.y > support) return false
+    position.y = support
+    if (velocity.y < 0) velocity.y = velocity.y < -0.57 ? -0.28 * velocity.y : 0
+    // Coulomb-like slip: stopping is possible even in a light breeze.
+    const speed = Math.hypot(velocity.x, velocity.z)
+    const f = Math.max(0, 1 - (dt * friction) / Math.max(1e-6, speed))
+    velocity.x *= f
+    velocity.z *= f
+    return true
+  }
+}
+
+// Independent scraps keep travelling after the original instance disappears.
+// Paper flutters because its cross section to the relative air keeps changing.
+class Scrap extends Particle {
+  normal = new Vector3()
+  rotation = new Quaternion()
   angular = new Vector3()
+  heat = 1
+  readonly size = 0.64 + Math.random() * 0.76
+  readonly area = 0.7 + Math.random()
+
+  constructor(source: Link) {
+    super(source.position.clone(), source.radius * 0.21)
+    this.velocity.copy(source.velocity).multiplyScalar(0.57)
+    this.velocity.add(
+      shift.set(signed(), 0.47 + Math.random(), signed()).multiplyScalar(1.48 + 2.64 * source.pulse),
+    )
+    this.angular.set(signed(), signed(), signed()).multiplyScalar(30)
+    this.rotation.copy(source.rotation)
+  }
+
+  update(dt: number, wind: Vector3) {
+    this.heat *= Math.exp(-dt * 3.78)
+    if (this.asleep) return
+    const n = this.normal.copy(up).applyQuaternion(this.rotation)
+    const flow = shift.subVectors(wind, this.velocity)
+    const pressure = n.dot(flow)
+    this.velocity.addScaledVector(n, pressure * 0.76 * this.area * dt)
+    this.angular.addScaledVector(cross.crossVectors(n, flow), dt * pressure * 2.1)
+    this.advance(dt, wind, 0.57 + this.area * Math.min(0.95, Math.abs(pressure) * 0.37))
+    if (this.pavement(dt, this.radius, 36)) {
+      if (n.y < 0) n.negate()
+      this.rotation.premultiply(spin.setFromUnitVectors(n, up))
+      this.angular.multiplyScalar(0.32)
+      this.asleep = this.velocity.lengthSq() < 0.00064
+    } else {
+      const rate = this.angular.length()
+      if (rate > 0.0001)
+        this.rotation
+          .premultiply(spin.setFromAxisAngle(axis.copy(this.angular).divideScalar(rate), dt * rate))
+          .normalize()
+    }
+  }
+}
+
+class Link extends Particle implements ChainUnit {
+  rotation = new Quaternion()
+  angular = new Vector3()
+  axis = new Vector3()
+  tip = new Vector3()
+  knot: Vector3
+  joint: Particle
+  scraps: Scrap[] = []
   detached = false
   spent = false
   energized = false
   energy = 0
+  severed = false
+  embers = 0
+  private fibre = 0.46 + Math.random() * 0.85
   response = 0
-  readonly coupling = 4.48 + Math.random() * 4.36
-  readonly gain = 1.27 + Math.random() * 5.84
-  slack = 0.036 + Math.random() * 0.044
-  floor: number
-  readonly axis = new Vector3(1, 0, 0)
-  halfLength = 0.15
+  readonly pulse: number
+  readonly coupling = 4.65 + Math.random() * 5.2
+  readonly gain = 1.24 + Math.random() * 5.64
+  readonly tear = 0.068 + Math.random() * 0.158
+  readonly localArm: Vector3
+  readonly halfLength: number
+  readonly lead: number
+  span: number
 
-  constructor(readonly rest: Vector3) {
-    this.position = rest.clone()
-    this.floor = Math.max(0.018, rest.y)
+  constructor(
+    readonly rest: Vector3,
+    anchor: ChainAnchor,
+    prev: Link | undefined,
+    accent: boolean,
+  ) {
+    super(rest.clone(), anchor.radius)
+    this.localArm = anchor.tip.clone().sub(rest)
+    this.halfLength = this.localArm.length()
+    this.tip.copy(anchor.tip)
+    this.knot = anchor.knot.clone()
+    this.joint = new Particle(this.knot, this.radius * 0.37)
+    this.lead = this.knot.distanceTo(this.tip) * 1.12
+    this.span = prev ? prev.knot.distanceTo(this.knot) * 1.08 : 0
+    this.pulse = accent ? 0.9 + 0.1 * Math.random() : 0.32 + 0.31 * Math.random()
+    this.refresh()
+  }
+
+  // A charred paper seam can rip under the next impulse. A broken segment
+  // is replaced by a curled scrap carrying the original knot's momentum.
+  strain(load: number) {
+    if (this.severed || !this.spent) return
+    this.fibre -= load
+    if (this.fibre > 0) return
+    this.severed = true
+    const remnant = new Scrap(this)
+    remnant.position.copy(this.knot)
+    remnant.velocity.copy(this.joint.velocity).addScaledVector(shift.set(signed(), 1, signed()), 0.23)
+    remnant.heat = this.embers
+    this.scraps.push(remnant)
+  }
+
+  refresh() {
+    this.axis.copy(this.localArm).applyQuaternion(this.rotation)
+    this.tip.addVectors(this.position, this.axis)
+    this.axis.normalize()
+  }
+
+  turn(dt: number) {
+    const rate = this.angular.length()
+    if (rate > 0.0001) {
+      this.rotation
+        .premultiply(spin.setFromAxisAngle(axis.copy(this.angular).divideScalar(rate), dt * rate))
+        .normalize()
+      this.angular.multiplyScalar(Math.exp(-dt * 1.33))
+    }
+    this.refresh()
+  }
+
+  roll(dt: number) {
+    const y = this.axis.y
+    const support = this.radius + Math.abs(y) * this.halfLength
+    if (this.position.y >= support) return
+    // An eccentric road impulse rotates the free end back down. Only snap
+    // to the tangent when the remaining tilt is smaller than the paper lip.
+    const hit = Math.max(0, -this.velocity.y)
+    if (Math.abs(y) > 0.018) {
+      axis.crossVectors(this.axis, up).multiplyScalar(-Math.sign(y))
+      this.angular.addScaledVector(axis, Math.min(6, hit * 0.97 + 0.33))
+      const q = Math.min(0.5, dt * (10 + 31 * Math.min(1, hit)))
+      this.rotation.premultiply(spin.setFromAxisAngle(axis.normalize(), q * Math.asin(Math.abs(clamp(y)))))
+    } else if (Math.abs(y) > 0) {
+      axis.copy(this.axis).setY(0).normalize()
+      this.rotation.premultiply(spin.setFromUnitVectors(this.axis, axis))
+      this.angular.y *= 0.92
+    }
+    this.refresh()
+    this.pavement(dt, this.radius + Math.abs(this.axis.y) * this.halfLength, 9.7)
+    this.angular.multiplyScalar(Math.exp(-dt * (hit > 1 ? 2.2 : 15)))
+    this.refresh()
   }
 }
 
-const signed = () => Math.random() * 2 - 1
+// Closest points on the two finite cylinder axes. Check the end caps too,
+// including the nearly-parallel case. Friction with the road is solved later.
+function collide(a: Link, b: Link) {
+  const d = shift.subVectors(a.position, b.position)
+  const contact = a.radius + b.radius
+  const extent = a.halfLength + b.halfLength + contact
+  if (d.lengthSq() > extent * extent) return
+  const x = d.dot(a.axis),
+    y = d.dot(b.axis),
+    z = a.axis.dot(b.axis)
+  let s = clamp((y * z - x) / (Math.max(1e-7, 1 - z * z) * a.halfLength)) * a.halfLength
+  const t = clamp((y + s * z) / b.halfLength) * b.halfLength
+  s = clamp((t * z - x) / a.halfLength) * a.halfLength
+  d.addScaledVector(a.axis, s).addScaledVector(b.axis, -t)
+  const dist = d.length()
+  if (dist >= contact) return
+  if (dist < 1e-6) d.set(1, 0, 0)
+  else d.divideScalar(dist)
+  const correction = (contact - dist) * 0.49
+  a.position.addScaledVector(d, correction)
+  b.position.addScaledVector(d, -correction)
+  const inward = torque.subVectors(b.velocity, a.velocity).dot(d)
+  if (inward > 0) {
+    const impulse = inward * 0.59
+    a.velocity.addScaledVector(d, impulse)
+    b.velocity.addScaledVector(d, -impulse)
+    a.angular.addScaledVector(cross.crossVectors(a.axis, d), (impulse * s) / (a.halfLength * a.halfLength))
+    b.angular.addScaledVector(cross.crossVectors(b.axis, d), (-impulse * t) / (b.halfLength * b.halfLength))
+  }
+}
 
-/** A paper garland in game coordinates. Intact pieces slip within a short
- * tether. A shock can tear a piece away without erasing its local state. */
+function tether(a: Particle, b: Particle, anchor: Vector3, length: number, weight: number) {
+  const n = shift.subVectors(anchor, b.position)
+  const dist = n.length()
+  if (dist <= length) return 0
+  n.divideScalar(dist)
+  const shorten = (dist - length) * 0.86
+  a.position.addScaledVector(n, -shorten * weight)
+  b.position.addScaledVector(n, shorten * (1 - weight))
+  const pull = Math.max(0, torque.subVectors(a.velocity, b.velocity).dot(n))
+  a.velocity.addScaledVector(n, -pull * weight)
+  b.velocity.addScaledVector(n, pull * (1 - weight))
+  return pull
+}
+
+/** A free string with branches. Neighbouring point masses share tension
+ * through unilateral length constraints. No spring is tied to world space. */
 export class Garland {
-  readonly units: Link[]
+  readonly units: Link[] = []
   readonly reports: number[] = []
   progress = 0
   front?: Link
-  private delta = new Vector3()
-  private turn = new Quaternion()
-  private projection = new Vector3()
-  private axis = new Vector3()
+  settled = false
+  private remaining: number
 
   constructor(origin: Vector3, ports: readonly Vector3[], count: number) {
-    this.units = Array.from({ length: count }, (_, i) => {
+    const anchors = (ports as ChainPorts).anchors
+    this.remaining = count
+    for (let i = 0; i < count; i++) {
+      const side = i % 2 ? -1 : 1
       const centre =
         ports[i]?.clone() ??
-        new Vector3(
-          origin.x + (i / Math.max(1, count - 1) - 0.5) * 1.24,
-          origin.y,
-          origin.z + (i % 2 ? -0.15 : 0.15),
-        )
-      return new Link(centre)
-    })
-    // Infer a body's resting axis from its opposite port and the centreline.
-    // This also works for a garland placed at a different world bearing.
-    this.units.forEach((unit, i) => {
-      const opposite = this.units[i ^ 1]
-      const along = this.units[i + 2] ?? this.units[i - 2]
-      if (!opposite || !along) return
-      const d = unit.axis.subVectors(opposite.rest, unit.rest)
-      unit.halfLength = d.length() * 0.547
-      d.normalize().multiplyScalar(0.85)
-      const spine = this.delta.subVectors(along.rest, unit.rest).normalize()
-      d.addScaledVector(spine, this.units[i + 2] ? -0.52 : 0.52).normalize()
-    })
+        new Vector3(origin.x + (i / Math.max(1, count - 1) - 0.5) * 2.1, origin.y, origin.z + side * 0.165)
+      // Non-rendering clients and tests can launch with just a centre list.
+      const anchor = anchors?.[i] ?? {
+        knot: centre.clone().add(new Vector3(0, 0, -side * 0.156)),
+        tip: centre.clone().add(new Vector3(0, 0, -side * 0.087)),
+        radius: 0.027,
+      }
+      this.units.push(new Link(centre, anchor, this.units[i - 1], i === count - 1))
+    }
   }
 
   private pop(index: number) {
     const source = this.units[index]
     source.spent = true
+    source.embers = 1
+    this.remaining--
     this.reports.push(index)
-    for (let i = 0; i < this.units.length; i++) {
-      const link = this.units[i]
+    for (let i = 0; i < 5; i++) source.scraps.push(new Scrap(source))
+    for (const link of this.units) {
+      const toKnot = shift.subVectors(link.knot, source.position)
+      const falloff = source.pulse / (0.55 + 11 * toKnot.lengthSq())
+      if (falloff > 0.075) {
+        toKnot.normalize().setY(0.71 + Math.random())
+        link.joint.velocity.addScaledVector(toKnot, falloff * 2.7)
+        link.strain(falloff * 0.58)
+      }
       if (link.spent) continue
-      const push = this.delta.subVectors(link.position, source.position)
+      const push = shift.subVectors(link.position, source.position)
       const distance = push.length()
-      if (distance > 0.72) continue
-      const strength = 1 / (1 + 16 * distance * distance)
-      // The pulse can accelerate another active node, never skip directly
-      // over a missing section of the signal. The visible paper may move
-      // independently of the abstract path through the original links.
-      if (link.energized) link.response += strength * 0.59
-      // Loose paper can be caught by another shock before hitting the road.
-      if (!link.detached && Math.random() < strength * 0.51) link.detached = true
-      push.normalize().multiplyScalar(0.79)
-      push.x += signed() * 0.94
-      push.y = 0.4 + Math.random() * 0.87
-      push.z += signed() * 1.09
-      const impulse = strength * (link.detached ? 3.6 + Math.random() * 3.2 : 1.26)
-      link.velocity.addScaledVector(push, impulse).clampLength(0, 7.8)
-      link.angular.set(signed(), signed(), signed()).multiplyScalar(impulse * 5.2)
+      if (distance > 0.86) continue
+      const strength = 1 / (1 + 11 * distance * distance)
+      if (link.energized) link.response += strength * 0.61
+      if (!link.detached && Math.random() < strength * 0.65) link.detached = true
+      push.normalize().multiplyScalar(0.91)
+      push.x += signed() * 0.83
+      push.z += signed() * 1.04
+      push.y = 0.44 + Math.random() * 1.22
+      const kick = strength * (link.detached ? 4 + Math.random() * 3.32 : 1.55)
+      link.velocity.addScaledVector(push, kick).clampLength(0, 7.8)
+      link.angular.addScaledVector(torque.set(signed(), signed(), signed()), kick * 5.7)
     }
+  }
+
+  private step(dt: number, wind: Vector3) {
+    let received = 0
+    this.front = undefined
+    for (let i = this.units.length - 1; i >= 0; i--) {
+      const u = this.units[i],
+        previous = this.units[i - 1]
+      // Energy propagates causally along the string, even when a branch
+      // breaks away. Each pending report has an independent response.
+      if (!u.energized && (!previous || previous.energized)) {
+        const stretch = previous ? u.knot.distanceTo(previous.knot) : 0
+        u.energy = Math.min(1, u.energy + (dt * u.coupling) / (1 + 0.53 * stretch))
+        if (u.energy === 1) u.energized = true
+      }
+      received += u.energy
+      u.joint.advance(dt, wind, 1.58)
+      if (u.spent) {
+        u.embers *= Math.exp(-dt * (3.6 + wind.length() * 0.14))
+        u.strain(dt * 1.1 * u.embers)
+        for (const scrap of u.scraps) scrap.update(dt, wind)
+        continue
+      }
+      if (u.energized) {
+        u.response += dt * u.gain
+        if (!this.front || this.front.response < u.response) this.front = u
+      }
+      u.advance(dt, wind, 0.72)
+      u.turn(dt)
+    }
+    this.progress = received / Math.max(1, this.units.length)
+    for (let pass = 0; pass < 5; pass++) {
+      for (let j = 0; j < this.units.length; j++) {
+        const i = pass % 2 ? this.units.length - 1 - j : j
+        const u = this.units[i]
+        if (i > 0) {
+          const prev = this.units[i - 1]
+          if (!prev.severed) {
+            const pull = tether(u.joint, prev.joint, u.knot, u.span, 0.5)
+            if (pull > 0.13) prev.strain(0.094 * pull)
+          }
+        }
+        if (u.spent) continue
+        if (pass % 2 === 0)
+          for (let k = i + 1; k < this.units.length; k++) {
+            const other = this.units[k]
+            if (!other.spent) collide(u, other)
+          }
+        u.refresh()
+        if (!u.detached) {
+          const force = tether(u, u.joint, u.tip, u.lead, 0.27)
+          if (force > 0) {
+            u.angular.addScaledVector(cross.crossVectors(u.axis, shift), -1.6 * force)
+            if (force * force * 0.016 > u.tear) u.detached = true
+          }
+        }
+      }
+    }
+    let resting = true
+    for (let i = 0; i < this.units.length; i++) {
+      const u = this.units[i]
+      const contact = u.joint.pavement(dt, u.joint.radius, 31)
+      if (!contact || u.joint.velocity.lengthSq() > 0.004 || u.scraps.some((s) => !s.asleep || s.heat > 0.008))
+        resting = false
+      if (u.spent) continue
+      u.roll(dt)
+      u.refresh()
+      if (u.response >= 1) this.pop(i)
+    }
+    this.settled = resting && !this.remaining && !this.reports.length
   }
 
   update(dt: number, wind: Vector3) {
     this.reports.length = 0
-    this.front = undefined
-    let received = 0
-    // Walk backward so incoming energy always uses the previous substep.
-    // The logical garland transfers a signal from node to node. Each local
-    // body reacts independently, even if a neighbour has already overtaken it.
-    for (let i = this.units.length - 1; i >= 0; i--) {
-      const link = this.units[i]
-      const prev = this.units[i - 1]
-      if (!link.energized && (!prev || prev.energized)) {
-        const stretch = prev ? prev.position.distanceTo(link.position) : 0
-        const contact = 1 / (1 + 0.38 * Math.min(0.94, stretch))
-        link.energy = Math.min(1, link.energy + dt * link.coupling * contact)
-        if (link.energy === 1) link.energized = true
-      }
-      received += link.energy
-      if (link.spent) continue
-      if (link.energized) {
-        link.response += dt * link.gain
-        if (!this.front || this.front.response < link.response) this.front = link
-      }
-      const { velocity, position, angular } = link
-      const drag = 1 - Math.exp(-dt * 0.94)
-      velocity.lerp(wind, drag)
-      velocity.y -= 9.81 * dt
-      position.addScaledVector(velocity, dt)
-      if (!link.detached) {
-        const d = this.delta.subVectors(position, link.rest)
-        const distance = d.length()
-        if (distance > link.slack) {
-          d.divideScalar(distance)
-          position.addScaledVector(d, link.slack - distance)
-          velocity.addScaledVector(d, -Math.max(0, velocity.dot(d)) * 1.23)
-        }
-        velocity.addScaledVector(d.subVectors(link.rest, position), dt * 146)
-        angular.multiplyScalar(Math.exp(-dt * 8))
-      }
-      const dir = this.axis.copy(link.axis).applyQuaternion(link.rotation)
-      const base = link.detached ? Math.min(link.floor, 0.27 * link.halfLength) : link.floor
-      const support = base + Math.abs(dir.y) * link.halfLength
-      if (position.y <= support) {
-        // Transfer angular momentum to the road. Loose links roll toward
-        // their long side instead of balancing on one end or sinking.
-        this.projection.copy(dir).setY(0).normalize()
-        if (this.projection.lengthSq() > 0.5) {
-          this.turn.setFromUnitVectors(dir, this.projection)
-          link.rotation.premultiply(this.turn)
-          position.y = base
-        } else position.y = support
-        velocity.y = velocity.y < -1.02 ? -velocity.y * 0.32 : 0
-        const friction = Math.exp(-dt * 16)
-        velocity.x *= friction
-        velocity.z *= friction
-        angular.multiplyScalar(friction)
-      }
-      if (Math.abs(position.x) > 6.78) {
-        position.x = Math.sign(position.x) * 6.78
-        velocity.x *= -0.32
-      }
-      const rate = angular.length()
-      if (rate > 0.0001) {
-        this.axis.copy(angular).divideScalar(rate)
-        link.rotation.premultiply(this.turn.setFromAxisAngle(this.axis, dt * rate)).normalize()
-      }
-    }
-    for (let i = 0; i < this.units.length; i++) {
-      const link = this.units[i]
-      if (!link.spent && link.response >= 1) this.pop(i)
-    }
-    this.progress = received / this.units.length
+    const n = Math.max(1, Math.ceil(dt * 180))
+    for (let i = 0; i < n && !this.settled; i++) this.step(dt / n, wind)
   }
 }

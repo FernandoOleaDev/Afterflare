@@ -1,6 +1,6 @@
 # La calle y los efectos de Afterflare
 
-**Versión 0.5.0** · [Volver al proyecto](../README.md)
+**Versión 0.6.0** · [Volver al proyecto](../README.md)
 
 El barrio del Olivo es un escenario ficticio que Afterflare construye en el navegador. La calzada, las casas, los árboles, los artículos y los restos comparten un sistema de coordenadas 3D. Al caminar junto a una tienda cambia lo que se ve tras el cristal. Al subir con un cohete aparecen las cubiertas, el campanario y las laderas que antes tapaban las fachadas.
 
@@ -18,7 +18,7 @@ El [generador de miniaturas](../scripts/icons.mjs) dibuja en WebGL a 1152 × 864
 
 ## El barrio, desde el suelo hasta la sierra
 
-[La calle](../src/street.ts) combina mapas de color, normales y rugosidad de asfalto con una capa de reparaciones generada al arrancar. Las grietas se ramifican a distintas escalas. El desgaste de las rodadas, las juntas, el árido y la pintura alteran el brillo de la calzada. Las tapas de registro, las rejillas y las piezas del bordillo tienen geometría propia.
+[La calle](../src/street.ts) combina mapas de color, normales y rugosidad de asfalto con una capa de reparaciones generada al arrancar. Dos escaneados de Poly Haven aportan variaciones de árido y relieve. Hay gravilla con geometría independiente a ras de suelo. El [mobiliario](../src/world/furniture.ts) incluye bancos y papeleras con obstáculos para la cámara a pie. Las grietas se ramifican a distintas escalas. El desgaste de las rodadas, las juntas, el árido y la pintura alteran el brillo de la calzada. Las tapas de registro, las rejillas y las piezas del bordillo tienen geometría propia.
 
 A la distancia del mechero aparecen detalles más pequeños. El juego genera un mapa de altura de 512 × 512 texeles con fragmentos de árido irregulares. Las diferencias de altura entre vecinos dan la inclinación de cada faceta. Al mover la cámara, la altura desplaza ligeramente el punto donde se consulta la textura. El tamaño que ocupa cada píxel en el suelo determina cuánto detalle se conserva para reducir el parpadeo al alejarse.
 
@@ -69,15 +69,29 @@ El modelo comprueba qué zonas conservan una conexión con los puntos de sujeci�
 
 [El sombreado del material](../src/world/combustion.ts) lee una versión compacta de esos campos. El papel se contrae, se curva según la diferencia entre zonas vecinas y deja ver fibras y bordes incandescentes. La pérdida de soporte determina qué zonas desaparecen. La llama de superficie intenta permanecer en una zona caliente conectada hasta que se agota allí el material.
 
+## Material granular
+
+El [lecho de granos](../src/grains/bed.ts) cubre una parcela de 144 × 104 celdas que se actualiza a 90 pasos por segundo simulado. Cada celda almacena tres inventarios independientes, residuo, relieve y calor. Si el desnivel local supera el límite de reposo, el material cae hacia una de ocho vecinas. El cálculo tiene en cuenta la mayor distancia en diagonal y conserva las proporciones de las capas al moverlas.
+
+El puntero se proyecta sobre los triángulos del relieve actual. El contacto con la llama aporta energía en el punto alcanzado. El calor se intercambia entre celdas y se pierde al enfriarse, con un sesgo según el viento. La reacción consume material y deja parte de su masa en forma de residuo. El porcentaje de masa perdida descuenta lo retirado con el borrador. El relieve, el color y los granos dibujados se recalculan a partir de ese mismo estado.
+
+El [laboratorio](../src/grains/lab.ts) busca máximos locales de actividad. Hasta seis celdas alimentan el humo, las chispas y las cenizas y dos alimentan los campos de llama. Se evitan así fuentes situadas entre dos montones. El modelo representa alturas y mezclas por celda. No calcula contactos individuales entre todos los granos, química ni presión de combustión. Los materiales y los valores son ficticios.
+
+![Contacto inicial en el centro de la superficie y muestras laterales separadas](polvos-encendido.webp)
+
 ## Movimiento y familias de efectos
 
 - **Petardos.** Cuando el juego lanza una pieza desde la mano, integra posición, giro, viento, gravedad y contacto con el suelo en subpasos. La mecha se mueve con el cuerpo durante el vuelo y los rebotes.
 - **Cohetes, candelas y baterías.** [El vuelo](../src/fx/flight.ts) depende de la velocidad relativa al aire, la resistencia, la gravedad y pequeñas variaciones de dirección. La fase de ascenso determina cuándo se abre la copa. Las baterías combinan un ritmo propio con variaciones entre disparos. Cada salida calienta la zona de la tapa correspondiente a su boca.
 - **Alas y discos.** El giro, la inclinación y la pérdida de sustentación modifican la posición y la orientación del cuerpo. Las alas pueden elevarse, volcar, caer y volver a apoyarse. El disco terrestre gira y se desliza sobre el plano de contacto.
-- **Tracas.** [Cada eslabón](../src/fx/chain.ts) tiene un cuerpo móvil. La señal recorre los enlaces en orden mientras cada pieza puede desplazarse, girar, rebotar o recibir un impulso de otra. La posición actual del cuerpo determina dónde se produce su efecto y dónde se oye.
+- **Tracas.** [Cada eslabón](../src/fx/chain.ts) tiene un cuerpo móvil. La señal recorre los enlaces en orden mientras cada pieza puede desplazarse, girar, rebotar o recibir un impulso de otra. La posición actual del cuerpo determina dónde se produce su efecto y dónde se oye. La [cuerda en zigzag](../src/products/garland.ts) se apoya en nudos y extremos medidos en los modelos. Los enlaces pueden romperse. Al desaparecer cada cilindro, cinco fragmentos conservan parte de su velocidad. El mapa de sombras acompaña el centro del conjunto, incluida la fase de caída de los restos.
 - **Bengalas, fuentes y humo.** Las cinco varillas de las bengalas tienen frentes independientes. En las fuentes y los botes de humo, la emisión sostenida aporta calor cerca de la salida. El resto del recubrimiento responde al calor que recibe de las zonas vecinas.
 
+![Traca en cámara de seguimiento](traca.webp)
+
 ## Humo volumétrico
+
+Las [anclas](../src/products/anchors.ts) pertenecen a los modelos. La boca del bote, el escape del cohete y las puntas de las varillas se transforman con la misma matriz que la geometría. En los botes, un segundo punto del borde permite recuperar el radio del cilindro. La pared bloquea el paso del fluido y se restituye el flujo de la abertura después de proyectar la velocidad. Los emisores continuos reparten la densidad entre los subpasos de cada fotograma. La corrección de presión no convierte una fuente sostenida en un pulso entrecortado.
 
 [El sistema de humo](../src/fluid/volume.ts) mantiene tres volúmenes locales independientes. Pueden coexistir la última voluta de la mecha, la nube de la calle y la estela aérea. Los dominios grandes se activan según se necesitan.
 
@@ -89,11 +103,11 @@ El modelo comprueba qué zonas conservan una conexión con los puntos de sujeci�
 
 Cada rejilla se distribuye en cortes dentro de una textura 2D. La GPU conserva velocidad y calor en un destino de renderizado, pigmento y densidad en otro. [El cálculo del flujo](../src/fluid/dynamics.ts) transporta esas cantidades, aplica una corrección limitada de MacCormack para reducir la pérdida de detalle y calcula la vorticidad y la divergencia. Tras aproximar la presión mediante Jacobi, resta su gradiente al campo de velocidad.
 
-La rejilla de primer plano puede recentrarse si el artículo sale de ella. Al cesar la emisión, una nube puede desplazarse con el viento. Los límites son abiertos y el humo que sale de los dominios deja de resolverse. No se simula el aire de todo el barrio como un único fluido.
+La rejilla de primer plano se recentra en pasos enteros conservando las celdas comunes. Al pasar de mecha a chorro, el humo residual se remuestrea en la nueva escala. En botes, fuentes y polvos, el campo cercano y el de la calle se solapan y se mezclan ópticamente. Sus presiones se resuelven por separado. Al cesar la emisión, una nube puede desplazarse con el viento. Los límites son abiertos y el humo que sale de los dominios deja de resolverse. No se simula el aire de todo el barrio como un único fluido.
 
-[La óptica del humo](../src/fluid/optics.ts) calcula la transmisión de luz y el sombreado dentro de la nube. El rayo de cámara toma hasta 146 muestras por volumen y termina al encontrar una superficie opaca, salir de la rejilla o perder suficiente transmisión. Un ruido tridimensional que acompaña al flujo aporta detalle por debajo del tamaño de celda. Para las superficies receptoras próximas al suelo, otro recorrido de 32 muestras estima la sombra de la nube hacia el sol o una farola. La sombra puede verse también sobre una fachada baja.
+[La óptica del humo](../src/fluid/optics.ts) calcula la transmisión de luz y el sombreado dentro de la nube. El rayo de cámara toma hasta 204 muestras por volumen y termina al encontrar una superficie opaca, salir de la rejilla o perder suficiente transmisión. Un ruido tridimensional que acompaña al flujo aporta detalle por debajo del tamaño de celda. Para las superficies receptoras próximas al suelo, otro recorrido de 32 muestras estima la sombra de la nube hacia el sol o una farola. La sombra puede verse también sobre una fachada baja.
 
-![Humo con luz solar, visto desde la cámara inicial](humo.webp)
+![Humo con luz solar visto en seguimiento](humo-azul.webp)
 
 ## Chispas, cenizas y restos
 
@@ -121,6 +135,8 @@ La pausa suspende el contexto de audio. El cambio de velocidad modifica el tono 
 - Las colisiones con la calle usan aproximaciones de la calzada, los bordillos y los planos de fachada. Los cables, la forja, los muebles y las hojas individuales no forman una malla completa de colisión. El modelo térmico está limitado a las piezas y sus restos. El barrio no se incendia.
 - Las [pruebas térmicas](../scripts/thermal.mjs) comprueban enfriamiento, propagación entre hebras, costuras, desprendimientos y conservación del soporte. Las [pruebas de vuelo](../scripts/flight.mjs) revisan viento cruzado, alas, tracas y seguimiento de cámara. La [prueba del flujo](../scripts/flow.mjs) lee la densidad al empezar y 34 pasos más tarde para comparar ascenso, dispersión y deriva. Estas comprobaciones evalúan la coherencia interna del juego.
 
+La [prueba de las bocas](../scripts/origins.mjs) compara la malla, la punta de la mecha y los puntos entregados al fluido en dos poses por artículo. La prueba de flujo lee el campo de densidad dentro del recipiente y encima del orificio con varios intervalos de tiempo. También se ensayan [cinco configuraciones de traca](../scripts/garland.mjs) y se comprueba que [las muestras aisladas](../scripts/grains.mjs) conserven su masa cuando se enciende la central.
+
 ## Materiales
 
 
@@ -128,6 +144,8 @@ Las siguientes superficies de [Poly Haven](https://polyhaven.com/license) se dis
 
 | Superficie | Autoría | Mapas |
 | --- | --- | --- |
+| [Asphalt 07](https://polyhaven.com/a/asphalt_07) | Charlotte Baglioni | Color y desplazamiento |
+| [Asphalt 02](https://polyhaven.com/a/asphalt_02) | Rob Tuytel | Color |
 | [Asphalt 03](https://polyhaven.com/a/asphalt_03) | Charlotte Baglioni y Dario Barresi | Color, normal OpenGL y rugosidad |
 | [Aerial Asphalt 01](https://polyhaven.com/a/aerial_asphalt_01) | Rob Tuytel | Color |
 | [Concrete Pavement 02](https://polyhaven.com/a/concrete_pavement_02) | Charlotte Baglioni | Color y normal OpenGL |

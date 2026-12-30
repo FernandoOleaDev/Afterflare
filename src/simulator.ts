@@ -1,8 +1,11 @@
+import { GrainLab } from './grains/lab'
+import { centre } from './grains/surface'
 import { readyCanvas, software } from './world/device'
 import { Instruments } from './instruments'
 import { Smoke } from './fluid/volume'
 import * as T from 'three'
 import { Fireworks } from './fx'
+import { Emitters } from './products/anchors'
 import { createProduct, disposeProduct, shotPorts, poseChain } from './products'
 import { isAerial, type Product, type Kind } from './catalog'
 import { StreetAudio } from './audio'
@@ -22,7 +25,7 @@ const sizes: Record<Kind, number> = {
   roman: 0.95,
   smoke: 0.43,
   fountain: 0.51,
-  chain: 1.42,
+  chain: 2.8,
   spinner: 0.34,
   sparkler: 0.88,
 }
@@ -50,7 +53,7 @@ export async function simulator(
   const audio = new StreetAudio()
   audio.setListener(camera)
   const glow = new T.PointLight(0xffbd44, 0, 120)
-  let volume = renderer.extensions.has('EXT_color_buffer_float') ? new Smoke(renderer) : undefined
+  let volume = renderer.extensions.has('EXT_color_buffer_float') ? new Smoke(renderer, street.sun) : undefined
   let render = lens(renderer, scene, camera, glow, volume, street.sun)
   const ash = new Ash(
     scene,
@@ -59,7 +62,9 @@ export async function simulator(
   )
   const flame = new Flame(scene)
   const paperFlame = new Flame(scene)
-  const ignition = new Ignition(audio, camera, meter, (h, dt) => material.touch(h, dt))
+  const ignition: Ignition = new Ignition(audio, camera, meter, (h, dt) =>
+    lab.active ? lab.contact(h, dt) : material.touch(h, dt),
+  )
   scene.add(glow)
   let preview = true,
     placed = false,
@@ -84,6 +89,7 @@ export async function simulator(
     tail = 0,
     recording = false
   let prop = createProduct(product)
+  let sites = new Emitters(prop)
   let material = makeCombustion(prop, product.kind, product.shots)
   const model = new T.Group()
   model.rotation.order = 'YXZ'
@@ -116,7 +122,12 @@ export async function simulator(
     audio.play(event, at, level)
   })
 
-  fireworks.onPort = (index) => material.port(index)
+  fireworks.onPort = (index, site) => {
+    if (product.kind === 'chain') return
+    material.port(index)
+    if (site) fireAt.copy(site)
+  }
+  fireworks.rodSite = (pin, u, out) => sites.rod(pin, u, out)
   fireworks.rodFront = (pin) => material.rods[pin + 2]?.position ?? 0
   const peel = (at: T.Vector3, heat: number, amount: number) => {
     ash.emit(at, amount, product.wrap, 0.047 + 0.067 * Math.min(1, heat), heat)
@@ -124,19 +135,63 @@ export async function simulator(
   }
   volume?.prepare()
   fireworks.volume = volume
+  const lab: GrainLab = new GrainLab(
+    scene,
+    camera,
+    canvas,
+    audio,
+    fireworks,
+    glow,
+    ash,
+    ignition,
+    [flame, paperFlame],
+    () => {
+      audio.stop()
+      fireworks.clear()
+      ash.clear()
+      flame.off()
+      paperFlame.off()
+      ignition.reset()
+      glow.intensity = 0
+      volume?.clear()
+      volume?.begin(centre, 'grains')
+    },
+  )
+  function grains(on: boolean) {
+    if (on === lab.active) return
+    stop()
+    mode('home')
+    lab.show(on)
+    if (on) {
+      model.visible = false
+      street.radius.value = 0
+    } else {
+      rest()
+      rig.update(1, anchor, product.kind, distant(), fireworks, -1, 0)
+    }
+    dirty = true
+  }
+  let ultra = new URLSearchParams(location.search).has('ultra')
   function resize() {
     const w = canvas.clientWidth,
       h = canvas.clientHeight
     camera.aspect = w / h
     // Keep an entire crown inside narrow screens and limit the cost on HiDPI.
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2, Math.sqrt((slow ? 145000 : 3850000) / (w * h))))
+    renderer.setPixelRatio(
+      Math.min(
+        window.devicePixelRatio,
+        2,
+        Math.sqrt((ultra ? 8294400 : slow ? (paused ? 1050000 : 216000) : 3850000) / (w * h)),
+      ),
+    )
     renderer.setSize(w, h, false)
     dirty = true
   }
   const distant = () => isAerial(product)
-  function rest() {
+  function rest(fresh = false) {
     const kind = product.kind,
       height = sizes[kind]
+    if (kind === 'chain') anchor.x = clamp(anchor.x, -5.27, 5.27)
     const x = anchor.x
     model.scale.setScalar(height)
     model.rotation.set(0, kind === 'cake' ? -0.41 : 0, 0)
@@ -146,20 +201,19 @@ export async function simulator(
     model.position.set(0, 0, 0)
     telemetry.reset()
     material.reset()
-    if (kind === 'chain') poseChain(prop, [])
+    if (kind === 'chain') poseChain(prop, [], fresh)
     const bounds = new T.Box3().setFromObject(model, true)
     const center = bounds.getCenter(new T.Vector3())
     model.position.set(x - center.x, -bounds.min.y, anchor.z - center.z)
-    const emitHeight =
-      kind === 'rocket'
-        ? 0.28
-        : kind === 'cracker' || kind === 'chain' || kind === 'spinner'
-          ? 0.052
-          : bounds.max.y - bounds.min.y
-    fireAt.set(x, emitHeight, anchor.z)
-    if (kind === 'fountain') fireAt.y *= 0.905
-    if (kind === 'smoke') fireAt.y *= 0.88
-    if (kind === 'roman') fireAt.y *= 0.86
+    // The box is for resting on the ground only. Neither its centre nor
+    // its highest point corresponds to an opening on asymmetrical props.
+    sites.world(fireAt)
+    fireworks.rotorOutlets.splice(
+      0,
+      fireworks.rotorOutlets.length,
+      ...sites.jets.map((q) => q.clone().multiplyScalar(height)),
+    )
+    if (kind === 'chain') fireAt.copy(anchor)
     model.visible = !preview
     spent = false
     model.traverse((o) => {
@@ -167,7 +221,9 @@ export async function simulator(
       o.layers.enable(3)
     })
     street.contact.value.copy(anchor)
-    street.radius.value = preview ? 0 : height * (product.id === 'amazon' ? 0.22 : kind === 'cake' ? 1.13 : 0.66)
+    street.radius.value = preview
+      ? 0
+      : height * (kind === 'chain' ? 0 : product.id === 'amazon' ? 0.22 : kind === 'cake' ? 1.13 : 0.51)
     dirty = true
   }
   function getTip(progress: number) {
@@ -213,6 +269,7 @@ export async function simulator(
       material.dispose()
       disposeProduct(prop)
       prop = createProduct(product)
+      sites = new Emitters(prop)
       model.add(prop)
       material = makeCombustion(prop, product.kind, product.shots)
     }
@@ -239,7 +296,7 @@ export async function simulator(
     stop()
     anchor.copy(site)
     placed = true
-    rest()
+    rest(true)
   }
   function launch(u?: number, v?: number, byHand = false) {
     if (busy) return
@@ -264,10 +321,10 @@ export async function simulator(
       anchor.x = clamp(anchor.x + noise() * (distant() ? 0.45 : 0.17), -6.4, 6.4)
       anchor.z = clamp(anchor.z + noise() * 0.21, -54, 42)
     }
-    if (!byHand) rest()
+    if (!byHand) rest(!placed)
     else telemetry.reset()
     material.light(byHand)
-    volume?.begin(getTip(0), 'wick')
+
     audio.start()
     flight =
       product.kind === 'cracker' && !byHand && !placed && rig.view !== 'orbit' && rig.view !== 'follow' ? 0.86 : 0
@@ -290,7 +347,9 @@ export async function simulator(
       angle = -Math.PI * 0.5
       spin = -(5.82 + noise() * 1.7) / hang
       model.rotation.y = noise() * 0.87
+      model.position.copy(sites.pivot).multiply(model.scale).applyQuaternion(model.quaternion).negate().add(hand)
     }
+    volume?.begin(getTip(0), 'wick')
     flightClock = -1
     ashBank = 0
     pending = busy = true
@@ -337,9 +396,9 @@ export async function simulator(
           }
         }
         model.rotation.z = angle
-        model.position.set(0, 0.15, 0).applyQuaternion(model.quaternion).multiplyScalar(-1).add(hand)
+        model.position.copy(sites.pivot).multiply(model.scale).applyQuaternion(model.quaternion).negate().add(hand)
         anchor.set(hand.x, 0, hand.z)
-        fireAt.copy(hand)
+        sites.world(fireAt)
         street.contact.value.copy(anchor)
         street.radius.value = 0.24 / (1 + Math.max(0, hand.y - 0.064) * 4)
       }
@@ -365,22 +424,14 @@ export async function simulator(
         }
         if (!['chain', 'cracker'].includes(kind))
           ash.mark(anchor, kind === 'cake' ? 0.85 : kind === 'sparkler' ? 0.13 : 0.355)
-        volume?.begin(fireAt, kind)
+        if (kind !== 'chain') sites.world(fireAt)
+        volume?.begin(fireAt, kind, sites.wallRadius(fireAt))
         fireworks.fire(product, fireAt, shotPorts(prop, kind))
         life = fireworks.duration
         elapsed = flightClock = 0
       }
     } else {
-      const burn = fireworks.progress
-      const continuous = ['sparkler', 'spinner', 'smoke', 'fountain'].includes(kind)
-      const source = kind === 'sparkler' || kind === 'spinner' ? fireworks.emitter : fireAt
-      if (continuous && burn < 1 && elapsed > dt) {
-        ashBank += dt * (kind === 'sparkler' ? 44 : 31)
-        const n = Math.floor(ashBank)
-        ashBank -= n
-        if (n) ash.emit(source, n, product.wrap, kind === 'fountain' ? 0.39 : 0.13)
-        if (kind !== 'smoke') flame.burn(source, kind === 'fountain' ? 0.18 : 0.062, dt, wind, 0.72)
-      } else flame.off()
+      const source = kind === 'spinner' ? fireworks.exhaust : kind === 'sparkler' ? fireworks.emitter : fireAt
       const landed = kind === 'spinner' && !fireworks.inFlight && elapsed > dt
       const linked = kind === 'chain' && fireworks.chain.some((unit) => !unit.spent)
       if ((kind === 'chain' ? !linked : elapsed >= life) || landed) {
@@ -394,9 +445,11 @@ export async function simulator(
           ash.mark(anchor, 0.135)
           fireAt.copy(source)
         }
-        if (model.visible) {
+        flame.off()
+        if (model.visible && kind !== 'chain') {
+          if (kind === 'sparkler' || kind === 'spinner') fireAt.copy(source)
           tail = 1.98
-          ash.emit(kind === 'chain' ? anchor : fireAt, 21, product.wrap, 0.075)
+          ash.emit(fireAt, 11, product.wrap, 0.075)
         }
         stateChanged(false)
       }
@@ -409,7 +462,9 @@ export async function simulator(
     ticks = 0
   function transport(speed: number, hold: boolean, step = false) {
     rate = speed
+    const refresh = paused !== hold
     paused = hold
+    if (refresh && slow && !recording) resize()
     ticks = step ? ticks + 1 : 0
     audio.transport(speed, hold)
     dirty = true
@@ -432,6 +487,29 @@ export async function simulator(
     if (ticks > 0) ticks--
     last = now
     const shifting = Math.abs(street.daytime.value - Number(day)) > 0.0005
+    if (lab.active) {
+      if (!dirty && !lab.changed && !shifting && !fireworks.active && !volume?.active && !ash.active && !recording)
+        return
+      clock += dt
+      const gust = 1 + 0.09 * Math.sin(clock * 1.7) + 0.035 * Math.sin(clock * 3.1)
+      wind.set(windX * gust, 0, windZ * gust)
+      street.daytime.value = shifting
+        ? T.MathUtils.lerp(street.daytime.value, Number(day), 1 - Math.exp(-realDt * 9))
+        : Number(day)
+      const moving = lab.moving
+      lab.update(dt, wind, street.daytime.value)
+      if (dt > 0) {
+        fireworks.setView(camera.getWorldDirection(look))
+        fireworks.update(dt, wind, day)
+        ash.update(dt, wind, day)
+        volume?.update(dt, wind)
+      }
+      street.update(camera.position)
+      street.shadow(lab.root, street.daytime.value, moving || shifting || lab.moving || dirty)
+      render(street.daytime.value, lab.mode === 3 ? ignition.layer : undefined)
+      dirty = false
+      return
+    }
     if (!dirty && !dt && !recording && !shifting && !rig.moving) return
     const tracking = rig.view === 'follow' && flightClock >= 0 && flightClock < life + 1.5
     if (
@@ -460,12 +538,7 @@ export async function simulator(
       if (busy) tickLaunch(dt)
       if (tail > 0) {
         tail -= dt
-        fireworks.smoulder(
-          tip.copy(fireAt).setY(fireAt.y * (product.kind === 'sparkler' ? 0.56 : 0.91)),
-          dt,
-          tail * 0.45,
-          false,
-        )
+        fireworks.smoulder(fireAt, dt, tail * 0.45, false)
       }
       fireworks.setView(camera.getWorldDirection(look))
       // The opening crown is the real particle system. Let it settle quietly
@@ -475,26 +548,36 @@ export async function simulator(
         preview = false
         rest()
       }
+      if (product.kind === 'chain' && !pending && fireworks.chain.length && model.visible) {
+        poseChain(prop, fireworks.chain)
+        material.links(fireworks.chain)
+      }
       if (busy && !pending) {
         const kind = product.kind
-        if (kind === 'chain') {
-          poseChain(prop, fireworks.chain)
-          material.links(fireworks.chain)
-        }
+        if (['spinner', 'fountain', 'sparkler'].includes(kind) && fireworks.progress < 1) {
+          const source = kind === 'sparkler' ? fireworks.emitter : kind === 'spinner' ? fireworks.exhaust : fireAt
+          ashBank += dt * (kind === 'sparkler' ? 17 : 11)
+          const n = Math.floor(ashBank)
+          ashBank -= n
+          if (n) ash.emit(source, n, product.wrap, kind === 'fountain' ? 0.39 : 0.13)
+          flame.burn(source, kind === 'fountain' ? 0.18 : 0.047, dt, wind, 0.72)
+        } else flame.off()
         if (kind === 'spinner' || kind === 'rocket') {
           model.visible = fireworks.inFlight || kind === 'spinner'
           if (model.visible) {
             model.quaternion.copy(fireworks.emitterRotation)
             model.position
-              .set(0, kind === 'rocket' ? -0.28 : -0.17, 0)
+              .copy(sites.pivot)
+              .multiply(model.scale)
+              .negate()
               .applyQuaternion(model.quaternion)
               .add(fireworks.emitter)
           }
         }
       }
-      if (!pending && model.visible && (busy || material.active)) {
+      if (!pending && product.kind !== 'chain' && model.visible && (busy || material.active)) {
         material.step(dt, wind, busy && fireworks.progress < 1, peel)
-        if (material.paper.peak > 0.45 && Math.random() < dt * 11) fireworks.wisp(material.flameAt, 0.62)
+        if (material.peak > 0.45 && Math.random() < dt * 11) fireworks.wisp(material.flameAt, 0.62)
         const power = material.flameIntensity
         if (power > 0.02 && camera.position.distanceToSquared(material.flameAt) < 180) {
           paperFlame.burn(material.flameAt, 0.033 + 0.073 * power, dt, wind, 0.74 * power)
@@ -510,10 +593,10 @@ export async function simulator(
         glow.intensity = fireworks.flash * (5.1 + 3095 * T.MathUtils.smoothstep(fireworks.flashRadius, 2.9, 11.4))
         glow.position.copy(fireworks.flashPosition)
         glow.position.z += 0.18
-        if (model.visible && material.paper.peak > 0.48 && fireworks.flash < 0.003) {
+        if (model.visible && material.peak > 0.48 && fireworks.flash < 0.003) {
           glow.position.copy(material.flameAt)
           glow.color.setHex(0xff9f40)
-          glow.intensity = 0.096 * material.paper.peak
+          glow.intensity = 0.096 * material.peak
         }
       }
       shake *= Math.exp(-dt * 15)
@@ -526,7 +609,12 @@ export async function simulator(
     if (rig.view === 'ignite' && !busy) ignition.day(street.daytime.value)
     if (rig.view === 'ignite' && !busy && dt > 0 && ignition.tick(dt, getTip(0), wind, glow))
       launch(undefined, undefined, true)
-    street.shadow(model, street.daytime.value, busy || material.active || shifting || tail > 0)
+    street.shadow(
+      model,
+      street.daytime.value,
+      busy || material.active || shifting || tail > 0 || (product.kind === 'chain' && fireworks.active),
+      product.kind === 'chain' ? anchor : undefined,
+    )
     const macro = rig.view === 'ignite'
     const focus = macro ? -getTip(pending ? fuse : 0).applyMatrix4(camera.matrixWorldInverse).z : 0
     render(street.daytime.value, macro && !busy ? ignition.layer : undefined, focus)
@@ -569,10 +657,13 @@ export async function simulator(
     slow = software(renderer)
     resize()
     street.restore()
-    volume = renderer.extensions.has('EXT_color_buffer_float') ? new Smoke(renderer) : undefined
+    volume = renderer.extensions.has('EXT_color_buffer_float') ? new Smoke(renderer, street.sun) : undefined
     fireworks.volume = volume
     render = lens(renderer, scene, camera, glow, volume, street.sun)
-    stop()
+    if (lab.active) {
+      model.visible = false
+      lab.show(true)
+    } else stop()
     last = performance.now()
     audio.visibility(document.hidden)
     lost = false
@@ -586,6 +677,8 @@ export async function simulator(
     } else rig.keys.delete(code)
   }
   return {
+    lab,
+    grains,
     inspect,
     transport,
     choose,
@@ -599,6 +692,13 @@ export async function simulator(
     step,
     ignition,
     rig,
+    get ultra() {
+      return ultra
+    },
+    resolution(on: boolean) {
+      ultra = on
+      resize()
+    },
     record: (on: boolean) => {
       recording = on
       if (inspecting) audio.transport(rate, paused || !on)

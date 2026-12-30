@@ -23,6 +23,7 @@ import {
   Square,
 } from 'lucide'
 import { catalog, families, familyName, type Kind } from './catalog'
+import { assetURL } from './assets'
 import { simulator } from './simulator'
 
 const get = <E extends HTMLElement = HTMLElement>(selector: string) => document.querySelector<E>(selector)!
@@ -35,7 +36,6 @@ const info = get<HTMLDialogElement>('#info')
 const library = get<HTMLDialogElement>('#library')
 const wind = get('#breeze')
 const speed = get<HTMLInputElement>('#velocity')
-const base = import.meta.env.BASE_URL
 const n = catalog.length
 let keyboard = false
 let selected = 0,
@@ -66,7 +66,7 @@ createIcons({
 })
 const press = (el: Element, yes: boolean) => el.setAttribute('aria-pressed', String(yes))
 const wrap = (idx: number) => (idx + n) % n
-const img = (i: number) => base + 'icons/' + catalog[i].id + '.png'
+const img = (i: number) => assetURL('icons/' + catalog[i].id + '.png')
 
 function card(i: number, shortcut = 0) {
   const b = document.createElement('button')

@@ -1,11 +1,12 @@
 import * as T from 'three'
+import { assetURL } from './assets'
 
 // The street plates are projected from one fixed vantage point. Ground contacts
 // and light spill are evaluated where each view ray intersects the 3D road.
 export async function makeStreet(scene: T.Scene) {
   const loader = new T.TextureLoader()
   const [night, day] = await Promise.all(
-    ['night', 'day'].map((name) => loader.loadAsync(import.meta.env.BASE_URL + 'scenes/' + name + '.webp')),
+    ['night', 'day'].map((name) => loader.loadAsync(assetURL('scenes/' + name + '.webp'))),
   )
   const uniforms = {
     night: { value: night },

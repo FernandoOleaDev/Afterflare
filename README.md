@@ -42,6 +42,7 @@ Con Node.js 24 y npm, instala las dependencias con `npm ci` y arranca Vite con `
 | `npm run build` | Verificación de TypeScript y compilación en `dist/` |
 | `npm run browser` | Interacción WebGL en Chrome y renderizado de audio estéreo sin altavoces |
 | `npm run browser -- https://fernandooleadev.github.io/Afterflare/` | Prueba del sitio desplegado |
+| `npm run portable` | Genera `dist/Afterflare.html` con los recursos de juego integrados para abrirlo sin conexión |
 | `npm run icons` | Renderizado de las miniaturas a partir de la geometría 3D |
 
 Las pruebas de navegador y el generador de iconos necesitan Chrome instalado. GitHub Actions ejecuta las pruebas del motor y publica la compilación en Pages tras cada actualización de `main`.

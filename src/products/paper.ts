@@ -72,7 +72,13 @@ export function creaseLabel(geometry: T.CylinderGeometry) {
     const fold = sin(21 * phase + 3 * sin(v * 9) + 0.39 * sin(phase * 9)) * cos(11 * phase - v * 2.7)
     const seam = s - 0.358 + v * 0.025 - 0.0013 * sin(v * 7)
     const lap = exp(-Math.abs(seam) * 36) * Math.tanh(290 * seam)
+    const pinched = exp(-14 * Math.abs(v - 0.12 - 0.085 * sin(7 * phase + 1.24))) * sin(13 * phase + 1.36)
+    const diagonal = exp(-12 * Math.abs(v - 0.88 - 0.12 * cos(5 * phase + 1.31))) * sin(19 * phase - 0.69)
+    const crease = exp(-28 * Math.abs(v - 0.72 + 0.32 * sin(phase * 3 + 0.68)))
     const shift =
+      0.0091 * pinched +
+      0.0061 * diagonal +
+      0.0053 * crease +
       0.0039 * sin(7 * phase + 3 * v) +
       0.0023 * fold +
       0.012 * edge * sin(32 * phase - 6 * v + sin(phase * 12)) +
@@ -149,16 +155,16 @@ export function fray(width: number) {
     const base = rand() ** 0.34
     const splay = (rand() - 0.34) * 0.42
     const feather = (rand() - 0.5) * 0.51
-    const length = 0.32 + rand() ** 2 * 1.52
+    const length = 0.45 + rand() ** 2 * 1.38
     const start = Math.sqrt(1 - base * base) * 0.8 - 0.22
-    const w = rand() * 0.041 + 0.014
+    const w = rand() * 0.034 + 0.013
     const color = new T.Color(base > 0.78 ? (n % 3 ? '#5c7935' : '#b4b96c') : n % 2 ? '#a29872' : '#544b38')
-    for (let i = 0; i < 4; i++) {
-      const t = i / 3
-      const axis = base + splay * t
-      const y = start + t * length
+    for (let i = 0; i <= 7; i++) {
+      const t = i / 7
+      const axis = base + splay * t + 0.057 * sin(5 * t + 7 * a) * t
+      const y = start + t * length + 0.119 * t * sin(5 * t + 11 * a)
       for (const side of [-1, 1]) {
-        const v = side * w * (1 - t * 0.94) + feather * t * t
+        const v = side * w * (1 - t * 0.94) + feather * t * t + 0.064 * sin(t * 6) * cos(a * 9)
         vertices.push(width * (axis * sin(a) + v * cos(a)), width * y, width * (axis * cos(a) - v * sin(a)))
         uv.push(t, side * 0.5 + 0.5)
         colors.push(color.r, color.g, color.b)
@@ -176,4 +182,106 @@ export function fray(width: number) {
   geo.setIndex(indices)
   geo.computeVertexNormals()
   return geo
+}
+
+// Bend a single continuous carton across all six faces. Sampling folds in
+// object space (including at the UV cuts) keeps the corners watertight.
+export function carton(width: number, height: number, depth: number) {
+  const band = height < 0.5
+  const body = new T.BoxGeometry(width, height, depth, 58, 43, band ? 14 : 38)
+  const { position: p, uv, normal } = body.attributes
+  const half = new T.Vector3(width, height, depth).multiplyScalar(0.5)
+  const bevel = band ? 0.009 : 0.013
+  const edge = half.clone().subScalar(bevel)
+  const a = new T.Vector3(),
+    b = new T.Vector3(),
+    n = new T.Vector3()
+  const tints = new Float32Array(p.count * 3)
+  for (let i = 0; i < p.count; i++) {
+    a.fromBufferAttribute(p, i)
+    const x = a.x / half.x,
+      y = a.y / half.y,
+      z = a.z / half.z
+    b.set(
+      Math.sign(x) * Math.min(Math.abs(a.x), edge.x),
+      Math.sign(y) * Math.min(Math.abs(a.y), edge.y),
+      Math.sign(z) * Math.min(Math.abs(a.z), edge.z),
+    )
+    n.subVectors(a, b).normalize()
+    const crease = sin(9 * x + 2 * y + 0.47 * sin(12 * y) + 3 * z) * sin(31 * x - 13 * y + 21 * z)
+    const ends = Math.abs(y) ** 4,
+      corner = Math.abs(x) ** 3
+    const fold = exp(-19 * Math.abs(y - 0.63 * x - 0.22 + 0.026 * sin(6 * x)))
+    const pleat = sin(21 * y + 8 * x - 0.51 * sin(13 * x))
+    const wear = sin(44 * x - 6 * y + 11 * z + 4 * pleat) * sin(14 * y + 4 * x)
+    const shift = band
+      ? 0.00125 * crease +
+        0.0018 * fold +
+        0.0011 * wear * ends +
+        0.00142 * pleat * corner -
+        0.014 * exp(-20 * x * x)
+      : 0.0008 * crease + 0.0024 * fold + 0.0019 * wear * ends + 0.0016 * pleat * corner
+    b.addScaledVector(n, bevel + shift)
+    if (band) {
+      // Printed band is wrapped snugly over the row. Its outer corners curl
+      // inward, and the leading lip lifts where the central thread emerges.
+      b.z *= 1 - 0.16 * corner
+      b.y += 0.0018 * sin(9 * x + z * 2) * ends
+    } else {
+      b.y = Math.max(-half.y, b.y)
+    }
+    p.setXYZ(i, b.x, b.y, b.z)
+    const lighting = 0.99 + 0.08 * fold + 0.12 * pleat * corner + 0.067 * crease + 0.12 * wear * ends
+    tints[i * 3] = lighting
+    tints[i * 3 + 1] = lighting * 0.99
+    tints[i * 3 + 2] = lighting * 0.966
+    const u = uv.getX(i),
+      v = uv.getY(i)
+    // The title belongs to the broad faces, not to the narrow folded hem.
+    if (Math.abs(normal.getY(i)) > 0.5) uv.setXY(i, u, 0.014 + 0.059 * v)
+    else if (band && Math.abs(normal.getX(i)) > 0.5) uv.setXY(i, 0.01 + 0.17 * u, v)
+    else uv.setXY(i, u + 0.0014 * crease, v + 0.0018 * wear)
+  }
+  body.setAttribute('color', new T.BufferAttribute(tints, 3))
+  body.computeVertexNormals()
+  return body
+}
+
+// A lumpy, compressed paper patch at the entry point, with a dark occlusion
+// ring and smaller raised creases radiating away from the contact.
+export function socket(radius: number, height: number) {
+  const layers: Profile[] = [
+    [1, -1, 0.6, 0],
+    [1, 0.09, 0.75, 0.38],
+    [0.963, 0.21, 0.97, 0.56],
+    [0.83, 0.24, 0.92, 0.79],
+    [0.65, 0.28, 0.8, 0.9],
+    [0.51, 0.39, 0.69, 0.94],
+    [0.43, 0.57, 0.53, 0.76],
+    [0.36, 0.74, 0.46, 1],
+    [0.28, 0.97, 0.29, 0.76],
+    [0.17, 0.92, 0.12, 0.19],
+    [0, 0, 0.03, 0],
+  ]
+  const patch = new T.LatheGeometry(
+    layers.map(([r, y]) => new T.Vector2(radius * r, height * y)),
+    112,
+  )
+  const p = patch.attributes.position
+  const colors = new Float32Array(p.count * 3)
+  for (let i = 0; i < p.count; i++) {
+    const [r, h, t, g] = layers[i % layers.length]
+    const theta = (turn * Math.floor(i / layers.length)) / 112
+    const wave = sin(5 * theta) * 0.041 + cos(13 * theta) * 0.024 + 0.027 * sin(31 * theta + 4 * r)
+    const ridge = sin(8 * theta + 1.4 * r) * 0.34 + cos(23 * theta - 3 * r) * 0.28 + 0.17 * sin(37 * theta + 5 * r)
+    const diameter = r * radius * (1 + wave)
+    p.setXYZ(i, sin(theta) * diameter, height * (h + 0.52 * ridge * g), cos(theta) * diameter)
+    const value = t * (1 + 0.58 * ridge * g)
+    colors[i * 3] = value
+    colors[i * 3 + 1] = value * 0.93
+    colors[i * 3 + 2] = value * 0.88
+  }
+  patch.setAttribute('color', new T.BufferAttribute(colors, 3))
+  patch.computeVertexNormals()
+  return patch
 }

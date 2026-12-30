@@ -87,3 +87,6 @@ assert.ok(scene.children.some((mesh) => mesh.visible && mesh.count === 100))
 ash.clear()
 assert.ok(scene.children.every((mesh) => !mesh.visible))
 console.log('Camera, thermal contact, cooling, persistence and cleanup OK.')
+
+await import('./flight.mjs')
+await import('./thermal.mjs')

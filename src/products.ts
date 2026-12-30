@@ -1,8 +1,12 @@
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
-import { creaseLabel, rolledEdge, pressedCard, fray } from './products/paper'
+import { carton, creaseLabel, rolledEdge, pressedCard, fray, socket } from './products/paper'
+import { garland } from './products/garland'
+import { braid, cutEnd } from './products/weave'
 import type { Product } from './catalog'
 import { accent, wingPrint, wrapper } from './products/art'
+
+export { poseChain } from './products/garland'
 
 const pi = Math.PI
 const gold = '#e6ae4e'
@@ -82,94 +86,27 @@ class Prop {
   }
 
   box(y: number, height: number, width: number, depth: number, finish: Surface) {
+    if (this.detailed && typeof finish !== 'string') {
+      finish.vertexColors = true
+      return this.part(carton(width, height, depth), finish, 0, y + height / 2, 0)
+    }
     return this.part(new RoundedBoxGeometry(width, height, depth, 2, 0.016), finish, 0, y + height / 2, 0)
   }
 
   cord(points: Point[], width = 0.019) {
     const path = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)))
-    const pitch = path.getLength() / (width * 6.4)
-    const turns = this.detailed ? Math.min(384, Math.ceil(pitch * 81)) : 26
-    const cable = new THREE.TubeGeometry(path, turns, width, this.detailed ? 60 : 9)
     if (this.detailed) {
-      // Six helical ribs give the braided yarn a lobed silhouette at macro range.
-      const { position, normal, uv } = cable.attributes
-      const pt = new THREE.Vector3(),
-        out = new THREE.Vector3()
-      for (let i = 0; i < position.count; i++) {
-        const s = uv.getX(i),
-          t = uv.getY(i)
-        const a = 12 * pi * (t + s * pitch)
-        const b = 12 * pi * (t - s * pitch * 0.84)
-        const lay = 0.5 + 0.5 * Math.cos(a * 0.5) * Math.cos(b * 0.5)
-        const ridge = lay * Math.cos(a) + (1 - lay) * Math.cos(b)
-        const loft = 0.013 * Math.sin(16 * pi * t - s * 13) + 0.011 * Math.cos(8 * pi * t + s * 31)
-        const relief = width * (0.065 * ridge + 0.012 * Math.sin(42 * pi * t + 56 * s) + loft)
-        pt.fromBufferAttribute(position, i).addScaledVector(out.fromBufferAttribute(normal, i), relief)
-        position.setXYZ(i, pt.x, pt.y, pt.z)
-      }
-      cable.computeVertexNormals()
-    }
-    this.part(cable, this.detailed ? '#208054' : '#15ab66', 0, 0, 0)
-    if (this.detailed) {
-      // Loose paper fibres bow away from the jacket and end in frayed tips.
-      // UV.x keeps individual threads attached to the retreating cut line.
-      const positions: number[] = [],
-        uv: number[] = [],
-        indices: number[] = []
-      let seed = 68197
-      const rand = () => (seed = Math.imul(seed, 16807) >>> 0) / 4294967296
-      const n = new THREE.Vector3(),
-        b = new THREE.Vector3(),
-        pt = new THREE.Vector3()
-      for (let i = 0; i < Math.round(pitch * 53); i++) {
-        const s = rand(),
-          a = rand() * pi * 2,
-          length = ((0.57 + rand() * 1.8) * width) / path.getLength()
-        const height = 0.14 + rand() * 0.32,
-          tilt = rand() - 0.34,
-          span = 0.014 + 0.033 * rand()
-        for (let j = 0; j <= 6; j++) {
-          const t = j / 6,
-            u = Math.min(1, s + t * length)
-          const m = Math.min(turns - 1, Math.floor(u * turns)),
-            w = u * turns - m
-          n.lerpVectors(cable.normals[m], cable.normals[m + 1], w)
-          b.lerpVectors(cable.binormals[m], cable.binormals[m + 1], w)
-          const angle = a + tilt * t
-          for (const side of [-1, 1]) {
-            const theta = angle + side * span * (1 - 0.98 * t)
-            const radius = width * (0.945 + height * Math.sin(t * 2.35))
-            path
-              .getPointAt(u, pt)
-              .addScaledVector(n, -Math.cos(theta) * radius)
-              .addScaledVector(b, Math.sin(theta) * radius)
-            positions.push(...pt.toArray())
-            uv.push(u, theta / (pi * 2))
-          }
-          if (j > 0) {
-            const k = positions.length / 3 - 4
-            indices.push(k, k + 1, k + 3, k, k + 3, k + 2)
-          }
-        }
-      }
-      const fibres = new THREE.BufferGeometry()
-      fibres.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
-      fibres.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2))
-      fibres.setIndex(indices)
-      fibres.computeVertexNormals()
-      this.part(fibres, '#73bc72', 0, 0, 0).userData.threads = true
+      const { core, cloth } = braid(path, width)
+      this.part(core, '#24452c', 0, 0, 0)
+      const yarn = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.89 })
+      this.part(cloth, yarn, 0, 0, 0).userData.threads = true
+    } else {
+      this.part(new THREE.TubeGeometry(path, 26, width, 9), '#15ab66', 0, 0, 0)
     }
     const tip = path.getPoint(1)
-    const end = new THREE.SphereGeometry(width, this.detailed ? 36 : 10, this.detailed ? 20 : 8)
-    if (this.detailed) {
-      const p = end.attributes.position
-      for (let i = 0; i < p.count; i++) {
-        const bumps = 0.93 + 0.064 * Math.sin(p.getX(i) * 1917 + p.getY(i) * 1377 + p.getZ(i) * 1889)
-        p.setXYZ(i, bumps * p.getX(i), bumps * p.getY(i), bumps * p.getZ(i))
-      }
-      end.computeVertexNormals()
-    }
-    const surface = this.part(end, this.detailed ? '#463c29' : card, tip.x, tip.y, tip.z)
+    const end = this.detailed ? cutEnd(width) : new THREE.SphereGeometry(width, 10, 8)
+    const material = this.detailed ? new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.89 }) : card
+    const surface = this.part(end, material, tip.x, tip.y, tip.z)
     surface.userData.terminal = true
     if (this.detailed) {
       const tuft = new THREE.Mesh(
@@ -223,14 +160,14 @@ function cake(prop: Prop, print: Surface, count: number) {
   if (prop.detailed) {
     const p = rim.attributes.position
     for (let i = 0; i < p.count; i++) {
-      const a = i / 6
+      const a = (2 * pi * Math.floor(i / profile.length)) / 24
       const x = p.getX(i),
         z = p.getZ(i)
       p.setXYZ(
         i,
-        x * (1 + 0.012 * Math.sin(5.1 * a)),
-        p.getY(i) + 0.0018 * Math.cos(a * 1.3),
-        z * (1 + 0.01 * Math.sin(8.7 * a)),
+        x * (1 + 0.012 * Math.sin(19 * a)),
+        p.getY(i) + 0.0018 * Math.cos(a * 5),
+        z * (1 + 0.01 * Math.sin(13 * a)),
       )
     }
     rim.computeVertexNormals()
@@ -245,7 +182,8 @@ function cake(prop: Prop, print: Surface, count: number) {
   for (let i = 0; i < count; i++) {
     const x = ((i % columns) - (columns - 1) / 2) * stepX
     const z = (Math.floor(i / columns) - (rows - 1) / 2) * stepZ
-    rims.setMatrixAt(i, new THREE.Matrix4().makeTranslation(x, 0.962, z))
+    const pose = new THREE.Matrix4().makeRotationY(prop.detailed ? (i % 4) * pi * 0.5 : 0)
+    rims.setMatrixAt(i, pose.setPosition(x, 0.962, z))
   }
   rims.userData.ports = true
   rims.userData.finish = 0.34
@@ -285,6 +223,8 @@ function rocket(prop: Prop, print: Surface, wrap: string) {
 function fountain(prop: Prop, print: Surface, trim: string) {
   prop.tube(0, 0.082, 0.463, black, 0.441)
   prop.tube(0.032, 0.024, 0.469, trim)
+  // A scorched former stays under the printed wrap when it lifts off.
+  if (prop.detailed) prop.tube(0.065, 0.853, 0.401, '#7c5c49', 0.046, true).userData.support = true
   prop.tube(0.079, 0.816, 0.444, print, 0.055, true)
   prop.tube(0.891, 0.035, 0.058, gold, 0.052)
   prop.lip(0.926, 0.053, '#d99c57')
@@ -372,6 +312,11 @@ function chain(prop: Prop, product: Product, print: Surface) {
   const count = product.shots
   const step = 0.78 / Math.ceil(count / 2)
   const r = Math.min(0.047, step * 0.41)
+  if (prop.detailed) {
+    garland(prop.group, r, step, count, product.wrap)
+    prop.box(0.615, 0.27, 0.469, 0.109, print)
+    return
+  }
   const sticks = new THREE.InstancedMesh(
     new THREE.CylinderGeometry(r, r, 0.258, 18),
     prop.surface(product.wrap),
@@ -458,18 +403,18 @@ function cylinder(prop: Prop, print: Surface, slender: boolean) {
   const radius = slender ? 0.102 : 0.213
   const top = slender ? 0.863 : 0.786
   prop.tube(0, 0.052, radius, black)
+  if (prop.detailed)
+    prop.tube(0.029, top - 0.009, radius * 0.92, '#785347', radius * 0.92, true).userData.support = true
   prop.tube(0.048, top - 0.049, radius, print, radius, true)
   prop.tube(top - 0.012, 0.03, radius * (prop.detailed ? 1.003 : 1.008), gold)
   prop.tube(top + 0.018, prop.detailed ? 0.002 : 0.01, radius * 0.89, card)
   prop.lip(top + 0.021, radius * 1.019, '#cd9956')
   prop.card(top + 0.026, radius, '#be966a')
   prop.lip(radius * 0.054, radius * 1.01, '#4e3e39', true)
-  prop.tube(
-    top + (prop.detailed ? 0.023 : 0.027),
-    0.009,
-    radius * (prop.detailed ? 0.32 : 0.36),
-    black,
-  ).userData.finish = 0.39
+  if (prop.detailed) {
+    const adhesive = new THREE.MeshStandardMaterial({ color: '#3b3028', roughness: 0.83, vertexColors: true })
+    prop.part(socket(radius * 0.32, 0.009), adhesive, 0, top + 0.028, 0).userData.finish = 0.39
+  } else prop.tube(top + 0.027, 0.009, radius * 0.36, black)
   prop.cord(
     [
       [0, top + 0.032, 0],

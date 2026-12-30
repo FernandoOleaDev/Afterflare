@@ -1187,3 +1187,54 @@ body.clean #stick {
     top: 105px;
   }
 }
+
+#instruments {
+  position: absolute;
+  top: clamp(74px, 10vh, 110px);
+  left: clamp(18px, 3.2vw, 72px);
+  width: 228px;
+  padding: 14px 16px;
+  border-radius: 17px;
+  background: #0f121ddc;
+  pointer-events: none;
+  font-variant-numeric: tabular-nums;
+}
+#instruments h3 {
+  font-weight: 650;
+  font-size: 13px;
+  color: #ffe1ad;
+}
+#instruments time {
+  float: right;
+  font-size: 12px;
+  color: #c5c6ce;
+}
+#instruments strong {
+  font-size: 23px;
+}
+#instruments small {
+  float: right;
+  line-height: 32px;
+  color: #ffbd48;
+  font-size: 11px;
+}
+#instruments span {
+  font-size: 11px;
+  color: #dadbe3;
+}
+#instruments svg {
+  display: block;
+  width: 100%;
+  margin: 7px 0;
+  background: repeating-linear-gradient(#ffffff1f 0 1px, transparent 1px 14px);
+}
+body.clean #instruments {
+  display: none;
+}
+@media (max-width: 700px) {
+  #instruments {
+    transform-origin: top left;
+    transform: scale(0.78);
+    top: 94px;
+  }
+}

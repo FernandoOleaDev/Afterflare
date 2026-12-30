@@ -2,6 +2,7 @@ import '@fontsource/barlow-condensed/latin-800-italic.css'
 import '@fontsource-variable/manrope'
 import './style.css'
 import {
+  ChartLine,
   Pause,
   Play,
   StepForward,
@@ -33,7 +34,9 @@ import {
   X,
   Square,
 } from 'lucide'
-import { catalog, families, familyName, type Kind } from './catalog'
+import { installEditor } from './editor'
+import { renderProductIcon } from './products'
+import { catalog as products, families, familyName, type Kind } from './catalog'
 import { assetURL } from './assets'
 import { capture } from './record'
 import type { View } from './camera'
@@ -145,7 +148,10 @@ demoButton.onclick = () => {
 }
 
 const speed = get<HTMLInputElement>('#velocity')
-const n = catalog.length
+// Keep a live workshop slot without modifying the source catalogue.
+const catalog = products.slice()
+let n = catalog.length
+let designImage = ''
 let keyboard = false
 let selected = 0,
   start = 0,
@@ -155,6 +161,7 @@ let selected = 0,
 let game: Awaited<ReturnType<typeof simulator>> | undefined
 createIcons({
   icons: {
+    ChartLine,
     Pause,
     Play,
     StepForward,
@@ -225,7 +232,7 @@ rate.onclick = () => {
   playback(paused)
 }
 const wrap = (idx: number) => (idx + n) % n
-const img = (i: number) => assetURL('icons/' + catalog[i].id + '.png')
+const img = (i: number) => (i === products.length ? designImage : assetURL('icons/' + catalog[i].id + '.png'))
 
 function card(i: number, shortcut = 0) {
   const b = document.createElement('button')
@@ -233,13 +240,19 @@ function card(i: number, shortcut = 0) {
   b.className = 'card'
   b.dataset.id = catalog[i].id
   b.title = catalog[i].name + ' · ' + familyName(catalog[i])
-  b.innerHTML =
-    (shortcut ? '<small aria-hidden="true">' + shortcut + '</small>' : '') +
-    '<img alt="" draggable="false" src="' +
-    img(i) +
-    '"><span>' +
-    catalog[i].name +
-    '</span>'
+  if (shortcut) {
+    const number = document.createElement('small')
+    number.setAttribute('aria-hidden', 'true')
+    number.textContent = String(shortcut)
+    b.append(number)
+  }
+  const image = document.createElement('img')
+  image.alt = ''
+  image.draggable = false
+  image.src = img(i)
+  const name = document.createElement('span')
+  name.textContent = catalog[i].name
+  b.append(image, name)
   press(b, i === selected)
   b.onclick = () => {
     if (library.open) library.close()
@@ -500,7 +513,7 @@ document.addEventListener('pointerdown', () => {
 })
 window.onkeydown = (e) => {
   if (e.code === 'Tab') keyboard = true
-  if (library.open || info.open || e.ctrlKey || e.metaKey || e.altKey) return
+  if (document.querySelector('dialog[open]') || e.ctrlKey || e.metaKey || e.altKey) return
   if (e.key === 'Escape') {
     if (document.body.classList.contains('clean')) document.body.classList.remove('clean')
     else if (!cameras.hidden) cameraMenu(false)
@@ -518,6 +531,7 @@ window.onkeydown = (e) => {
   else if (e.code === 'KeyL') change(view === 'ignite' ? 'home' : 'ignite')
   else if (e.code === 'KeyT') change('follow')
   else if (e.code === 'KeyO') change('orbit')
+  else if (e.code === 'KeyJ') button('#instrument-switch').click()
   else if (e.code === 'KeyP') pause.click()
   else if (e.code === 'KeyV') rate.click()
   else if (e.code === 'Period') playback(true, true)
@@ -534,6 +548,21 @@ window.onkeydown = (e) => {
   else if (e.key === 'f' && document.fullscreenEnabled) void fullscreen()
   else if (/^[1-8]$/.test(e.key) && Number(e.key) <= count) select(start + Number(e.key) - 1)
 }
+installEditor((p) => {
+  const slot = products.length
+  catalog[slot] = p
+  n = catalog.length
+  try {
+    designImage = renderProductIcon(p, 240)
+  } catch {
+    designImage = assetURL('icons/color-show.png')
+  }
+  start = slot
+  drawRack()
+  select(slot)
+  if (view !== 'home') change('home')
+  message('Diseño listo · Espacio para lanzar')
+})
 fitRack()
 select(0)
 window.addEventListener('resize', fitRack)

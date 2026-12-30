@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
 type Point = [number, number, number]
 type UV = [number, number, number, number]
@@ -10,7 +11,7 @@ const tau = Math.PI * 2
 // Bake the contact shadows of projecting details into four rows of a
 // single-channel lightmap. The sun and street lights remain fully dynamic.
 const density = 36
-const rowHeight = 336
+const rowHeight = 444
 const pitch = 2048
 const rows = 4
 class Occlusion {
@@ -214,13 +215,60 @@ function panes(random: () => number) {
     p.fillRect(43, 133, 67, 84)
     p.fillStyle = '#ffc98750'
     p.fillRect(47, 137, 59, 76)
+    if (n === 0) {
+      // A hanging pendant, shelf and plant silhouettes behind the sheers.
+      const lampX = 84
+      p.fillStyle = '#231d18bb'
+      p.fillRect(lampX - 2, 0, 4, 91)
+      p.beginPath()
+      p.ellipse(lampX, 130, 49, 46, 0, Math.PI, Math.PI * 2)
+      p.fill()
+      p.fillStyle = '#fff7e2'
+      p.beginPath()
+      p.ellipse(lampX, 131, 43, 9, 0, 0, Math.PI * 2)
+      p.fill()
+      const x = 192
+      p.fillStyle = '#4337299b'
+      p.fillRect(x - 25, 372, 51, 55)
+      for (let j = 0; j < 7; j++) {
+        p.beginPath()
+        p.ellipse(x + Math.sin(j) * 25, 343 + 19 * Math.cos(j), 9, 45, Math.sin(j) * 0.85, 0, Math.PI * 2)
+        p.fill()
+      }
+      p.fillRect(0, 421, 256, 11)
+    } else if (n === 6) {
+      // A softly backlit café counter with bottles and staggered shelves.
+      p.fillStyle = '#23170f66'
+      p.fillRect(0, 346, 256, 169)
+      for (let shelf = 0; shelf < 2; shelf++) {
+        const y = 188 + 158 * shelf
+        p.fillStyle = '#352419b3'
+        p.fillRect(0, y, 256, 10)
+        for (let i = 0; i < 8; i++) {
+          const x = 23 + i * 29,
+            h = 31 + 18 * Math.sin(i * 52 + shelf)
+          p.fillStyle = i % 2 ? '#38331aa3' : '#4e231680'
+          p.fillRect(x - 9, y - h, 18, h)
+          p.fillRect(x - 4, y - h - 23, 8, 24)
+          p.fillStyle = '#d3b67780'
+          p.fillRect(x - 7, y - h * 0.81, 13, h * 0.5)
+        }
+      }
+    }
     for (let x = 0; x < 256; x++) {
       const loose = n % 3 !== 1
-      const density = loose && x > 64 && x < 192 ? 0.115 : 0.42
+      const density = n % 3 === 0 ? 0.032 : loose && x > 64 && x < 192 ? 0.115 : 0.42
       const lum = Math.cos(x * 0.235) + 0.25 * Math.sin(0.53 * x) + Math.sin(0.113 * x)
       p.fillStyle = lum > 0 ? '#fffbdc' : '#3e2e22'
       p.globalAlpha = Math.min(0.74, Math.abs(lum) * density)
-      p.fillRect(x, 0, 1, 512)
+      if (n === 2 || n === 4) {
+        p.beginPath()
+        p.moveTo(x, 0)
+        p.quadraticCurveTo(x + (x < 128 ? -31 : 31), 317, x, 512)
+        p.strokeStyle = p.fillStyle
+        p.lineWidth = 1.3
+        p.stroke()
+      } else p.fillRect(x, 0, 1, 512)
     }
     p.globalAlpha = 1
     if (n % 2) {
@@ -288,12 +336,22 @@ function ceramic() {
   for (let i = 0; i < 8; i++) {
     const x = (i % 2) * 512,
       y = 512 + Math.floor(i / 2) * 128
-    p.fillStyle = ['#24382d', '#6d3025', '#233c53', '#74573b'][i % 4]
+    p.fillStyle = i >= 6 ? '#ebdfce' : ['#24382d', '#6d3025', '#233c53', '#74573b'][i % 4]
     p.fillRect(x, y, 512, 128)
-    p.strokeStyle = '#e3c484'
+    p.strokeStyle = i >= 6 ? '#103a5b' : '#e3c484'
     p.lineWidth = 2
     p.strokeRect(x + 10, y + 10, 492, 108)
-    p.fillStyle = '#ffefd2'
+    if (i >= 6) {
+      p.lineWidth = 7
+      p.strokeRect(x + 5, y + 5, 502, 118)
+      p.lineWidth = 2
+      p.strokeRect(x + 17, y + 17, 478, 94)
+      for (let j = 1; j < 4; j++) {
+        p.fillStyle = '#41414152'
+        p.fillRect(x + j * 128 - 1, y, 2, 128)
+      }
+    }
+    p.fillStyle = i >= 6 ? '#113958' : '#ffefd2'
     p.font = i < 6 ? 'bold 42px Georgia, serif' : 'bold 43px Georgia, serif'
     p.fillText(shops[i] ?? (i === 6 ? 'CALLE DEL SOL' : 'CALLE DEL OLIVO'), x + 256, y + 80, 446)
   }
@@ -327,18 +385,75 @@ export function makeVillage(scene: T.Scene, plaster: T.Texture, stone: T.Texture
   const contacts = new Occlusion()
   wallMat.aoMap = baseMat.aoMap = contacts.map
   wallMat.shadowSide = tileMat.shadowSide = T.DoubleSide
+  // Rain-darkened limewash and uneven mineral deposits. Map in world
+  // coordinates so seams between the panels don't stop vertical streaks.
+  for (const mat of [wallMat, baseMat]) {
+    mat.onBeforeCompile = (shader) => {
+      shader.uniforms.weather = { value: plaster }
+      shader.fragmentShader =
+        'uniform sampler2D weather;\n' +
+        shader.fragmentShader.replace(
+          '#include <map_fragment>',
+          `
+        #include <map_fragment>
+        vec3 place=cameraPosition-(vec4(vViewPosition,0.)*viewMatrix).xyz;
+        vec2 st=vec2(place.z+place.x,place.y);
+        float grime=texture2D(weather,st*vec2(.13,.061)).g;
+        float wash=texture2D(weather,st*vec2(1.47,.087)).g;
+        float base=1.-smoothstep(.21,.98+grime,place.y+wash*.38);
+        float mineral=smoothstep(.03,.61,grime*.72+wash*.28);
+        diffuseColor.rgb*=mix(vec3(.58,.52,.45),vec3(1.09,1.08,1.06),mineral);
+        diffuseColor.rgb*=1.-base*(.68-.45*wash);
+      `,
+        )
+    }
+  }
   const trimMat = standard(plaster, 0.004)
   const timberMat = standard(oak(random), 0.003, 0.66)
   const metalMat = standard(undefined, 0, 0.43)
   metalMat.metalness = 0.29
   const porcelainMat = standard(ceramic(), 0, 0.52)
   const glass = standard(windowMap, 0, 0.28)
-  glass.color.setHex(0x394659)
+  glass.userData.window = true
+  glass.color.setHex(0x2d3946)
   glass.emissiveMap = windowMap
   const warm = glass.clone()
   warm.emissive.setHex(0xffa245)
   const neutral = glass.clone()
-  neutral.emissive.setHex(0xffcc92)
+  neutral.emissive.setHex(0xffe6cb)
+  for (const mat of [warm, neutral]) {
+    mat.onBeforeCompile = (shader) => {
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <emissivemap_fragment>',
+        `
+        vec3 room=cameraPosition-(vec4(vViewPosition,0.)*viewMatrix).xyz;
+        vec2 grid=vec2(4.,2.);
+        vec2 pane=floor(vEmissiveMapUv*grid);
+        vec2 coords=vEmissiveMapUv;
+        float falloff=1.;
+        // In the open shop windows intersect the viewing ray with the
+        // inside of a shallow room. Curtains stay anchored to the glass.
+        if((pane.x==0. && pane.y==1.)||(pane.x==2. && pane.y==0.)){
+          vec2 entry=fract(coords*grid)-.5;
+          vec3 travel=room-cameraPosition;
+          vec2 ray=travel.zy*vec2(sign(room.x)*.66,.46)/max(.001,abs(travel.x));
+          vec2 bounds=vec2(.86,.64);
+          vec2 hit=(bounds-sign(ray)*entry)/max(abs(ray),vec2(.0001));
+          float t=min(.79,min(hit.x,hit.y));
+          vec2 plane=(entry+t*ray)/bounds;
+          // Shade the jambs and ceiling separately to avoid stretching the
+          // rear plane across the side walls at grazing angles.
+          falloff=.29+.71*smoothstep(.72,1.,t/.79);
+          coords=(pane+.5+.478*plane)/grid;
+        }
+        totalEmissiveRadiance*=texture2D(emissiveMap,coords).rgb*falloff;
+        float variation=fract(dot(pane,vec2(.618,.23))+step(3.69,room.y)*.27);
+        totalEmissiveRadiance*=mix(vec3(.31,.36,.33),vec3(1.34,1.18,.98),variation);
+        if(pane.x==3. && pane.y<1.)totalEmissiveRadiance*=vec3(.39,.66,1.23);
+      `,
+      )
+    }
+  }
   const reveals = standard()
   reveals.emissive.setHex(0xff9a41)
   const leaves = standard()
@@ -347,6 +462,12 @@ export function makeVillage(scene: T.Scene, plaster: T.Texture, stone: T.Texture
   const village = new T.Group()
   village.name = 'Barrio del Olivo'
   scene.add(village)
+  const drops = new Map<number, T.Vector3>()
+  const spans = [
+    [7, 17],
+    [10, 14],
+    [3, 21],
+  ]
   const offwhite = '#f6ead7',
     iron = '#2d2b2a',
     black = '#181719',
@@ -388,19 +509,21 @@ export function makeVillage(scene: T.Scene, plaster: T.Texture, stone: T.Texture
           w = right - left,
           mid = (left + right) * 0.5
         const z = -random() * 0.34
-        const h = 6.9 + random() * 1.05 + (number % 7 === 1 ? 0.58 : 0)
+        const attic = [1, 4, 8, 12, 16, 19, 23].includes(number)
+        const lower = 6.64 + random() * 1.34 + (number % 7 === 1 ? 0.4 : 0)
+        const h = lower + (attic ? 2.16 + 0.33 * Math.sin(number) : 0)
         const depth = 8 + random() * 2.9
         const ridge = h + 1.25 + random() * 0.61
         const col = choice([
           '#f8f2e6',
-          '#e2c29e',
+          '#b77850',
           '#f2dcbc',
           '#fbf4df',
-          '#eee2cc',
+          '#e3b985',
           '#f6eddb',
           '#f8e4c8',
           '#f1e7d6',
-          '#e2c49a',
+          '#bb8d71',
         ])
         const stoneTone = choice(['#e4d7bd', '#aea498', '#c09a74', '#ebe3d5', '#c6bdab'])
         const jamb = choice([offwhite, '#c7ac82', '#ddd1be', '#b8a78d'])
@@ -554,6 +677,49 @@ export function makeVillage(scene: T.Scene, plaster: T.Texture, stone: T.Texture
         const down = left + 0.13
         bars.tube(down, 0, z + 0.087, 0.054, h - 0.11, '#63544a', 9)
         for (let y = 0.4; y < h - 0.25; y += 1.75) bars.tube(down, y, z + 0.087, 0.065, 0.044, iron)
+        // Old porcelain stand-offs sit below the roofline. Store the end
+        // points in world coordinates after applying each block's rotation.
+        if (spans.some((pair) => pair.includes(number))) {
+          const x = left + 0.37,
+            y = lower - 0.466
+          bars.block(x, y - 0.082, z + 0.316, 0.061, 0.084, 0.331, iron, true)
+          for (const d of [0.146, 0.284]) {
+            bars.tube(x, y, z + d, 0.027, 0.093, offwhite)
+            bars.tube(x, y + 0.045, z + d, 0.047, 0.029, offwhite)
+          }
+          drops.set(number, group.localToWorld(new T.Vector3(x, y + 0.082, z + 0.284)))
+        }
+        // A couple of shops have cast iron sign brackets perpendicular to
+        // the wall. Their ceramic lettering is readable from either side.
+        if (shop) {
+          const x = left + 0.432
+          const a = z + 0.14,
+            b = z + 1.23,
+            y = belt - 0.99
+          bars.block(x, y + 0.472, b + 0.093, 0.053, 0.041, b - z + 0.12, iron, true)
+          bars.block(x, y + 0.153, z + 0.043, 0.097, 0.46, 0.072, iron, true)
+          for (const v of [a + 0.131, b - 0.131]) {
+            bars.tube(x, y + 0.31, v, 0.015, 0.183, iron, 6)
+            bars.tube(x, y + 0.33, v, 0.023, 0.052, brass, 8)
+          }
+          bars.block(x, y - 0.019, b + 0.026, 0.085, 0.346, b - a + 0.052, iron, true)
+          const art = atlas(8 + Math.floor(number / 4), 2, 8)
+          for (const sign of [-1, 1]) {
+            const u = x + sign * 0.044,
+              m = sign > 0 ? b : a,
+              n = sign > 0 ? a : b
+            signs.quad([u, y, m], [u, y, n], [u, y + 0.31, n], [u, y + 0.31, m], '#fff', art)
+          }
+          bars.block(x, y - 0.012, b + 0.027, 0.09, 0.014, b - a + 0.054, brass, true)
+        }
+        // Aged ceramic plaques are offset from the corner downpipes.
+        if ([0, 5, 8, 11, 12, 16, 19, 23].includes(number)) {
+          const y = belt + 0.063
+          const x = left + 0.303
+          trim.block(x + 0.694, y - 0.022, z + 0.062, 1.434, 0.373, 0.07, shade(offwhite, 0.68))
+          signs.face(x, y, z + 0.064, 1.388, 0.328, '#fff', atlas(15, 2, 8))
+          shadow(x, y - 0.008, 1.393, 0.34, 0.087, 0.58)
+        }
         // Surface-mounted conduits and junction boxes on the older houses.
         if (!shop && number % 3 !== 1) {
           const y = belt - 0.258,
@@ -576,6 +742,54 @@ export function makeVillage(scene: T.Scene, plaster: T.Texture, stone: T.Texture
             )
           }
         }
+        // Some houses gained an attic conversion. Its narrower lights sit
+        // behind a second cornice and a thicker, deeply recessed stucco wall.
+        if (attic) {
+          const y = lower - 0.61
+          const c = shade(col, 0.94)
+          trim.block(mid, y + 0.22, z + 0.182, w, 0.127, 0.21, trimTone)
+          shadow(left, y + 0.205, w, 0.147, 0.326, 0.56)
+          for (let i = 0; i < bays; i++) {
+            const start = left + gap * i,
+              x = start + gap * 0.5
+            const width = number % 2 ? 0.861 : 1.168
+            const l = x - width / 2,
+              r = x + width / 2
+            const sill = y + 0.628,
+              head = h - 0.958
+            wall.face(start, y, z, gap, 0.628, c)
+            wall.face(start, sill, z, l - start, head - sill, c)
+            wall.face(r, sill, z, start + gap - r, head - sill, c)
+            wall.face(start, head, z, gap, h - 0.61 - head, c)
+            const inset = z - 0.171
+            const frame = number % 3 ? timber : shade(trimTone, 0.61)
+            const pane = (i + number) % 4 === 0 ? pearl : dark
+            pane.face(l, sill, inset, width, head - sill, '#dcdadd', atlas((i + number) % 8, 4, 2))
+            for (const xx of [l, r]) {
+              trim.block(xx, sill, z + 0.034, 0.078, head - sill, 0.235, jamb)
+              wood.block(xx, sill, inset + 0.072, 0.097, head - sill, 0.076, frame)
+            }
+            wood.block(x, sill, inset + 0.061, 0.063, head - sill, 0.064, frame)
+            for (const yy of [sill, head - 0.063]) {
+              wood.block(x, yy, inset + 0.06, width, 0.066, 0.071, frame)
+              trim.block(x, yy - 0.026, z + 0.115, width + 0.19, 0.088, 0.294, trimTone)
+            }
+            if ((number + i) % 3 === 1) {
+              const rows = ((number * 7 + i) % 9) + 4
+              for (let j = 0; j < rows; j++)
+                wood.block(
+                  x,
+                  head - 0.058 - j * 0.058,
+                  z - 0.046,
+                  width - 0.066,
+                  0.053,
+                  0.041,
+                  shade(frame, 0.97 - 0.017 * j),
+                )
+            }
+            shadow(l - 0.097, sill - 0.022, width + 0.194, 0.081, 0.22, 0.52)
+          }
+        }
         // Distinct openings with deep shadowed reveals and rebated woodwork.
         for (let bay = 0; bay < bays; bay++) {
           const x0 = left + gap * bay,
@@ -587,7 +801,7 @@ export function makeVillage(scene: T.Scene, plaster: T.Texture, stone: T.Texture
             const blind = !door && !storefront && !balcony && shutters && random() > 0.27
             const fl = upper ? belt : 0
             const foot = fl + (door ? 0.025 : storefront ? 0.33 : balcony ? 0.04 : upper ? 0.714 : 0.925)
-            const head = upper ? h - 0.952 : belt - 0.537
+            const head = upper ? lower - 0.952 : belt - 0.537
             const bw = Math.min(
               gap * (blind ? 0.44 : 0.65),
               door ? 1.37 : storefront ? 1.97 : balcony ? 1.18 : 1.04 + random() * 0.11,
@@ -597,7 +811,7 @@ export function makeVillage(scene: T.Scene, plaster: T.Texture, stone: T.Texture
               r = cx + bw * 0.5,
               inset = z - 0.193
             const trimW = door ? 0.145 : 0.09
-            const top = upper ? h - 0.61 : belt
+            const top = upper ? lower - 0.61 : belt
             panel(x0, fl, l - x0, top)
             panel(r, fl, x0 + gap - r, top)
             panel(l, fl, bw, foot)
@@ -644,8 +858,9 @@ export function makeVillage(scene: T.Scene, plaster: T.Texture, stone: T.Texture
               trimTone,
             )
             if (door) {
-              const value = number + 1
-              signs.face(r + 0.214, 1.79, z + 0.023, 0.22, 0.22, '#fff', atlas(value - 1, 8, 8))
+              const value = side > 0 ? 2 * (number - 11) : 2 * (11 - number) + 1
+              trim.block(r + 0.317, 1.774, z + 0.024, 0.268, 0.268, 0.04, offwhite)
+              signs.face(r + 0.197, 1.788, z + 0.026, 0.24, 0.24, '#fff', atlas(value - 1, 8, 8))
               trim.block(r + 0.265, 1.365, z + 0.03, 0.091, 0.14, 0.045, iron)
               bars.block(r + 0.265, 1.399, z + 0.047, 0.054, 0.047, 0.03, brass)
               if (number === 3 || number === 20) {
@@ -727,8 +942,11 @@ export function makeVillage(scene: T.Scene, plaster: T.Texture, stone: T.Texture
                 ? choice(['#ffeed9', '#fff6ec', '#f2c07f', '#e0c49d'])
                 : choice(['#aebaca', '#b2cded', '#8799a6'])
               const frame = storefront ? choice([iron, timber]) : timber
-              const recess = lit ? ((number + bay + (upper ? 1 : 0)) % 3 === 0 ? pearl : light) : dark
-              recess.face(l, foot, inset, bw, bh, glassTint, atlas(Math.floor(random() * 8), 4, 2))
+              const warmRoom = (number + bay + (upper ? 1 : 0)) % 3 !== 0
+              const recess = lit ? (warmRoom ? light : pearl) : dark
+              const fabric = Math.floor(random() * 8)
+              const panel = storefront ? [0, 6, 2][(number + bay) % 3] : fabric
+              recess.face(l, foot, inset, bw, bh, glassTint, atlas(panel, 4, 2))
               for (const x of [l + 0.035, r - 0.035, cx])
                 wood.block(x, foot, inset + 0.084, 0.071, bh, 0.097, frame)
               for (const y of [foot, head - 0.087, foot + bh * 0.7])
@@ -956,10 +1174,70 @@ export function makeVillage(scene: T.Scene, plaster: T.Texture, stone: T.Texture
       leaf.finish(group, 'Geranios', leaves)
     }
   }
+  const wires: T.BufferGeometry[] = []
+  for (const [a, b] of spans) {
+    const from = drops.get(a)!,
+      to = drops.get(b)!
+    for (let i = 0; i < 2; i++) {
+      const lo = from.clone().add(new T.Vector3(-i * 0.138, 0, 0))
+      const hi = to.clone().add(new T.Vector3(i * 0.138, 0, 0))
+      const middle = lo.clone().lerp(hi, 0.5)
+      middle.y -= i === 0 ? 1.39 : 1.75
+      const line = new T.QuadraticBezierCurve3(lo, middle, hi)
+      const gauge = i === 0 ? 0.012 : 0.007
+      const cable = new T.TubeGeometry(line, 30, gauge, 8)
+      cable.setAttribute(
+        'gauge',
+        new T.BufferAttribute(new Float32Array(cable.attributes.position.count).fill(gauge), 1),
+      )
+      wires.push(cable)
+    }
+  }
+  // Thin cylinders can fall between pixels. Expand only subpixel wires
+  // in the colour pass and compensate with fractional surface coverage.
+  const jacket = new T.MeshStandardMaterial({
+    color: 0x282728,
+    roughness: 0.7,
+    transparent: true,
+    depthWrite: false,
+  })
+  const viewport = new T.Uniform(new T.Vector4())
+  jacket.onBeforeCompile = (shader) => {
+    shader.uniforms.windowSize = viewport
+    shader.vertexShader =
+      'uniform vec4 windowSize; attribute float gauge; varying float wireAlpha;\n' +
+      shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        `
+        #include <begin_vertex>
+        float depthW=(projectionMatrix*modelViewMatrix*vec4(position,1.)).w;
+        float widthWorld=max(gauge,1.98*depthW/(projectionMatrix[1][1]*windowSize.w));
+        transformed+=normal*(widthWorld-gauge);
+        wireAlpha=gauge/widthWorld;
+      `,
+      )
+    shader.fragmentShader =
+      'varying float wireAlpha;\n' +
+      shader.fragmentShader.replace(
+        '#include <opaque_fragment>',
+        `
+        float facing=max(0.,dot(normal,normalize(vViewPosition)));
+        diffuseColor.a*=min(1.,wireAlpha*(.28+1.01*facing*facing));
+        #include <opaque_fragment>
+      `,
+      )
+  }
+  const lines = new T.Mesh(mergeGeometries(wires), jacket)
+  lines.onBeforeRender = (renderer) => {
+    renderer.getCurrentViewport(viewport.value)
+  }
+  lines.name = 'Cables de acometida'
+  lines.castShadow = true
+  village.add(lines)
   const update = (day: number) => {
     const evening = (1 - day) ** 2
-    warm.emissiveIntensity = 0.017 + 1.52 * evening
-    neutral.emissiveIntensity = 0.015 + 0.93 * evening
+    warm.emissiveIntensity = 0.012 + 1.21 * evening
+    neutral.emissiveIntensity = 0.011 + 0.74 * evening
     reveals.emissiveIntensity = 0.126 * evening
   }
   update(0)

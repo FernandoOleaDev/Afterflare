@@ -1,7 +1,9 @@
-import { Plume } from './fluid/volume'
+import { software } from './world/device'
+import { Instruments } from './instruments'
+import { Smoke } from './fluid/volume'
 import * as T from 'three'
 import { Fireworks } from './fx'
-import { createProduct, disposeProduct, shotPorts } from './products'
+import { createProduct, disposeProduct, shotPorts, poseChain } from './products'
 import { isAerial, type Product, type Kind } from './catalog'
 import { StreetAudio } from './audio'
 import { makeStreet } from './street'
@@ -34,8 +36,10 @@ export async function simulator(
   viewChanged: (view: View) => void,
   meter: (heat: number) => void,
 ) {
+  const telemetry = new Instruments()
   const scene = new T.Scene()
   const renderer = new T.WebGLRenderer({ canvas, powerPreference: 'high-performance' })
+  let slow = software(renderer)
   const rig = new CameraRig((view) => {
     if (preview && !paused && view !== 'home') stop()
     viewChanged(view)
@@ -44,16 +48,17 @@ export async function simulator(
   const street = await makeStreet(scene, renderer)
   const audio = new StreetAudio()
   audio.setListener(camera)
-  const glow = new T.PointLight(0xffbd44, 0, 20)
-  const volume = renderer.extensions.has('EXT_color_buffer_float') ? new Plume(renderer) : undefined
-  const render = lens(renderer, scene, camera, glow, volume)
+  const glow = new T.PointLight(0xffbd44, 0, 120)
+  let volume = renderer.extensions.has('EXT_color_buffer_float') ? new Smoke(renderer) : undefined
+  let render = lens(renderer, scene, camera, glow, volume, street.sun)
   const ash = new Ash(
     scene,
     (at, level) => audio.play('paper', at, level * 0.48),
     (at, energy) => fireworks.wisp(at, energy),
   )
   const flame = new Flame(scene)
-  const ignition = new Ignition(audio, camera, meter)
+  const paperFlame = new Flame(scene)
+  const ignition = new Ignition(audio, camera, meter, (h, dt) => material.touch(h, dt))
   scene.add(glow)
   let preview = true,
     placed = false,
@@ -74,12 +79,11 @@ export async function simulator(
     fuse = 0,
     fromHand = false,
     flightClock = -1,
-    fuseTime = 1.02,
     ashBank = 0,
     tail = 0,
     recording = false
   let prop = createProduct(product)
-  let char = makeCombustion(prop, product.kind, product.shots)
+  let material = makeCombustion(prop, product.kind, product.shots)
   const model = new T.Group()
   model.rotation.order = 'YXZ'
   model.add(prop)
@@ -99,7 +103,7 @@ export async function simulator(
       shake = Math.max(shake, level * (event === 'bang' ? 0.006 : 0.002))
       const ground = event === 'bang',
         chain = product.kind === 'chain'
-      if (ground) ash.mark(at, chain ? 0.157 : 0.48 * level)
+      if (ground && at.y < 0.24) ash.mark(at, chain ? 0.157 : 0.48 * level)
       ash.emit(
         at,
         ground ? (chain ? 12 : 146) : product.kind === 'rocket' ? 95 : 12,
@@ -111,6 +115,12 @@ export async function simulator(
     audio.play(event, at, level)
   })
 
+  fireworks.onPort = (index) => material.port(index)
+  fireworks.rodFront = (pin) => material.rods[pin + 2]?.position ?? 0
+  const peel = (at: T.Vector3, heat: number, amount: number) => {
+    ash.emit(at, amount, product.wrap, 0.047 + 0.067 * Math.min(1, heat), heat)
+    if (heat > 0.31) fireworks.wisp(at, Math.min(1, heat * 0.76))
+  }
   volume?.prepare()
   fireworks.volume = volume
   function resize() {
@@ -118,7 +128,7 @@ export async function simulator(
       h = canvas.clientHeight
     camera.aspect = w / h
     // Keep an entire crown inside narrow screens and limit the cost on HiDPI.
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2, Math.sqrt(3850000 / (w * h))))
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2, Math.sqrt((slow ? 145000 : 3850000) / (w * h))))
     renderer.setSize(w, h, false)
     dirty = true
   }
@@ -133,7 +143,9 @@ export async function simulator(
     if (kind === 'cracker') model.rotation.z = -Math.PI * 0.5
     if (kind === 'spinner' || kind === 'chain') model.rotation.x = -Math.PI * 0.5
     model.position.set(0, 0, 0)
-    char(0, 0, clock)
+    telemetry.reset()
+    material.reset()
+    if (kind === 'chain') poseChain(prop, [])
     const bounds = new T.Box3().setFromObject(model, true)
     const center = bounds.getCenter(new T.Vector3())
     model.position.set(x - center.x, -bounds.min.y, anchor.z - center.z)
@@ -167,6 +179,7 @@ export async function simulator(
     volume?.clear()
     ash.clear()
     flame.off()
+    paperFlame.off()
     ignition.reset()
     busy = pending = false
     shake = glow.intensity = tail = 0
@@ -196,10 +209,11 @@ export async function simulator(
     if (product !== next) {
       product = next
       model.remove(prop)
+      material.dispose()
       disposeProduct(prop)
       prop = createProduct(product)
       model.add(prop)
-      char = makeCombustion(prop, product.kind, product.shots)
+      material = makeCombustion(prop, product.kind, product.shots)
     }
     if (rig.view === 'walk') anchor.copy(rig.placement(distant()))
     else anchor.set(0, 0, distant() ? -24 : -5.3)
@@ -234,8 +248,9 @@ export async function simulator(
       ignition.reset()
       if (!byHand) mode('follow')
     }
+    paperFlame.off()
     fromHand = byHand
-    if (byHand) volume?.begin(getTip(0), 'wick')
+
     fuse = 0
 
     if (u !== undefined && v !== undefined) {
@@ -248,7 +263,10 @@ export async function simulator(
       anchor.x = clamp(anchor.x + noise() * (distant() ? 0.45 : 0.17), -6.4, 6.4)
       anchor.z = clamp(anchor.z + noise() * 0.21, -54, 42)
     }
-    rest()
+    if (!byHand) rest()
+    else telemetry.reset()
+    material.light(byHand)
+    volume?.begin(getTip(0), 'wick')
     audio.start()
     flight =
       product.kind === 'cracker' && !byHand && !placed && rig.view !== 'orbit' && rig.view !== 'follow' ? 0.86 : 0
@@ -272,13 +290,11 @@ export async function simulator(
       spin = -(5.82 + noise() * 1.7) / hang
       model.rotation.y = noise() * 0.87
     }
-    fuseTime = (byHand ? 2.16 : flight ? 1.09 : 0.86) * (0.96 + Math.random() * 0.1)
     flightClock = -1
     ashBank = 0
     pending = busy = true
     stateChanged(true)
     elapsed = 0
-    life = product.kind === 'rocket' ? 3.69 : product.kind === 'cracker' ? 1.3 : product.duration + 0.78
     audio.play('fuse', getTip(0), 0.78)
   }
 
@@ -286,11 +302,9 @@ export async function simulator(
     elapsed += dt
     const kind = product.kind
     if (pending) {
-      // A local, variable front speed so that the tip travels the actual braid.
-      fuse +=
-        (dt / fuseTime) * (1 + 0.055 * Math.sin(fuse * 19) + 0.17 * (Math.random() - 0.5) + 0.011 * wind.length())
-      const fraction = Math.min(fuse, 1)
-      if (fromHand && rig.view === 'ignite' && fraction > 0.56) mode('follow')
+      fuse = material.consume(dt, wind.length())
+      const fraction = fuse
+      if (fromHand && rig.view === 'ignite' && fraction > 0.68) mode('follow')
       if (flight) {
         for (let left = dt; left > 0;) {
           const h = Math.min(left, 1 / 120)
@@ -328,17 +342,19 @@ export async function simulator(
         street.contact.value.copy(anchor)
         street.radius.value = 0.24 / (1 + Math.max(0, hand.y - 0.064) * 4)
       }
-      char(fraction, 0, clock)
       const point = getTip(fraction)
-      flame.burn(point, 0.047, dt, wind, 1.15)
-      fireworks.smoulder(point, dt, rig.view === 'ignite' ? 0.68 : 1, true)
+      if (flight && !volume?.active) volume?.begin(point, 'wick')
+      const hot = 0.44 + material.wick.flux * 0.74
+      flame.burn(point, 0.037 + hot * 0.011, dt, wind, hot * 1.12)
+      fireworks.smoulder(point, dt, hot * (rig.view === 'ignite' ? 0.68 : 1), true)
       glow.color.setHex(0xffac31)
       glow.position.copy(point).y += 0.021
       glow.intensity = 0.061 * flame.brightness
       if (Math.random() < dt * 17) ash.emit(point, 1, product.wrap, 0.018)
       if (elapsed > 0.45 && Math.floor(elapsed / 0.4) !== Math.floor((elapsed - dt) / 0.4))
         audio.play('fuse', point, 0.38)
-      if (fraction >= 1) {
+      if (material.wick.end) {
+        material.activate()
         pending = false
         glow.intensity = 0
         flame.off()
@@ -350,11 +366,11 @@ export async function simulator(
           ash.mark(anchor, kind === 'cake' ? 0.85 : kind === 'sparkler' ? 0.13 : 0.355)
         volume?.begin(fireAt, kind)
         fireworks.fire(product, fireAt, shotPorts(prop, kind))
+        life = fireworks.duration
         elapsed = flightClock = 0
       }
     } else {
-      const burn = Math.min(1, elapsed / product.duration)
-      char(1, burn, clock)
+      const burn = fireworks.progress
       const continuous = ['sparkler', 'spinner', 'smoke', 'fountain'].includes(kind)
       const source = kind === 'sparkler' || kind === 'spinner' ? fireworks.emitter : fireAt
       if (continuous && burn < 1 && elapsed > dt) {
@@ -364,11 +380,19 @@ export async function simulator(
         if (n) ash.emit(source, n, product.wrap, kind === 'fountain' ? 0.39 : 0.13)
         if (kind !== 'smoke') flame.burn(source, kind === 'fountain' ? 0.18 : 0.062, dt, wind, 0.72)
       } else flame.off()
-      if (elapsed >= life) {
+      const landed = kind === 'spinner' && !fireworks.inFlight && elapsed > dt
+      const linked = kind === 'chain' && fireworks.chain.some((unit) => !unit.spent)
+      if ((kind === 'chain' ? !linked : elapsed >= life) || landed) {
         busy = false
         spent = true
-        char(1, 1, clock)
-        if (kind === 'spinner') ash.emit(source, 92, product.wrap, 0.52)
+        if (kind === 'spinner') {
+          ash.emit(source, 62, product.wrap, 0.43)
+          anchor.copy(source).setY(0)
+          street.contact.value.copy(anchor)
+          street.radius.value = 0.188
+          ash.mark(anchor, 0.135)
+          fireAt.copy(source)
+        }
         if (model.visible) {
           tail = 1.98
           ash.emit(kind === 'chain' ? anchor : fireAt, 21, product.wrap, 0.075)
@@ -391,18 +415,20 @@ export async function simulator(
   }
   function frame(now: number) {
     requestAnimationFrame(frame)
-    const realDt = Math.min(0.09, Math.max(0, (now - last) / 1000))
+    if (lost) return
+    const realDt = Math.min(slow ? 0.16 : 0.09, Math.max(0, (now - last) / 1000))
     const dt = paused ? (ticks > 0 ? 1 / 60 : 0) : realDt * rate
     if (ticks > 0) ticks--
     last = now
     const shifting = Math.abs(street.daytime.value - Number(day)) > 0.0005
     if (!dirty && !dt && !recording && !shifting && !rig.moving) return
-    const tracking = rig.view === 'follow' && flightClock >= 0 && flightClock < 5.89
+    const tracking = rig.view === 'follow' && flightClock >= 0 && flightClock < life + 1.5
     if (
       !dirty &&
       !busy &&
       !fireworks.active &&
       !volume?.active &&
+      !(model.visible && material.active) &&
       !ash.active &&
       !rig.moving &&
       !recording &&
@@ -419,6 +445,7 @@ export async function simulator(
       const gust = 1 + 0.09 * Math.sin(clock * 1.7) + 0.035 * Math.sin(clock * 3.1)
       wind.set(windX * gust, 0, windZ * gust)
       if (flightClock >= 0) flightClock += dt
+      const measuring = busy
       if (busy) tickLaunch(dt)
       if (tail > 0) {
         tail -= dt
@@ -437,27 +464,46 @@ export async function simulator(
         preview = false
         rest()
       }
-      volume?.update(dt, wind)
-      ash.update(dt, wind, day)
-      if (busy && !pending && (product.kind === 'spinner' || product.kind === 'rocket')) {
-        model.visible = fireworks.inFlight
-        if (model.visible) {
-          model.position.copy(fireworks.emitter)
-          if (product.kind === 'rocket') {
-            model.rotation.z = fireworks.emitterAngle
-            model.position.y -= 0.28
-          } else {
-            model.rotation.y = fireworks.emitterAngle
-            model.position.x += 0.17 * Math.sin(model.rotation.y)
-            model.position.z += 0.17 * Math.cos(model.rotation.y)
+      if (busy && !pending) {
+        const kind = product.kind
+        if (kind === 'chain') {
+          poseChain(prop, fireworks.chain)
+          material.links(fireworks.chain)
+        }
+        if (kind === 'spinner' || kind === 'rocket') {
+          model.visible = fireworks.inFlight || kind === 'spinner'
+          if (model.visible) {
+            model.quaternion.copy(fireworks.emitterRotation)
+            model.position
+              .set(0, kind === 'rocket' ? -0.28 : -0.17, 0)
+              .applyQuaternion(model.quaternion)
+              .add(fireworks.emitter)
           }
         }
       }
+      if (!pending && model.visible && (busy || material.active)) {
+        material.step(dt, wind, busy && fireworks.progress < 1, peel)
+        if (material.paper.peak > 0.45 && Math.random() < dt * 11) fireworks.wisp(material.flameAt, 0.62)
+        const power = material.flameIntensity
+        if (power > 0.02 && camera.position.distanceToSquared(material.flameAt) < 180) {
+          paperFlame.burn(material.flameAt, 0.033 + 0.073 * power, dt, wind, 0.74 * power)
+        } else paperFlame.off()
+      } else paperFlame.off()
+      if (measuring) telemetry.sample(dt, product, pending, fireworks, material, !busy)
+      ash.update(dt, wind, day)
+      volume?.update(dt, wind)
       if (!pending) {
         glow.color.copy(fireworks.flashColor)
-        glow.intensity = fireworks.flash * (fireworks.flashPosition.y > 3 ? 138 : 4.3)
+        // Scale the actual light by the luminous radius of the event. A small
+        // spinner crossing rooftop height must not illuminate an entire street.
+        glow.intensity = fireworks.flash * (5.1 + 3095 * T.MathUtils.smoothstep(fireworks.flashRadius, 2.9, 11.4))
         glow.position.copy(fireworks.flashPosition)
         glow.position.z += 0.18
+        if (model.visible && material.paper.peak > 0.48 && fireworks.flash < 0.003) {
+          glow.position.copy(material.flameAt)
+          glow.color.setHex(0xff9f40)
+          glow.intensity = 0.096 * material.paper.peak
+        }
       }
       shake *= Math.exp(-dt * 15)
     }
@@ -469,15 +515,16 @@ export async function simulator(
     if (rig.view === 'ignite' && !busy) ignition.day(street.daytime.value)
     if (rig.view === 'ignite' && !busy && dt > 0 && ignition.tick(dt, getTip(0), wind, glow))
       launch(undefined, undefined, true)
-    street.shadow(model, street.daytime.value, busy || shifting || tail > 0)
+    street.shadow(model, street.daytime.value, busy || material.active || shifting || tail > 0)
     const macro = rig.view === 'ignite'
     const focus = macro ? -getTip(pending ? fuse : 0).applyMatrix4(camera.matrixWorldInverse).z : 0
     render(street.daytime.value, macro && !busy ? ignition.layer : undefined, focus)
   }
+  let lost = renderer.getContext().isContextLost()
   resize()
   rest()
   fireworks.fire(product, fireAt)
-  fireworks.update(1.93, wind, false)
+  fireworks.update(fireworks.previewTime, wind, false)
   rig.update(1, anchor, product.kind, distant(), fireworks, -1, 0)
   requestAnimationFrame(frame)
   window.addEventListener('resize', resize)
@@ -497,9 +544,29 @@ export async function simulator(
     },
     { passive: false },
   )
+  const notice = document.querySelector<HTMLElement>('#loading')
+  canvas.addEventListener('webglcontextlost', (event) => {
+    event.preventDefault()
+    lost = true
+    audio.visibility(true)
+    if (notice) {
+      notice.hidden = false
+      notice.textContent = 'Recuperando la escena 3D…'
+    }
+  })
   canvas.addEventListener('webglcontextrestored', () => {
-    renderer.shadowMap.needsUpdate = true
+    slow = software(renderer)
+    resize()
+    street.restore()
+    volume = renderer.extensions.has('EXT_color_buffer_float') ? new Smoke(renderer) : undefined
+    fireworks.volume = volume
+    render = lens(renderer, scene, camera, glow, volume, street.sun)
+    stop()
+    last = performance.now()
+    audio.visibility(document.hidden)
+    lost = false
     dirty = true
+    if (notice) notice.hidden = true
   })
   function step(code: string, down: boolean) {
     if (down) {

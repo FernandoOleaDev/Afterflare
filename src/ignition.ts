@@ -22,6 +22,7 @@ export class Ignition {
     private audio: StreetAudio,
     private eye: T.PerspectiveCamera,
     private meter: (p: number) => void,
+    private contact: (h: number, dt: number) => number,
   ) {
     const fill = new T.HemisphereLight('#ebf0ff', '#bc8c69', 1.22)
     const key = new T.DirectionalLight('#fff1cd', 2.2)
@@ -82,7 +83,7 @@ export class Ignition {
       glow.intensity = 0
       this.fire.off()
     }
-    this.heat = T.MathUtils.clamp(this.heat + dt * (accuracy * 3.1 - 1.08), 0, 1)
+    this.heat = this.contact(accuracy, dt)
     this.meter(this.heat)
     return this.heat >= 1
   }

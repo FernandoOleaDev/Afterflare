@@ -120,6 +120,21 @@ function enamel() {
     p.fillStyle = i === 0 ? '#d18b30' : '#8c602e'
     p.fillRect(0, 1682 + i * 19, 768, i === 0 ? 10 : 4)
   }
+  // Scattered enamel rubs and tiny hairline abrasions, biased to the rim.
+  let seed = 49
+  const rand = () => (seed = Math.imul(seed, 16807) >>> 0) / 4294967296
+  for (let i = 0; i < 2900; i++) {
+    const edge = rand()
+    const x = i % 3 ? rand() * 768 : 384 + (i % 2 ? -1 : 1) * 384 * (1 - edge ** 3)
+    const y = rand() * 1792
+    p.globalAlpha = (0.06 + rand() ** 3 * 0.4) * (0.37 + (0.63 * Math.abs(384 - x)) / 384)
+    p.strokeStyle = i % 4 ? '#dfd2b2' : '#141313'
+    p.lineWidth = rand() * 1.28 + 0.32
+    p.beginPath()
+    p.moveTo(x, y)
+    p.lineTo(x + (rand() - 0.5) * 12, y + rand() ** 9 * 67)
+    p.stroke()
+  }
   const map = new T.CanvasTexture(canvas)
   map.colorSpace = T.SRGBColorSpace
   map.anisotropy = 8
@@ -193,6 +208,10 @@ export function makeLighter(): T.Group {
   const rubber = finish(0x353439, 0.08, 0.66, 0.42)
   const amber = finish(0xff9a0f, 0.12, 0.29, 0.45)
   const dark = finish(0x08080a, 0.08, 0.85, 0.1)
+
+  patina(steel, 'steel')
+  patina(paint, 'enamel')
+  for (const material of [graphite, chrome, rubber, amber, black]) patina(material, 'trim')
 
   // Batch fixed parts per finish, leaving two animated subassemblies.
   const parts = new Map<T.Group, Map<T.Material, T.BufferGeometry[]>>()
@@ -337,4 +356,73 @@ export function makeLighter(): T.Group {
   }
   pivot.userData.press(0)
   return pivot
+}
+
+// Wear is evaluated in the metal pressings' own coordinates. It remains
+// attached to the thumb wheel and key when these two parts move independently.
+function patina(material: T.MeshStandardMaterial, kind: 'steel' | 'enamel' | 'trim') {
+  material.customProgramCacheKey = () => 'lighter-wear-' + kind
+  material.onBeforeCompile = (shader) => {
+    const attr = 'varying vec3 pressLocal;\n'
+    shader.vertexShader =
+      attr +
+      shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\npressLocal = position;')
+    shader.fragmentShader =
+      attr +
+      '#define ' +
+      kind.toUpperCase() +
+      '\n' +
+      /* glsl */ `
+      float mottle(vec2 uv) {
+        vec3 p=fract(uv.xyx*vec3(.1031,.103,.0973));
+        p+=dot(p,p.yzx+33.33);
+        return fract((p.x+p.y)*p.z);
+      }
+      float grime(vec2 uv){
+        vec2 i=floor(uv), f=fract(uv);
+        f=f*f*(3.-2.*f);
+        return mix(mix(mottle(i),mottle(i+vec2(1.,0.)),f.x),
+                   mix(mottle(i+vec2(0.,1.)),mottle(i+vec2(1.)),f.x),f.y);
+      }
+      ` +
+      shader.fragmentShader.replace(
+        '#include <emissivemap_fragment>',
+        /* glsl */ `
+        #include <emissivemap_fragment>
+        vec3 pt=pressLocal;
+        vec2 a=vec2(pt.x+.51*pt.z,pt.y+.052*pt.z);
+        vec2 b=mat2(.882,-.471,.471,.882)*a;
+        float grimeMask=grime(a*.6);
+        float fleck=grime(a*13.);
+        float rough=.64*grimeMask+.36*fleck;
+        float fine=1.-smoothstep(.15,.55,length(fwidth(a)));
+        float lines=grime(b*vec2(.34,17.));
+        float nicks=smoothstep(.71,.95,lines)*(1.-smoothstep(.11,.32,length(fwidth(b))));
+        float scrape=smoothstep(.71,.94,grime(a*vec2(14.,.24)));
+        float wear=(.32*nicks + .29*scrape)*fine;
+        float pores=smoothstep(.65,.94,rough)*fine;
+        #if defined(STEEL)
+          // Small dents, discoloured metal, and dark residue at stamped holes.
+          float lip=1.-smoothstep(.05,6.1,-pt.y+1.91*(rough-.5));
+          float edge=length(vec2(pt.x-clamp(round((pt.x-2.3)/3.48),0.,2.)*3.48-2.3, pt.y-clamp(pt.y,-15.31,-11.63)));
+          float shade=1.-smoothstep(.96,1.56,edge+.28*(rough-.5));
+          float dirt=lip*(.29+rough*.52)+shade*.68+.51*smoothstep(18.14,20.56,-pt.y);
+          vec3 surface=diffuseColor.rgb*mix(vec3(1.),vec3(.72,.46,.39),lip);
+          diffuseColor.rgb=surface*(1.02-.29*pores-.21*wear-.36*dirt);
+          metalnessFactor=clamp(metalnessFactor-dirt*.55-.28*pores,.19,1.);
+          roughnessFactor=clamp(roughnessFactor+.3*(grimeMask-.4)+.17*dirt+wear,.18,.79);
+        #elif defined(ENAMEL)
+          float abrasion=1.-smoothstep(.3,5.,min(-23.6-pt.y,113.38+pt.y));
+          float trim=smoothstep(15.,19.,abs(pt.x-9.));
+          float worn=clamp((.55*abrasion+trim*.45)*(.23+.83*rough)+pores*.31+wear,0.,1.);
+          float etch=smoothstep(.48,.91,worn);
+          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.38,.343,.302),.267*wear+.33*etch);
+          roughnessFactor=clamp(.19+.2*rough+.26*worn,.16,.79);
+        #else
+          diffuseColor.rgb*=1.-.28*pores-.22*wear;
+          roughnessFactor=clamp(roughnessFactor+.17*(grimeMask-.41)+wear,.15,.87);
+        #endif
+      `,
+      )
+  }
 }

@@ -18,6 +18,8 @@ export interface Product {
   kind: Kind
   pattern: Pattern
   colors: string[]
+  trailColor?: string
+  fadeColor?: string
   wrap: string
   shots: number
   duration: number

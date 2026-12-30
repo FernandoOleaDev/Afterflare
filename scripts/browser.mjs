@@ -9,7 +9,13 @@ const remote = process.argv[2]
 const server = remote
   ? null
   : await createServer({ server: { host: '127.0.0.1', port: 0, watch: null, hmr: false }, logLevel: 'error' })
-const browser = await chromium.launch({ channel: 'chrome', headless: true })
+const browser = await chromium.launch({
+  channel: 'chrome',
+  headless: true,
+  args: process.env.AFTERFLARE_CPU
+    ? ['--use-angle=swiftshader', '--disable-skia-graphite', '--disable-features=SkiaGraphite']
+    : [],
+})
 try {
   await server?.listen()
   const url = remote || 'http://127.0.0.1:' + server.httpServer.address().port + '/'
@@ -24,6 +30,16 @@ try {
   })
   await page.goto(url)
   await page.waitForSelector('#launch:enabled', { timeout: 20000 })
+  const cpu = await page.evaluate(() => {
+    const gl = document.querySelector('#scene').getContext('webgl2')
+    const info = gl.getExtension('WEBGL_debug_renderer_info')
+    return (
+      !!info &&
+      /swiftshader|llvmpipe|software rasterizer|softpipe|lavapipe/i.test(
+        gl.getParameter(info.UNMASKED_RENDERER_WEBGL),
+      )
+    )
+  })
   const snap = async (name) => {
     if (process.env.AFTERFLARE_CAPTURE)
       await page.screenshot({ path: process.env.AFTERFLARE_CAPTURE + '/' + name + '.png' })
@@ -50,9 +66,10 @@ try {
   await page.waitForTimeout(600)
   await page.mouse.click(800, 530)
   await page.waitForSelector('#launch.stop')
-  await page.waitForTimeout(1250)
-  await snap('smoke')
+  // Stop the simulation before a potentially slow canvas readback.
+  await page.waitForTimeout(cpu ? 650 : 1250)
   await page.keyboard.press('p')
+  await snap('smoke')
   assert.equal(await page.locator('#pause').getAttribute('aria-pressed'), 'true')
   await page.keyboard.press('v')
   await page.locator('#rate').click()
@@ -71,7 +88,7 @@ try {
   await page.keyboard.press('r')
   assert.equal(await page.locator('#rate').innerText(), '1×')
   assert.equal(await page.locator('#pause').getAttribute('aria-pressed'), 'false')
-  await page.waitForSelector('#launch:not(.stop)', { timeout: 10000 })
+  await page.waitForSelector('#launch:not(.stop)', { timeout: cpu ? 60000 : 10000 })
   await page.keyboard.press('i')
   await page.waitForSelector('#info[open]')
   await page.keyboard.press('Escape')
@@ -83,7 +100,11 @@ try {
   await page.locator('.grid [data-id="corazon"]').click()
   await page.keyboard.press('Space')
   await page.waitForSelector('#launch.stop')
-  await page.waitForTimeout(2400)
+  await page.keyboard.press('j')
+  await page.waitForTimeout(4260)
+  assert.equal(await page.locator('#instruments h3').textContent(), 'Altura de vuelo')
+  assert.ok((await page.locator('#instruments path').getAttribute('d')).includes('L'))
+  await page.keyboard.press('j')
   await snap('heart')
   await page.keyboard.press('Escape')
   await page.keyboard.press('2')
@@ -97,11 +118,11 @@ try {
   assert.equal(await page.locator('#launchname').innerText(), 'Lanzar')
   await snap('lighter')
   await page.mouse.move(720, 392)
-  await page.waitForSelector('#launch.stop', { timeout: 5000 })
+  await page.waitForSelector('#launch.stop', { timeout: cpu ? 30000 : 5000 })
   await page.mouse.up()
   await page.waitForTimeout(380)
   await snap('wick')
-  await page.waitForSelector('#launch:not(.stop)', { timeout: 12000 })
+  await page.waitForSelector('#launch:not(.stop)', { timeout: cpu ? 60000 : 12000 })
   await snap('residue')
   await page.keyboard.down('w')
   await page.waitForTimeout(290)
@@ -121,7 +142,7 @@ try {
     await page.locator('#record').click()
     await page.keyboard.press('Space')
     await page.waitForTimeout(1830)
-    const download = page.waitForEvent('download', { timeout: 12000 })
+    const download = page.waitForEvent('download', { timeout: cpu ? 60000 : 12000 })
     await page.locator('#recstop').click()
     const file = await download
     const { stat } = await import('node:fs/promises')
@@ -135,6 +156,17 @@ try {
   await page.keyboard.press('h')
   assert.equal(await page.locator('header').isVisible(), false)
   await page.keyboard.press('h')
+  await page.locator('#browse').click()
+  await page.locator('#af-open-editor').click()
+  await page.locator('#af-rocket-name').fill('Sol granate')
+  await page.locator('#af-save').click()
+  await snap('workshop')
+  await page.locator('#af-use').click()
+  assert.equal(await page.locator('#current').textContent(), 'Sol granate')
+  await page.keyboard.press('Space')
+  await page.waitForSelector('#launch.stop')
+  await page.keyboard.press('Escape')
+  await page.waitForSelector('#launch:not(.stop)')
   await page.setViewportSize({ width: 390, height: 844 })
   await page.locator('#camera').click()
   const cam = await page.locator('#cameras').boundingBox()
@@ -151,7 +183,7 @@ try {
       url +
       ' · ' +
       total +
-      ' icons, filters, light, launches, wind, sound, manual ignition, slow motion, pause, orbit, cameras and mobile panels',
+      ' icons, filters, light, launches, wind, sound, manual ignition, slow motion, pause, orbit, cameras, workshop and mobile panels',
   )
   if (!remote) {
     const flow = await page.evaluate(async () => (await import('/scripts/flow.mjs')).checkFlow())

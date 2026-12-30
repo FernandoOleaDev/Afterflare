@@ -507,4 +507,36 @@ export function makeGarden(scene: T.Scene): void {
   oranges.name = 'Naranjas'
   oranges.castShadow = oranges.receiveShadow = true
   group.add(oranges)
+
+  // Folded, dry leaves settle near the kerb, under the tree they came from.
+  // Leave the central launch area clear, including the close inspection view.
+  const fallen = new Surface()
+  const dyes = [0xeabb63, 0xcd8334, 0xa9a257, 0x80682b, 0xc0ad57].map((x) => new C(x))
+  for (const row of treeBeds) {
+    for (const z of row.oranges) {
+      for (let i = 0; i < 163; i++) {
+        const curb = i < 54
+        const x = curb ? Math.sign(row.x) * (6.93 - rand() ** 2 * 0.72) : row.x + rand(-1.95, 1.99)
+        const y = Math.abs(x) > 7 ? 0.143 : 0.003
+        const middle = new V(x, y, z + rand(-1, 1) * rand(1.6, 4.7))
+        if (Math.abs(Math.abs(x) - 7.136) < 0.194) continue
+        const a = rand(0, tau),
+          r = rand(0.024, 0.068)
+        const tip = middle.clone().addScaledVector(radial(a), r).addScaledVector(up, rand(0.003, 0.018))
+        const stalk = middle.clone().addScaledVector(radial(a), -r * 0.72)
+        const edgeA = middle
+          .clone()
+          .addScaledVector(radial(a + 1.57), r * 0.39)
+          .addScaledVector(up, 0.004)
+        const edgeB = middle
+          .clone()
+          .addScaledVector(radial(a - 1.57), r * 0.38)
+          .addScaledVector(up, 0.008)
+        const dye = dyes[Math.floor(rand() * dyes.length)]
+        fallen.triangle(stalk, edgeA, tip, dye)
+        fallen.triangle(stalk, tip, edgeB, variation(dye, 0.79))
+      }
+    }
+  }
+  fallen.add(group, 'Hojas secas', palmBark)
 }

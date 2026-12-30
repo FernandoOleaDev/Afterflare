@@ -59,6 +59,9 @@
                 Arrastra para mirar. Camina con WASD, sube con E y baja con Q. Clic derecho para colocar. Pulsa H
                 para ocultar los controles. P pausa la simulación y V cambia la velocidad.
               </p>
+              <button id="instrument-switch" aria-pressed="false" aria-controls="instruments">
+                <i data-lucide="chart-line"></i>Mediciones<kbd>J</kbd>
+              </button>
               <button id="demo"><i data-lucide="video"></i>Grabar demo</button>
               <button id="record"><i data-lucide="circle-dot"></i><span>Grabar vídeo</span></button>
             </div>
@@ -98,6 +101,13 @@
           </button>
         </nav>
       </header>
+      <aside class="glass" id="instruments" hidden aria-label="Mediciones de la simulación">
+        <time></time>
+        <h3></h3>
+        <small></small><strong></strong>
+        <svg viewBox="0 0 196 43" aria-hidden="true"><path fill="none" stroke="#ffb940" stroke-width="1.8" /></svg>
+        <span></span>
+      </aside>
       <div id="loading" role="status">Preparando la escena…</div>
       <button id="recstop" class="glass" hidden><i data-lucide="square"></i>Guardar vídeo</button>
       <button id="stick" class="glass" aria-label="Arrastra para caminar" hidden>
@@ -188,6 +198,7 @@
             <span>Pausa y cámara lenta</span><span><kbd>P</kbd> <kbd>V</kbd></span>
           </div>
           <div><span>Avanzar 1/60 s en pausa</span><kbd>.</kbd></div>
+          <div><span>Mediciones de la simulación</span><kbd>J</kbd></div>
           <div><span>Acercar y alejar</span><span>Rueda del ratón</span></div>
           <div>
             <span>Catálogo y ficha</span><span><kbd>C</kbd> <kbd>I</kbd></span>
@@ -195,7 +206,7 @@
           <label for="volume">Volumen <input id="volume" type="range" min="0" max="100" value="65" /></label>
         </div>
         <p class="note">
-          Simulación artística con destellos y sonidos intensos. La escala y los tiempos se han adaptado al juego.
+          Afterflare 0.4 · Destellos y sonidos intensos. Las medidas y los tiempos son del mundo virtual.
         </p>
       </dialog>
     </main>

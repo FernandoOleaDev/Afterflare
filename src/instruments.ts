@@ -1,0 +1,105 @@
+import { WIDTH } from './world/thermal'
+import type { Product } from './catalog'
+import type { Fireworks } from './fx'
+import type { SurfaceFire } from './world/material'
+
+const one = (n: number) => n.toFixed(1).replace('.', ',')
+const percent = (n: number) => Math.round(n * 100) + ' %'
+
+// Observe the same state that drives the 3D models. The strip stays available
+// after a launch and never feeds back into the simulation or audio.
+export class Instruments {
+  private panel = document.querySelector<HTMLElement>('#instruments')!
+  private name = this.panel.querySelector('h3')!
+  private value = this.panel.querySelector('strong')!
+  private phase = this.panel.querySelector('small')!
+  private dt = this.panel.querySelector('time')!
+  private detail = this.panel.querySelector('span')!
+  private line = this.panel.querySelector('path')!
+  private history: number[] = []
+  private age = 0
+  private next = 0
+  private max = 0
+  private scale = 1
+  private title = ''
+  private format = ''
+  private last = ''
+  private label = ''
+  constructor() {
+    const button = document.querySelector<HTMLButtonElement>('#instrument-switch')!
+    button.onclick = () => {
+      this.panel.hidden = !this.panel.hidden
+      button.setAttribute('aria-pressed', String(!this.panel.hidden))
+      document.querySelector<HTMLElement>('#camera')!.setAttribute('aria-expanded', 'false')
+      document.querySelector<HTMLElement>('#cameras')!.hidden = true
+      this.show()
+    }
+  }
+  reset() {
+    this.history.length = 0
+    this.age = this.next = this.max = 0
+    this.title = 'Simulación'
+    this.label = 'En espera'
+    this.format = '—'
+    this.last = 'Lanza una pieza para medir'
+    this.show()
+  }
+  sample(dt: number, p: Product, fuse: boolean, fx: Fireworks, surface: SurfaceFire, ended: boolean) {
+    this.age += dt
+    const tracked = ['rocket', 'spinner', 'cake', 'roman'].includes(p.kind)
+    const chain = p.kind === 'chain',
+      rods = p.kind === 'sparkler'
+    const ratio = fuse
+      ? 0
+      : tracked
+        ? fx.altitude
+        : chain
+          ? fx.chain.reduce((n, link) => n + Number(link.spent), 0)
+          : rods
+            ? surface.rods.reduce((n, r) => n + r.position, 0) / surface.rods.length
+            : p.kind === 'cracker'
+              ? 1
+              : surface.paper.loss / (surface.paper.rows * WIDTH)
+    this.max = Math.max(this.max, ratio)
+    if (this.age < this.next && !ended) return
+    this.next = this.age + 0.08
+    this.history.push(ratio)
+    this.scale = tracked ? Math.max(this.max, 1) : chain ? p.shots : 1
+    this.label = fuse ? 'Mecha ' + percent(surface.wick.position) : ended ? 'Fin del efecto' : 'En curso'
+    this.title = tracked
+      ? 'Altura de vuelo'
+      : chain
+        ? 'Traca'
+        : rods
+          ? 'Varillas'
+          : p.kind === 'cracker'
+            ? 'Encendido'
+            : 'Masa desprendida'
+    this.format = tracked ? one(ratio) + ' u' : chain ? ratio + ' / ' + p.shots : percent(ratio)
+    this.last = tracked
+      ? 'Máx. ' + one(this.max) + ' u · Escala virtual'
+      : chain
+        ? 'Estallidos'
+        : rods
+          ? 'Recorrido medio'
+          : p.kind === 'cracker'
+            ? 'Activación'
+            : 'Envoltura exterior'
+    this.show()
+  }
+  private show() {
+    if (this.panel.hidden) return
+    this.name.textContent = this.title
+    this.value.textContent = this.format
+    this.dt.textContent = one(this.age) + ' s'
+    this.phase.textContent = this.label
+    this.detail.textContent = this.last
+    const step = 194 / Math.max(32, this.history.length - 1)
+    this.line.setAttribute(
+      'd',
+      this.history
+        .map((v, i) => (i ? 'L' : 'M') + (i * step + 1).toFixed(1) + ' ' + (41 - (39 * v) / this.scale).toFixed(1))
+        .join(' ') || 'M1 41H195',
+    )
+  }
+}

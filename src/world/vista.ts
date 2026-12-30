@@ -28,7 +28,11 @@ function elevation(x: number, z: number) {
   const d = Math.hypot(x, z)
   const meander = d + 20 * (noise(x / 43, z / 43) - 0.5)
   const ridge = (r: number, w: number) => exp(-(((meander - r) / w) ** 2))
-  const roughness = noise(x / 56, z / 56) * 0.63 + 0.25 * noise(x / 17, z / 17) + 0.12 * noise(x / 6, z / 6)
+  const roughness =
+    noise(x / 56, z / 56) * 0.63 +
+    0.25 * noise(x / 17, z / 17) +
+    0.105 * noise(x / 6, z / 6) +
+    0.038 * noise(x / 2, z / 2)
   const relief = 14 * ridge(149, 39) + 30 * ridge(216, 32) + 51 * ridge(290, 35)
   const falloff = smoothstep(d, 83, 133)
   const valley = z < -100 ? 1 - 0.64 * (1 - smoothstep(Math.abs(x), 0, 17)) * (1 - smoothstep(d, 157, 191)) : 1
@@ -169,8 +173,8 @@ function mountains(details: THREE.Texture, occlusion: THREE.DataTexture) {
   const positions: number[] = [],
     colors: number[] = [],
     index: number[] = []
-  const slices = 324,
-    rows = 77
+  const slices = 864,
+    rows = 96
   const olive = new THREE.Color(0x454c31),
     dry = new THREE.Color(0x948164),
     blue = new THREE.Color(0x324968)
@@ -178,7 +182,7 @@ function mountains(details: THREE.Texture, occlusion: THREE.DataTexture) {
   for (let row = 0; row <= rows; row++) {
     for (let i = 0; i < slices; i++) {
       const t = (TAU * (i + 0.24 * sin(61 * i + row))) / slices
-      const r = 76 + 3.47 * row + sin(71 * i + row)
+      const r = 76 + 2.85 * row + sin(71 * i + row)
       const x = r * cos(t),
         z = r * sin(t)
       const y = elevation(x, z)
@@ -850,6 +854,31 @@ export function makeVista(scene: THREE.Scene): (day: number) => void {
       }
     blocks.addTo(scene, side < 0 ? 'Azoteas de poniente' : 'Azoteas de levante', plaster)
   }
+  // Small, discontinuous groups of houses on the gentler slopes. Keep
+  // the bell tower above the valley and use the same terrain samples for
+  // the house foundations, nearby cypresses and the mountain surface.
+  const hamlets = new Masonry()
+  for (const dir of [-1, 1]) {
+    for (let i = -6; i <= 6; i++) {
+      const x = i * 12 + 3 * rng(),
+        z = dir * (186 + 13 * rng())
+      if (Math.abs(x) < 17 || rng() < 0.22) continue
+      const floor = elevation(x, z)
+      if (
+        [
+          [-5, -5],
+          [-5, 5],
+          [5, -5],
+          [5, 5],
+        ].some(([u, v]) => elevation(x + u, z + v) < floor - 2.85)
+      )
+        continue
+      house(hamlets, windows, rng, x, z, (dir < 0 ? 0 : PI) + rng() * 0.7 - 0.35)
+      hamlets.frame()
+      for (let j = 0; j < 3; j++) cypress(hamlets, x + 5 + j * 0.68, z + 4 * rng(), 3.4 + 3.1 * rng())
+    }
+  }
+  hamlets.addTo(scene, 'Cortijos de la sierra', plaster)
   bakeDistrict(scene, plaster, occlusion)
   windows.addTo(scene, 'Ventanas del pueblo', lit)
   const update = (day: number) => {

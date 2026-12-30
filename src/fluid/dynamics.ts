@@ -113,7 +113,11 @@ export const curlAndDivergence = /* glsl */ `
     vec3 a=getCell(flow,p+X).xyz-getCell(flow,p-X).xyz;
     vec3 b=getCell(flow,p+Y).xyz-getCell(flow,p-Y).xyz;
     vec3 c=getCell(flow,p+Z).xyz-getCell(flow,p-Z).xyz;
-    result=vec4(b.z-c.y,c.x-a.z,a.y-b.x,a.x+b.y+c.z)*.5;
+    // Pair a backward divergence with a forward pressure gradient. Their
+    // composition matches the six-neighbour operator in the Jacobi solve.
+    vec3 v=getCell(flow,p).xyz;
+    float div=v.x-getCell(flow,p-X).x+v.y-getCell(flow,p-Y).y+v.z-getCell(flow,p-Z).z;
+    result=vec4(.5*vec3(b.z-c.y,c.x-a.z,a.y-b.x),div);
   }
 `
 export const pressure = /* glsl */ `
@@ -131,14 +135,12 @@ export const project = /* glsl */ `
   float strength(vec3 p){return length(getCell(curlMap,p).xyz);}
   void main(){
     vec3 p=voxel();
-    vec3 grad=vec3(getCell(pressureMap,p+X).r-getCell(pressureMap,p-X).r,
-                  getCell(pressureMap,p+Y).r-getCell(pressureMap,p-Y).r,
-                  getCell(pressureMap,p+Z).r-getCell(pressureMap,p-Z).r);
+    vec3 grad=vec3(getCell(pressureMap,p+X).r,getCell(pressureMap,p+Y).r,getCell(pressureMap,p+Z).r)-getCell(pressureMap,p).r;
     vec3 N=vec3(strength(p+X)-strength(p-X),strength(p+Y)-strength(p-Y),strength(p+Z)-strength(p-Z));
     N*=inversesqrt(dot(N,N)+.00001);
     vec4 v=getCell(flow,p);
     vec3 w=getCell(curlMap,p).xyz;
-    v.xyz+=cross(N,w)*(dt*8.15)-grad*.5;
+    v.xyz+=cross(N,w)*(dt*10.46)-grad;
     result=vec4(clipVelocity(p,clamp(v.xyz,-6.,6.)+air)-air,v.w);
   }
 `

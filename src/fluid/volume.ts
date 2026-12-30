@@ -1,3 +1,4 @@
+import { software } from '../world/device'
 import * as T from 'three'
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js'
 import { grid, advect, correct, curlAndDivergence, pressure, project } from './dynamics'
@@ -5,7 +6,9 @@ import { march, scatter } from './optics'
 import type { Kind } from '../catalog'
 
 const quadVertex = 'void main(){gl_Position=vec4(position.xy,0.,1.);}'
+let sharedDetail: T.Data3DTexture | undefined
 function turbulence() {
+  if (sharedDetail) return sharedDetail
   // Periodic, smooth noise in world space. Coherent low-frequency lobes
   // displace the density field, rather than a random mask at each pixel.
   const n = 64
@@ -56,7 +59,7 @@ function turbulence() {
   tex.wrapS = tex.wrapT = tex.wrapR = T.RepeatWrapping
   tex.minFilter = tex.magFilter = T.LinearFilter
   tex.needsUpdate = true
-  return tex
+  return (sharedDetail = tex)
 }
 
 const attachments = (w: number, h: number, count = 1, format: T.PixelFormat = T.RGBAFormat) =>
@@ -77,8 +80,15 @@ const uniform = <V>(v: V) => new T.Uniform(v)
  * cell-centred, with a warm-started Jacobi projection and limited
  * MacCormack correction. No CPU readback is needed in the render loop. */
 export class Plume {
-  private readonly cells = new T.Vector3(96, 72, 96)
-  private readonly tiles = new T.Vector2(12, 8)
+  protected gridShape() {
+    return new T.Vector3(128, 96, 128)
+  }
+  protected isHigh() {
+    return false
+  }
+  private readonly cells = this.gridShape()
+  private readonly tiles = new T.Vector2(this.cells.z / 8, 8)
+  private readonly upper = this.isHigh()
   private readonly minCorner = new T.Vector3()
   private readonly source = vectors()
   private readonly momentum = vectors()
@@ -207,22 +217,26 @@ export class Plume {
       this.active &&
       this.kind === kind &&
       this.cameraOrigin.distanceTo(origin) < 1.9 &&
-      this.idle < 0.15
+      (this.idle < 0.15 ||
+        (Math.abs(this.minCorner.x + this.cells.x * 0.5 * this.u.dx.value - origin.x) < 0.65 &&
+          Math.abs(this.minCorner.z + this.cells.z * 0.5 * this.u.dx.value - origin.z) < 0.65))
     )
       return
     this.clear()
     this.kind = kind
     const u = this.u
-    const cell =
-      kind === 'wick'
-        ? 0.0075
+    const base = this.upper
+      ? 0.59
+      : kind === 'wick'
+        ? 0.0058
         : kind === 'smoke'
-          ? 0.094
+          ? 0.085
           : kind === 'sparkler'
-            ? 0.042
+            ? 0.033
             : kind === 'cracker' || kind === 'chain'
-              ? 0.068
-              : 0.082
+              ? 0.054
+              : 0.065
+    const cell = (base * (this.upper ? 104 : kind === 'wick' ? 96 : 128)) / this.cells.x
     this.cameraOrigin.copy(origin)
     this.minCorner.set(
       origin.x - this.cells.x * cell * 0.5,
@@ -235,6 +249,11 @@ export class Plume {
     u.lift.value = kind === 'wick' ? 0.55 : kind === 'smoke' ? 3.16 : 1.32
     u.decay.value = kind === 'wick' ? 1.83 : kind === 'smoke' ? 0.42 : kind === 'cracker' ? 0.84 : 0.68
     u.extinction.value = kind === 'wick' ? 23.8 : kind === 'smoke' ? 4.18 : 3.09
+    if (this.upper) {
+      u.lift.value = 0.65
+      u.decay.value = 0.54
+      u.extinction.value = 1.27
+    }
     this.ready = true
   }
 
@@ -252,30 +271,35 @@ export class Plume {
     tint: readonly number[],
   ) {
     const wick = this.kind === 'wick'
-    if (!this.ready || (!wick && radius < 0.042) || opacity < 0.016) return false
+    if (!this.ready || opacity < 0.002) return false
     const dx = this.u.dx.value
     if (
-      y - this.minCorner.y > this.cells.y * dx * 0.89 ||
+      y - this.minCorner.y > this.cells.y * dx * 0.935 ||
       y < this.minCorner.y ||
-      Math.abs(x - this.cameraOrigin.x) > this.cells.x * dx * 0.4 ||
-      Math.abs(z - this.cameraOrigin.z) > this.cells.z * dx * 0.4
+      Math.abs(x - this.cameraOrigin.x) > this.cells.x * dx * 0.45 ||
+      Math.abs(z - this.cameraOrigin.z) > this.cells.z * dx * 0.45
     )
       return false
     const i = this.count
-    const burst = this.kind === 'cracker' || this.kind === 'chain'
+    const burst = radius > 0.04 && (this.kind === 'cracker' || this.kind === 'chain')
     const smoke = this.kind === 'smoke'
     this.remaining = Math.max(this.remaining, Math.min(7.5, life + 0.9))
     this.idle = 0
     if (i === 16) return true
     // Separate a compact initial cloud into turbulent, overlapping lobes.
-    const ahead = wick ? 0.022 : burst ? 0.104 : smoke ? 0.018 : 0.059
-    const width = wick
-      ? Math.max(dx * 1.6, radius * 0.79)
-      : Math.max(dx * 1.52, radius * (burst ? 1.13 : 1.27) + 0.052 * growth)
+    const ahead = this.upper ? 0.26 : wick ? 0.022 : burst ? 0.104 : smoke ? 0.018 : 0.059
+    const width = this.upper
+      ? Math.max(dx * 1.14, radius * 1.39)
+      : wick
+        ? Math.max(dx * 1.6, radius * 0.79)
+        : Math.max(dx * 1.52, radius * (burst ? 1.13 : 1.27) + 0.052 * growth)
     this.source[i].set(x + vx * ahead, Math.max(y + vy * ahead, width * 0.42), z + vz * ahead, width)
     const gain = wick ? 0.42 : burst ? 0.92 : smoke ? 0.66 : 0.51
     this.momentum[i].set(vx, vy, vz, gain)
-    const mass = opacity * (smoke ? 1.82 : burst ? 1.38 : 0.97)
+    // A sub-cell wisp deposits less dye than a cloud spanning several cells.
+    const relative = radius / dx
+    const weight = wick ? 1 : this.upper ? Math.min(1, relative * 0.74) : Math.min(1, relative * 0.94)
+    const mass = opacity * (smoke ? 1.82 : burst ? 1.38 : 0.97) * weight
     const tone = (v: number) => Math.min(1.13, Math.pow(Math.max(0.04, v), 1.85))
     this.pigment[i].set(tone(tint[0]), tone(tint[1]), tone(tint[2]), mass)
     this.count++
@@ -324,7 +348,7 @@ export class Plume {
     u.dye.value = this.a.textures[1]
     this.pass(this.curl, this.spin)
     u.curlMap.value = this.spin.texture
-    for (let i = 0; i < 10; i++) {
+    for (let i = 0; i < (this.upper ? 10 : 14); i++) {
       u.pressureMap.value = this.p.texture
       this.pass(this.solve, this.q)
       const t = this.q
@@ -339,7 +363,7 @@ export class Plume {
   update(dt: number, wind: T.Vector3) {
     if (!this.active) return
     this.accumulator += dt
-    if (this.accumulator < 1 / 74 && !this.count) return
+    if (this.accumulator < (this.upper ? 1 / 38 : 1 / 62) && !this.fresh && this.count < 11) return
     const target = this.renderer.getRenderTarget()
     const auto = this.renderer.autoClear
     this.renderer.autoClear = false
@@ -358,13 +382,21 @@ export class Plume {
     r.autoClear = false
     if (this.lightDirty || day !== u.day.value || glow.intensity > 0.01) {
       u.lightAt.value.copy(glow.position)
-      u.flash.value.copy(glow.color).multiplyScalar(Math.min(4, glow.intensity * 0.29))
+      u.flash.value
+        .copy(glow.color)
+        .multiplyScalar(this.upper ? Math.min(47, glow.intensity * 0.015) : Math.min(4, glow.intensity * 0.29))
       u.day.value = day
       this.pass(this.lighting, this.lit)
       this.lightDirty = false
     }
-    const scale = Math.min(0.76, Math.sqrt(1150000 / (target.width * target.height)))
-    this.screen.setSize(Math.round(target.width * scale), Math.round(target.height * scale))
+    const scale = Math.min(
+      this.upper ? 0.62 : 0.87,
+      Math.sqrt((this.upper ? 790000 : 1520000) / (target.width * target.height)),
+    )
+    this.screen.setSize(
+      Math.max(1, Math.round(target.width * scale)),
+      Math.max(1, Math.round(target.height * scale)),
+    )
     u.fade.value = T.MathUtils.smoothstep(this.remaining, 0, 1.3)
     u.lit.value = this.lit.texture
     u.screenSize.value.set(this.screen.width, this.screen.height)
@@ -374,5 +406,114 @@ export class Plume {
     this.pass(this.view, this.screen)
     this.pass(this.over, target)
     r.autoClear = auto
+  }
+}
+
+// Keep three scales independent. The last smoke at the tip is allowed to
+// rise while the street cloud forms, and while the crown opens overhead.
+class WickCloud extends Plume {
+  protected gridShape() {
+    return new T.Vector3(96, 72, 96)
+  }
+}
+class AirColumn extends Plume {
+  protected gridShape() {
+    return new T.Vector3(104, 160, 104)
+  }
+  protected isHigh() {
+    return true
+  }
+}
+class SmallGround extends Plume {
+  protected gridShape() {
+    return new T.Vector3(40, 32, 40)
+  }
+}
+class SmallWick extends WickCloud {
+  protected gridShape() {
+    return new T.Vector3(40, 32, 40)
+  }
+}
+class SmallSky extends AirColumn {
+  protected gridShape() {
+    return new T.Vector3(40, 64, 40)
+  }
+}
+export class Smoke {
+  private ground: Plume
+  private high: AirColumn
+  private wick: WickCloud
+  private origin = new T.Vector3()
+  private kind: Kind | 'wick' = 'cracker'
+  private airborne = false
+  private activeGrid = false
+  private flyby = false
+  private tiny = false
+  constructor(renderer: T.WebGLRenderer) {
+    this.tiny = software(renderer)
+    this.ground = this.tiny ? new SmallGround(renderer) : new Plume(renderer)
+    this.wick = this.tiny ? new SmallWick(renderer) : new WickCloud(renderer)
+    this.high = this.tiny ? new SmallSky(renderer) : new AirColumn(renderer)
+  }
+  get active() {
+    return this.ground.active || this.high.active || this.wick.active
+  }
+  prepare() {
+    // The three scales share the same shaders. Allocating both large grids
+    // can wait until their first use.
+    if (!this.tiny) this.wick.prepare()
+  }
+  clear() {
+    this.high.clear()
+    this.ground.clear()
+    this.wick.clear()
+    this.activeGrid = this.airborne = false
+  }
+  begin(o: T.Vector3, kind: Kind | 'wick') {
+    this.kind = kind
+    this.origin.copy(o)
+    this.activeGrid = true
+    if (kind === 'wick') {
+      this.wick.begin(o, kind)
+      return
+    }
+    this.ground.begin(o, kind)
+    this.flyby = kind === 'rocket' || kind === 'cake' || kind === 'roman' || kind === 'spinner'
+  }
+  inject(...args: Parameters<Plume['inject']>) {
+    if (!this.activeGrid) return true
+    const [x, y, z, , , , radius] = args
+    if (this.kind === 'wick') {
+      // A thrown item may leave the close-up domain several times.
+      if (!this.wick.inject(...args) && radius < 0.04) {
+        this.wick.clear()
+        this.wick.begin(this.origin.set(x, y, z), 'wick')
+        this.wick.inject(...args)
+      }
+      return true
+    }
+    if (this.ground.inject(...args)) return true
+    if (this.flyby && (y > 1 || radius > 0.045)) {
+      if (!this.airborne || !this.high.active) {
+        this.high.begin(this.origin, this.kind)
+        this.airborne = true
+      }
+      this.high.inject(...args)
+    }
+    // Outside the simulated domains emissions leave through open boundaries.
+    return true
+  }
+  update(dt: number, wind: T.Vector3) {
+    this.wick.update(dt, wind)
+    this.ground.update(dt, wind)
+    this.high.update(dt, wind)
+  }
+  composite(target: T.WebGLRenderTarget, camera: T.Camera, day: number, glow: T.PointLight) {
+    const fromAbove = camera.position.y > 6
+    const front = fromAbove ? this.high : this.ground
+    const back = fromAbove ? this.ground : this.high
+    back.composite(target, camera, day, glow)
+    front.composite(target, camera, day, glow)
+    this.wick.composite(target, camera, day, glow)
   }
 }

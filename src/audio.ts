@@ -2,8 +2,12 @@ import type { PerspectiveCamera, Vector3 } from 'three'
 
 const range = (a: number, b: number) => a + Math.random() * (b - a)
 
-// A short outdoor impulse. Irregular early returns from the walls, followed by
-// two decorrelated, increasingly muffled tails. Calculated once per context.
+const propagation = 343
+const clamp = (x: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, x))
+
+// The direct and first reflected paths are rebuilt for each source below.
+// The shared convolution models only the later, diffuse field. Its left
+// and right channels decorrelate progressively behind the first echoes.
 function street(ctx: BaseAudioContext) {
   const hz = ctx.sampleRate,
     ir = ctx.createBuffer(2, Math.floor(hz * 2.45), hz)
@@ -15,12 +19,13 @@ function street(ctx: BaseAudioContext) {
       const t = i / hz
       low += (range(-1, 1) - low) * 0.065
       middle += (range(-1, 1) - middle) * 0.3
-      if (t > 0.062) out[i] = low * 0.086 * Math.exp(-t * 2.9) + middle * 0.024 * Math.exp(-t * 5.2)
+      if (t > 0.062) {
+        const build = 1 - Math.exp(-(t - 0.062) * 28)
+        out[i] = build * (low * 0.085 * Math.exp(-t * 2.9) + middle * 0.038 * Math.exp(-t * 5.2))
+      }
     }
     for (const [t, vol] of [
-      [0.032, 0.47],
-      [0.071, 0.39],
-      [0.128, 0.33],
+      [0.128, 0.26],
       [0.21, 0.22],
       [0.36, 0.15],
       [0.59, 0.094],
@@ -50,6 +55,7 @@ export class StreetAudio {
     }
   }
   private lastTick = -1
+  private wing?: { distance: number; time: number }
   private voices = new Set<AudioScheduledSourceNode>()
   muted = false
 
@@ -116,6 +122,8 @@ export class StreetAudio {
     this.dry.gain.setTargetAtTime(0, t, 0.007)
     for (const voice of this.voices) voice.stop(t + 0.03)
     this.voices.clear()
+    this.wing = undefined
+    this.lastTick = -1
     this.dry.gain.setTargetAtTime(1, t + 0.04, 0.018)
   }
 
@@ -129,30 +137,120 @@ export class StreetAudio {
     const ctx = this.ctx
     if (!ctx || this.paused || this.muted || !intensity) return
     const eye = this.listener
-    const dx = position.x - (eye?.position.x ?? 0),
-      dy = position.y - (eye?.position.y ?? 1.65),
-      dz = position.z - (eye?.position.z ?? 0)
-    const right = eye?.matrixWorld.elements
-    const lateral = right ? dx * right[0] + dy * right[1] + dz * right[2] : dx
+    const ox = eye?.position.x ?? 0,
+      oy = eye?.position.y ?? 1.65,
+      oz = eye?.position.z ?? 0
+    const dx = position.x - ox,
+      dy = position.y - oy,
+      dz = position.z - oz
+    const axes = eye?.matrixWorld.elements
     const distance = Math.hypot(dx, dy, dz)
-    const t = ctx.currentTime + after + 0.004 + distance / 343
+    const emitted = ctx.currentTime + after + 0.004
+    const speed = propagation * this.speed
+    const t = emitted + distance / speed
     if (event === 'crackle') {
-      if (t - this.lastTick < 0.012) return
+      if (Math.abs(t - this.lastTick) < 0.012) return
       this.lastTick = t
     }
-    const pan = ctx.createStereoPanner()
-    pan.pan.value = Math.max(-1, Math.min(1, (1.6 * lateral) / Math.max(1, distance)))
+    const report = event === 'bang' || event === 'boom'
+    const moving = event === 'whistle'
+    const directional = report || moving || event === 'launch' || event === 'scream' || event === 'laugh'
     const gain = ctx.createGain()
-    gain.gain.value = (intensity * range(0.9, 1.07)) / (1 + distance * 0.023)
+    gain.gain.value = (intensity * range(0.92, 1.065)) / (1 + distance * 0.024)
+    const bearing = (x: number, y: number, z: number) => {
+      const right = axes ? x * axes[0] + y * axes[1] + z * axes[2] : x
+      return clamp((1.38 * right) / Math.max(0.26, Math.hypot(x, y, z)), -0.98, 0.98)
+    }
+    const behind = clamp(
+      (axes ? dx * axes[8] + dy * axes[9] + dz * axes[10] : dz) / Math.max(0.26, distance),
+      0,
+      1,
+    )
+    const pan = ctx.createStereoPanner()
+    const balance = (pan.pan.value = bearing(dx, dy, dz))
     const air = ctx.createBiquadFilter()
     air.type = 'lowpass'
-    air.frequency.value = 17800 / (1 + distance * 0.029)
+    air.Q.value = -2.4
+    air.frequency.value = 18300 / (1 + distance * 0.035 + behind * 1.35)
+    gain.connect(air).connect(pan)
+    if (directional && Math.abs(balance) > 0.065) {
+      // Head shadow and extra travel to the far ear. Only the direct
+      // source gets the short interaural delay; reflections pan separately.
+      const split = ctx.createChannelSplitter(2),
+        join = ctx.createChannelMerger(2)
+      const far = balance > 0 ? 0 : 1
+      const around = ctx.createDelay(0.002)
+      around.delayTime.value = Math.abs(balance) * 0.00057
+      const shade = ctx.createBiquadFilter()
+      shade.frequency.value = 16500 - 10100 * Math.abs(balance)
+      pan.connect(split)
+      split.connect(join, 1 - far, 1 - far)
+      split.connect(around, far).connect(shade).connect(join, 0, far)
+      join.connect(this.dry)
+    } else pan.connect(this.dry)
+
     const echoes = ctx.createGain()
-    echoes.gain.value = 0.26 + Math.min(0.38, distance * 0.013)
-    gain.connect(air).connect(pan).connect(this.dry)
+    echoes.gain.value = 0.18 + Math.min(0.36, distance * 0.0084)
     pan.connect(echoes).connect(this.returns)
+    if (directional) {
+      // A single synthesised waveform feeds every image source. Reflections
+      // inherit the exact transient and cannot precede the direct wave.
+      const reflect = (x: number, y: number, z: number, level: number, cutoff: number) => {
+        const travel =
+          Math.hypot(x - ox, y - oy, z - oz) + Math.hypot(x - position.x, y - position.y, z - position.z)
+        const extra = Math.max(0, travel - distance) / speed
+        if (extra > 1.3) return
+        const lag = ctx.createDelay(extra + 0.005),
+          surface = ctx.createBiquadFilter()
+        lag.delayTime.value = extra
+        surface.type = 'lowpass'
+        surface.Q.value = -2
+        surface.frequency.value = cutoff / (1 + travel * 0.016)
+        const amplitude = ctx.createGain()
+        amplitude.gain.value = (level * (1 + distance * 0.105)) / (1 + travel * 0.105)
+        const image = ctx.createStereoPanner()
+        image.pan.value = bearing(x - ox, y - oy, z - oz)
+        gain.connect(lag).connect(surface).connect(amplitude).connect(image).connect(this.dry)
+      }
+      // Mirror the emitter about the finite façades along the avenue. If
+      // the specular ray passes above the roof, keep a weaker, darker edge
+      // return at the eaves instead of extending an invisible wall upward.
+      for (const side of [-1, 1]) {
+        const wall = side * 9.9
+        if (side * position.x >= 9.9 || side * ox >= 9.9) continue
+        const fraction = (wall - ox) / (2 * wall - position.x - ox)
+        const y = oy + fraction * dy,
+          z = oz + fraction * dz
+        if (z < -60 || z > 48) continue
+        const eaves = 9.6 + 1.23 * Math.sin(0.63 * z + side * 2)
+        const edge = 1 / (1 + Math.max(0, y - eaves) * 0.145)
+        reflect(wall, Math.min(y, eaves), z, (report ? 0.44 : 0.27) * edge, 1850 + 4700 * edge)
+      }
+      if (report) {
+        // The hard road adds a short comb, most audible from low viewpoints.
+        const fraction = oy / Math.max(0.01, oy + position.y)
+        reflect(ox + fraction * dx, 0, oz + fraction * dz, 0.18, 4600)
+        // The far end of the street returns a late, narrow slap.
+        const end = -60
+        if (oz > end && position.z > end) {
+          const k = (end - oz) / (2 * end - position.z - oz)
+          reflect(clamp(ox + k * dx, -8, 8), Math.min(13, oy + k * dy), end, 0.235, 3200)
+        }
+      }
+    }
+    let shift = 1
+    if (moving) {
+      if (this.wing) {
+        const dt = (emitted - this.wing.time) * this.speed
+        if (dt > 0.09 && dt < 0.75) {
+          const radial = (distance - this.wing.distance) / dt
+          shift = propagation / (propagation + clamp(radial, -32, 32))
+        }
+      }
+      this.wing = { distance, time: emitted }
+    }
     const pitch = Math.sqrt(this.speed)
-    const rate = range(0.88, 1.12) * pitch
+    const rate = (moving ? range(0.98, 1.02) : range(0.88, 1.12)) * pitch * shift
     const stretch = event === 'fuse' || event === 'hiss' || event === 'flame' ? 1 / this.speed : 1 / pitch
     const envelope = (start: number, attack: number, duration: number, amp: number) => {
       const g = ctx.createGain()
@@ -211,16 +309,46 @@ export class StreetAudio {
     } else if (event === 'flame') {
       noise(t, 0.21, 0.045, 3250, 1810, 0.024, 'bandpass')
     } else if (event === 'boom' || event === 'bang') {
-      const far = event === 'boom'
-      // The leading snap, resonant low impact and turbulent tail have different
-      // envelopes. The tail lasts longer over the rooftops than on the ground.
-      noise(t, far ? 0.115 : 0.064, far ? 1.32 : 1.04, 14500, 850)
-      noise(t + 0.004, far ? 0.57 : 0.27, 2.6, 1550, 160, 0.0015)
-      tone(t + 0.001, far ? 0.64 : 0.29, 0.65, far ? 103 : 163, 37)
-      noise(t + 0.018, far ? 1.65 : 0.8, 3.65, 310, 65, 0.016)
-      noise(t + 0.002, far ? 1.65 : 0.36, 1.82, 94, 46, 0.024)
-      if (!far) noise(t, 0.041, 0.88, 8100, 2250, 0.0001, 'highpass')
-      for (let i = 0; i < 4; i++) noise(t + range(0.025, 0.16), 0.26, 0.45, range(390, 1900), 97)
+      const sky = event === 'boom'
+      const sharp = !sky && intensity < 0.61
+      const decay = (sky ? 1.47 : sharp ? 0.38 : 0.76) * range(0.84, 1.18)
+      const brightness = 1 / (1 + distance * 0.0105)
+      const body = (sharp ? 1.34 : sky ? 0.84 : 1) * range(0.88, 1.12)
+      // A short asymmetric click with a negative lobe makes the first
+      // pressure transient distinct from the slower turbulent rumble.
+      const samples = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * 0.018), ctx.sampleRate)
+      const pulse = samples.getChannelData(0)
+      const width = (ctx.sampleRate * range(0.00016, 0.00043)) / (body * brightness)
+      for (let i = 0; i < pulse.length; i++) {
+        const s = i / width
+        pulse[i] = (1 - s) * Math.exp(-s) * (1 - Math.exp(-s * 19))
+      }
+      const snap = this.track(ctx.createBufferSource())
+      snap.buffer = samples
+      snap.playbackRate.value = pitch
+      snap.connect(gain)
+      snap.start(t)
+      noise(t, sky ? 0.13 : sharp ? 0.037 : 0.067, sky ? 1.13 : 0.92, 14500, 850, 0.00026 + distance * 0.000024)
+      noise(t + 0.002, decay * 0.38, 2.13, 1580 * body, 190, 0.0014)
+      tone(t + 0.001, decay * 0.31, sky ? 0.51 : 0.32, 133 * body, 72 * body)
+      noise(t + 0.012, decay, 3.54, 341 * body, 65, 0.012)
+      noise(t + 0.003, decay * 0.83, sky ? 2.45 : 1.55, 104 * body, 46, 0.021)
+      if (!sky) noise(t, sharp ? 0.027 : 0.042, 0.78, 8400, 2230, 0.00013, 'highpass')
+      // The late tail has separate, slightly detuned bands. Short snaps
+      // leave room for their neighbours rather than blurring a whole chain.
+      for (let i = 0; i < (sharp ? 2 : sky ? 6 : 4); i++) {
+        const centre = range(270, 1610) * body
+        noise(
+          t + range(0.017, 0.19) * decay * stretch,
+          decay * 0.4,
+          range(0.29, 0.64),
+          centre,
+          centre * 0.32,
+          0.002,
+          'bandpass',
+          range(0.7, 1.84),
+        )
+      }
     } else if (event === 'paper') {
       const crumple = range(1600, 3700)
       noise(t, 0.036, 0.2, crumple, 760, 0.001, 'bandpass', 0.72)
@@ -247,11 +375,11 @@ export class StreetAudio {
       crackles(t, 21, 0.41, 0.13)
     } else if (event === 'scream' || event === 'whistle' || event === 'laugh') {
       const spinning = event === 'whistle'
-      const sec = (spinning ? 0.53 : 1.09) * stretch
+      const sec = (spinning ? 0.51 : 1.69) * stretch
       const osc = this.track(ctx.createOscillator()),
         vol = ctx.createGain()
       const frequency = spinning ? 480 : 1700
-      const tremolo = range(19, 31)
+      const tremolo = range(17, 29)
       for (let i = 0; i <= 100; i++) {
         const r = i / 100,
           phase = r * sec * tremolo

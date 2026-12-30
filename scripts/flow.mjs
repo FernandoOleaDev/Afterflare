@@ -1,6 +1,7 @@
 // Runs inside Chrome via Vite. Read back the live density attachment only
 // in the test. The game itself never needs to wait for a GPU -> CPU copy.
 import { Vector3, WebGLRenderer } from 'three'
+import { software } from '../src/world/device.ts'
 import { Plume } from '../src/fluid/volume.ts'
 
 export function checkFlow() {
@@ -8,7 +9,12 @@ export function checkFlow() {
   const gl = renderer.getContext()
   if (!renderer.extensions.has('EXT_color_buffer_float'))
     throw Error('A floating-point framebuffer is required for this test.')
-  const fog = new Plume(renderer)
+  class TestVolume extends Plume {
+    gridShape() {
+      return new Vector3(40, 32, 40)
+    }
+  }
+  const fog = software(renderer) ? new TestVolume(renderer) : new Plume(renderer)
   fog.prepare()
   const { width: w, height: h } = fog.a
   const pixels = new Float32Array(w * h * 4)

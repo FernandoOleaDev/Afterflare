@@ -1,8 +1,8 @@
 # Afterflare
 
-**[Jugar en el navegador](https://htmlpreview.github.io/?https://raw.githubusercontent.com/FernandoOleaDev/Afterflare/gh-pages/Afterflare.html)** · [Descargar el HTML autónomo](https://github.com/FernandoOleaDev/Afterflare/raw/refs/heads/gh-pages/Afterflare.html) · [Demo de 22 segundos](docs/Afterflare.webm) · [Vuelo de Color Show](docs/Color-Show.webm) · [Referencias](docs/referencias.md) · [Escena y combustión](docs/escena.md)
+**[Jugar en el navegador](https://htmlpreview.github.io/?https://raw.githubusercontent.com/FernandoOleaDev/Afterflare/gh-pages/Afterflare.html)** · [Descargar el HTML autónomo](https://github.com/FernandoOleaDev/Afterflare/raw/refs/heads/gh-pages/Afterflare.html) · [Demo de la versión 0.3](docs/Afterflare.webm) · [Color Show en 0.3](docs/Color-Show.webm) · [Referencias](docs/referencias.md) · [Escena y combustión](docs/escena.md) · [Artículos y pruebas](docs/investigacion.md)
 
-Simulador de pirotecnia individual en WebGL 2. Camina por un barrio mediterráneo, elige entre 32 artículos de nueve familias y prueba el encendido manual o automático. El viento afecta a la llama, el vuelo, el humo y las cenizas. El navegador calcula el sonido estéreo y simula dos volúmenes de fluido, uno para el fuego y otro para el humo. Puedes parar el tiempo y caminar entre las chispas.
+Simulador de pirotecnia individual en WebGL 2. Camina por un barrio mediterráneo, elige entre 32 artículos de nueve familias y prueba el encendido manual o automático. El viento afecta a la llama, el vuelo, el humo y las cenizas. Puedes crear tus propios cohetes en el taller. El navegador sintetiza el sonido estéreo y resuelve campos de calor, llama y humo a distintas escalas. Puedes parar el tiempo y caminar entre las chispas.
 
 [![Color Show sobre el barrio del Olivo, captura de la aplicación en Chrome](docs/afterflare.webp)](https://htmlpreview.github.io/?https://raw.githubusercontent.com/FernandoOleaDev/Afterflare/gh-pages/Afterflare.html)
 
@@ -12,6 +12,10 @@ Simulador de pirotecnia individual en WebGL 2. Camina por un barrio mediterráne
 2. Prueba **Color Show** de noche. En **Cámara**, elige **Seguimiento** y pulsa **Lanzar**. Para guardar el vuelo en un solo paso elige **Grabar demo**. El vídeo incluye el audio del juego y omite la interfaz.
 3. Elige **Humo rosa**, deja el viento a cero y aumenta la velocidad cuando se forme la nube. Activa **Órbita** para ver el volumen desde otro ángulo.
 4. Lanza **Kilauea** de noche, pulsa **V** dos veces para bajar a 0,25× y **P** para congelar las chispas. Acércate con la rueda y pulsa **.** para avanzar un fotograma.
+5. Abre **Catálogo → Taller de cohetes**. Ponle nombre, selecciona forma, colores, papel, estela y color final. **Guardar** conserva el diseño en el navegador. **Usar cohete** lo coloca en la bandeja para la siguiente prueba.
+6. Activa **Cámara → Mediciones** con **J**. Compara los vuelos de Abejitas, Ovni y Color Show. La gráfica de altura indica la posición del objeto mientras está en vuelo. Para baterías y candelas muestra el más alto de los proyectiles activos. Al desaparecer el último proyectil baja a cero y se conserva la altura máxima.
+
+![Taller de cohetes](docs/taller.webp)
 
 ![Humo rosa con viento lateral y sombra en la calzada](docs/humo.webp)
 
@@ -26,6 +30,7 @@ Simulador de pirotecnia individual en WebGL 2. Camina por un barrio mediterráne
 | V | Alternar 1×, 0,5×, 0,25× y 0,1× |
 | P | Pausar o reanudar la simulación. La cámara sigue disponible |
 | . | Avanzar 1/60 s y quedar en pausa |
+| J | Abrir las mediciones de vuelo, avance o pérdida de masa de la pieza activa |
 | H | Ocultar o recuperar la interfaz |
 | Espacio | Lanzar o detener el efecto |
 | 1–8 | Seleccionar una tarjeta visible |
@@ -40,11 +45,12 @@ El juego contiene destellos y sonidos intensos. El primer efecto es silencioso. 
 
 ## Cómo funciona
 
-- El [escenario 3D](docs/escena.md) tiene calzada, aceras, árboles, casas, un campanario y relieve a distancia. La iluminación, las sombras y el postprocesado cambian con el entorno.
-- El mechero genera un campo local de calor. La llama ilumina el cordón trenzado. La emisión sigue el frente de combustión y las superficies cambian a medida que se consumen.
+- El [escenario 3D](docs/escena.md) tiene calzada, aceras, árboles, casas, un campanario y relieve a distancia. Se calculan mapas de luz para calzada y fachadas, reflejos de la calle, sombras, luz volumétrica y destellos dinámicos.
+- El [tejido y el papel](src/world/thermal.ts) intercambian calor entre celdas. La mecha se acorta a medida que reaccionan sus hebras. Las partes del envoltorio que pierden la sujeción se desprenden.
 - Los granos incandescentes se fragmentan, rebotan y se enfrían. Los trozos de papel más calientes pierden superficie, desprenden humo y dejan restos al tocar el suelo.
-- El [humo volumétrico](src/fluid/volume.ts) se calcula en la GPU con WebGL 2 y `EXT_color_buffer_float`. La malla de 96 × 72 × 96 celdas se usa primero en el encendido manual y luego alrededor del efecto a ras de suelo. El humo lejano y las emisiones que quedan fuera de la malla usan partículas. En equipos sin esa extensión se mantiene la versión de partículas.
-- Web Audio combina ruido filtrado, osciladores, retardos por distancia, paneo estéreo y una respuesta al impulso generada para la calle. El juego no descarga muestras de sonido.
+- El [humo volumétrico](src/fluid/volume.ts) se calcula en la GPU con WebGL 2 y `EXT_color_buffer_float`. Tres mallas separan el humo de la mecha, la calle y las coronas en altura. Con un renderizador por software se reduce la resolución. En equipos sin esa extensión se mantiene la versión de partículas.
+- Los [cohetes y las alas](src/fx/flight.ts) responden al viento y cambian de actitud en vuelo. La [traca](src/fx/chain.ts) transmite la activación entre eslabones que pueden separarse y rodar por el suelo.
+- Web Audio combina ruido filtrado, osciladores, retardos por distancia, reflejos de las fachadas, paneo estéreo y una respuesta al impulso generada para la calle. El juego no descarga muestras de sonido.
 - Se estudiaron [Three.Quarks](https://docs.quarks.art/docs/getting-started) y [GPU Particle Fireworks](https://cdn.charliehoey.com/threejs-demos/gpu-particle-fireworks.html). El motor propio permite ajustar las trayectorias, la persistencia de los trazos y el encendido del humo para cada familia.
 - Las fichas comerciales y los vídeos inspiran los efectos. Los diseños de los envases son originales. Los tiempos, las distancias aparentes y el sonido se han adaptado al juego. La simulación carece de calibración física para usos reales. Consulta las [notas de análisis y sus límites](docs/referencias.md).
 
@@ -54,7 +60,7 @@ Con Node.js 24 y npm, instala las dependencias con `npm ci` y arranca Vite con `
 
 | Comando | Comprobación |
 | --- | --- |
-| `npm test` | Catálogo, iconos, ciclos de vida, señales de audio y liberación de partículas |
+| `npm test` | Catálogo, iconos, ciclos de vida, cámaras, movimiento, traca, transferencia de calor y masa desprendida |
 | `npm run build` | Verificación de TypeScript y compilación en `dist/` |
 | `npm run browser` | Interacción WebGL en Chrome, contacto de la llama, navegación, control del tiempo, grabación, síntesis estéreo y lectura de densidad de humo con y sin viento |
 | `npm run browser -- https://fernandooleadev.github.io/Afterflare/` | Prueba del sitio desplegado |

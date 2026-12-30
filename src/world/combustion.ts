@@ -1,3 +1,5 @@
+import { SurfaceFire } from './material'
+import { WIDTH, HEIGHT, ROWS, WICK, STRANDS, TOP, RODS, LINKS } from './thermal'
 import * as T from 'three'
 import type { Kind } from '../catalog'
 
@@ -15,14 +17,58 @@ export function fuseTip(prop: T.Object3D, progress: number, out: T.Vector3) {
 }
 
 const state = /* glsl */ `
-  // x: wick progress, y: effect progress, z: shot count, w: flicker clock
+  uniform sampler2D afCells;
+  uniform vec4 afBounds;
+  uniform vec2 afSize;
   uniform vec4 afState;
   uniform vec3 afSeed;
-  uniform float afPitch;
+  uniform float afPitch,afCount;
   uniform vec4 afSocket;
   varying vec2 afWeave;
   varying vec4 afPoint;
   varying float afIndex;
+  // Sample the state stored in material coordinates. The only clipping
+  // criterion is support remaining in the CPU sheet, never a timer.
+  vec4 afSample(vec4 s,vec2 weave,float id){
+    vec3 p=s.xyz;
+    vec2 grid;
+    if(s.w>2.5&&s.w<3.5)return vec4(afState.x,1.,0.,1.);
+    if(s.w>=1.&&s.w<2.1){
+      float lengthwise=s.w-1.;
+      #ifdef AF_CHAIN
+        if(lengthwise<.83){
+          float port=clamp(lengthwise/.83*afCount,.5,afCount-.5);
+          return texture2D(afCells,vec2(port,${LINKS}.+.5)/vec2(${WIDTH}.,${HEIGHT}.));
+        }
+        lengthwise=(lengthwise-.83)/.17;
+      #endif
+      grid=vec2(clamp(lengthwise,.0,1.)*${WIDTH - 1}.+.5,${WICK}.+.5+fract(weave.y)*${STRANDS - 1}.);
+    }else if(s.w>=4.){
+      float pin=floor((s.w-4.)/2.);
+      float where=clamp(s.w-4.-pin*2.,0.,1.);
+      grid=vec2((1.-where)*${WIDTH - 1}.+.5,${RODS}.+.5+pin);
+    }else{
+      float theta=atan(p.x,p.z+.0000001)/6.283185307+.5;
+      float v=(p.y-afBounds.x)/(afBounds.y-afBounds.x);
+      #ifdef AF_SPINNER
+        theta=clamp(p.x*.5+.5,.006,.994);
+      #elif defined(AF_CHAIN)
+        if(id>=0.){
+          vec4 energy=texture2D(afCells,vec2(floor(id+.5)+.5,${LINKS}.+.5)/vec2(${WIDTH}.,${HEIGHT}.));
+          float edge=smoothstep(.57,1.01,weave.y);
+          return mix(vec4(0.,1.,0.,1.),energy,edge);
+        }
+        theta=clamp(p.x/.469+.5,.006,.994);
+      #endif
+      grid=vec2(theta*${WIDTH}.,clamp(v,0.,1.)*${ROWS - 1}.+.5);
+      #ifdef AF_CAKE
+        if(p.y>.945||id>=0.){
+          grid=clamp(p.xz/afSize+.5,0.,1.)*${WIDTH - 1}.+vec2(.5,${TOP}.+.5);
+        }
+      #endif
+    }
+    return texture2D(afCells,grid/vec2(${WIDTH}.,${HEIGHT}.));
+  }
 `
 
 const deform = /* glsl */ `
@@ -33,50 +79,20 @@ const deform = /* glsl */ `
     afPoint.xyz = (instanceMatrix * vec4(position, 1.)).xyz;
     afIndex = float(gl_InstanceID);
   #endif
-  if (afState.y > .0) {
-    vec3 loc = afPoint.xyz;
-    // Paper wrinkles travel down the sleeve. The lower edge remains grounded.
+  vec4 materialField=afSample(afPoint,uv,afIndex);
+  float shrinkage=1.-materialField.g;
+  if(shrinkage>.001){
     if(afPoint.w>.08 && afPoint.w<.2){
-      float a=atan(loc.z,loc.x);
-      float crinkle=.48*sin(6.*a+loc.y*19.+afSeed.x)
-                   +.34*sin(17.*a-loc.y*10.)+.18*sin(8.*a+37.*loc.y);
-      float spent=smoothstep(.04,.31,afState.y+loc.y-.87+crinkle*.094);
-      float collapse=smoothstep(.83,1.,afState.y);
-      #ifdef AF_ROCKET
-        spent=0.;
-      #endif
-      #ifdef AF_SPARKLER
-        spent*=.36;
-      #endif
-      #ifdef AF_SMOKE
-        spent*=.42;
-      #endif
-      transformed.xz*=1.+spent*(.089*crinkle-.061*collapse);
-      #if defined(AF_FOUNTAIN) || defined(AF_ROMAN)
-        transformed.y-=spent*loc.y*(.031*crinkle+.092*collapse);
-      #endif
+      // Curl away from the hotter neighbour, fold more as fibres shrink.
+      vec4 delta=vec4(.0,.017,.0,.0);
+      float bend=afSample(afPoint+delta,uv,afIndex).g-afSample(afPoint-delta,uv,afIndex).g;
+      float radial=.027*shrinkage+.085*bend;
+      transformed.xz*=1.-radial;
+      transformed.y-=shrinkage*afPoint.y*.023+abs(bend)*.007;
+    }else if(afPoint.w>=4.){
+      transformed.xz*=1.-.73*shrinkage;
+      transformed.x+=shrinkage*.012*afPoint.y*afPoint.y;
     }
-    #if defined(AF_SPARKLER)
-      if (afPoint.w >= 4.) {
-        // Most of the coating falls away. A slender warped wire remains.
-        float spent = smoothstep(.01,.13,afState.y - (afPoint.w-4.));
-        transformed.xz *= 1.-.73*spent;
-        transformed.x += spent*.009*sin(18.*loc.y+13.*loc.x);
-        transformed.z -= spent*.017*pow(max(.0,loc.y),3.);
-      }
-    #elif defined(AF_FOUNTAIN) || defined(AF_ROMAN)
-      if (afPoint.w <.5) {
-        float sink = smoothstep(.74,1.,afState.y)*smoothstep(.19,.89,loc.y);
-        float fold = sin(89.*loc.x + 123.*loc.z);
-        transformed.y -= sink*(.088+.036*fold);
-        transformed.xz *= 1.+sink*(.13*fold-.18);
-      }
-    #elif defined(AF_CHAIN)
-      #ifdef USE_INSTANCING
-        float spent=smoothstep(.04,1.3,afState.y*afState.z - (afState.z-1.-afIndex));
-        transformed.xz *= 1.-.67*spent;
-      #endif
-    #endif
   }
 `
 
@@ -120,10 +136,10 @@ const char = /* glsl */ `
     float strand=mix(cos(4.*b+1.5*tooth),cos(5.*a+1.5*tooth),lay)*
                   (1.-smoothstep(.52,3.4,4.*fwidth(a)));
     float worn=smoothstep(.64,.94,.46*lint+.54*tooth);
-    float down=.46+.64*smoothstep(-.8,.62,layer);
+    float down=.81+.27*smoothstep(-.8,.62,layer);
     vec3 dyed=diffuseColor.rgb*vec3(1.,.9,.76)*(.46+1.04*lint);
     diffuseColor.rgb=mix(dyed,vec3(.27,.294,.159),.51*worn);
-    diffuseColor.rgb*=down*(1.+strand*.21+grainWeight*(grit-.5)*.81);
+    diffuseColor.rgb*=down*(1.+strand*.11+grainWeight*(grit-.5)*.81);
     diffuseColor.rgb*=.6+.4*smoothstep(.0,.13,afWeave.x);
     roughnessFactor=.68+.22*grit;
     relief=.000091*strand+.00029*grit;
@@ -220,183 +236,56 @@ const char = /* glsl */ `
   float area=dot(deltaX,axisX);
   vec3 slope=axisX*dFdx(relief)+axisY*dFdy(relief);
   normal=normalize(normal-grainWeight*sign(area)*slope/max(1e-10,abs(area)));
+  vec4 state=afSample(afPoint,afWeave,afIndex);
+  float localHeat=state.r;
+  float paperLoss=1.-state.g;
+  float residue=state.b;
+  float solid=state.a;
   if(afPoint.w>2.5 && afPoint.w<3.5){
-    // Jagged plug follows the shrinking, open tube in macro shots.
-    float gritty=afNoise((afPoint.xyz+afSeed)*615.);
-    diffuseColor.rgb*=.39+gritty;
-    if(afState.x>0.){
-      float glow=(.43+gritty*.86+.16*sin(afState.w*43.+gritty*22.))*(.53+.63*grit);
-      if(role>3.1)glow*=1.33;
-      glow*=.58+.42*smoothstep(.28,.76,fibre);
-      totalEmissiveRadiance+=vec3(1.42,.19,.003)*glow + vec3(1.,.51,.19)*pow(glow,4.);
-    }
-  } else if (afState.x > 0. || afState.y > 0.) {
-    float fuse=afState.x, burn=afState.y;
-    float shot=burn*afState.z;
-    vec3 p=afPoint.xyz;
-    vec3 q=p+afSeed;
-    // Material coordinates are fixed to the unspent paper, including on wings
-    // and spinning bodies. Subpixel texture bands are integrated out in the distance.
-    float pixel=length(fwidth(p));
-    float clump=afNoise(q*6.8);
-    float mottling=mix(afNoise(q*23.4),.5,smoothstep(.027,.08,pixel));
-    float fibre=mix(afNoise(q*vec3(99.,138.,102.)),.5,smoothstep(.007,.032,pixel));
-    float pore=mix(afNoise(q*294.),.5,smoothstep(.002,.011,pixel));
-    float rough=(clump-.5)*.24+(mottling-.5)*.11+(fibre-.5)*.045+(pore-.5)*.016;
-    float start=smoothstep(.59,1.,fuse);
-    float phase=1.-smoothstep(.91,1.,burn);
-    float pulse=sin(afState.w*43.+q.x*22.+p.y*75.)*.12+sin(afState.w*69.+q.z*17.)*.09;
-    float d=-1.;  // signed distance to the glowing front
-    float loss=-1.;
-    float glow=0.;
-    float width=.021;
-    float ignition=.9;
-    float mineralCover=1.;
-    if (afPoint.w >= 1. && afPoint.w <= 2.001) {
-      // The unburnt cord shortens from the loose end to the casing.
-      float path=afPoint.w-1.;
-      #ifdef AF_CHAIN
-        d=path-1.+.17*fuse+.86*burn;
-      #else
-        d=path-1.+fuse;
-        if(fuse>=1.)discard;
-      #endif
-      d=d*max(.7,afPitch*.51)+.034*(fibre-.5)+.026*(pore-.5)+.009*sin(18.84956*afWeave.y);
-      loss=d-.048;
-      width=.019;
-      ignition=.79+.71*fibre;
-      float cinder=smoothstep(-.13,-.014,d+.013*mottling);
-      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.038,.018,.012),cinder);
-
-      #ifdef AF_CHAIN
-        phase=1.-smoothstep(.98,1.,burn);
-      #endif
-    } else {
-      #ifdef AF_SPARKLER
-        if(afPoint.w>=4.){
-          d=(burn-(afPoint.w-4.))*.45+.011*(pore-.5);
-          width=.027;
-          ignition=2.6;
-          phase*=start;
-        }else{
-          d=p.y-.66+burn*.24+rough+.53*smoothstep(.78,1.,burn);
-          ignition=.045;
-        }
-      #elif defined(AF_CHAIN)
-        if (afIndex>=0.) {
-          float after=shot-(afState.z-1.-afIndex);
-          d=clamp(after,-1.,1.)*.22 + rough*.45;
-          loss=d-.165+.045*(fibre-.5);
-          ignition=1.5;
-        }else{
-          d=p.y-.94+.89*burn+rough;
-          loss=d-.21+.17*(clump-.5);
-        }
-        phase*=start;
-      #elif defined(AF_CAKE)
-        // Each opening goes from clean to incandescent to spent independently.
-        float rows=floor(sqrt(afState.z)), cols=ceil(afState.z/rows);
-        vec2 grid=vec2(cols,rows);
-        vec2 span=vec2(.5,.34)+vec2(.18,.17)*grid;
-        vec2 cell=clamp(p.xz/span+.5,vec2(0),vec2(.99999))*grid;
-        float id=floor(cell.y)*cols+floor(cell.x);
-        if(afIndex>=0.)id=afIndex;
-        float after=shot-id;
-        float top=smoothstep(.927,.96,p.y);
-        float central=1.-smoothstep(.29,.57,length(fract(cell)-.5));
-        float hot=step(.0,after)*exp(-max(.0,after)*1.9)*step(id,afState.z-.5);
-        float outside=p.y-1.15+.81*burn+rough*1.69+.51*smoothstep(.71,1.,burn);
-        float prior=clamp(after,-1.,1.)*.29+rough;
-        d=mix(outside,max(min(outside,-.13),prior),top);
-        mineralCover=mix(.82,.43*(1.-central),top);
-        glow=hot*top*(.31+central*2.35);
-        loss=outside-1.19+.078*(fibre-.5);
-        phase*=start;
-        ignition=.21;
-      #elif defined(AF_ROCKET)
-        d=.284+start*.131+burn*.64-p.y+rough*.68;
-        // The narrow guide behind the sleeve only collects a little soot.
-        if (role>.21&&role<.26) {
-          d=burn*.26+rough*.36-abs(p.y-.385)-.12;
-          ignition=.072;
-        }
-        // The airborne sleeve stays connected to the guide until the burst.
-        loss=-1.;
-        phase*=start;
-      #elif defined(AF_CRACKER)
-        d=p.y-.922+.159*start+.9*burn+rough*.42;
-        phase*=start;
-        ignition=.66;
-      #elif defined(AF_SPINNER)
-        d=.034*start+burn*1.31-length(p.xy*vec2(.72,1.))+rough;
-        loss=d-.88-.47*smoothstep(.15,.55,length(p.xy));
-        phase*=start;
-      #elif defined(AF_SMOKE)
-        d=p.y-1.014+.163*start+.72*burn+rough*1.88+.34*smoothstep(.65,1.,burn);
-        mineralCover=.07+.46*mottling;
-        // The rim and base remain intact, blackened by the plume.
-        ignition=.26;
-        phase*=start;
-        glow=.31*step(.82,p.y)*(1.-smoothstep(.0,.13,length(p.xz)))*start;
-      #else
-        d=p.y-1.052+.169*start+.98*burn+rough*1.31;
-        phase*=start;
-        // A connected, ragged rim. Its cut height only varies with azimuth,
-        // so no isolated pieces of the shell are left hanging in the air.
-        float angle=6.2831853*afWeave.x;
-        vec3 ring=vec3(cos(angle),sin(angle),.0);
-        float fray=.193*(afNoise(ring*6.4+afSeed)-.5)
-                    +.059*(afNoise(ring*28.3+afSeed)-.5)
-                    +.038*(afNoise(ring*73.9+afSeed)-.5);
-        loss=p.y-1.572+.169*start+.98*burn+fray;
-        #ifdef AF_ROMAN
-          glow=step(.73,p.y)*exp(-fract(shot)*7.)*.79*start;
-        #endif
-      #endif
-    }
-
-    // Blistered varnish, black brittle char, pale mineral flakes and fissures.
-    if(afPoint.w<1. || afPoint.w>=4.){
-      // During ignition, preheating stays in the immediate vicinity of the plug.
-      d=mix(-.51,d,start);
-      loss=mix(-.51,loss,start);
-    }
-    float browning=smoothstep(-.138,-.015,d);
-    float black=smoothstep(-.065,.017,d);
-    float ash=smoothstep(.057,.28,d+.18*(mottling-.5));
-    float grit=.43*fibre+.32*pore+.25*mottling;
-    float cracks=1.-smoothstep(.012,.077,abs(mottling-.51+.14*(fibre-.5)));
-    cracks*=1.-smoothstep(.006,.026,pixel);
-    float chalk=smoothstep(.31,.77,grit+.42*(clump-.5));
-    vec3 carbon=vec3(.013,.009,.007)*(.6+1.6*grit);
-    vec3 mineral=vec3(.42,.398,.359)*chalk*mineralCover*(1.-.84*cracks);
-    float cavity=.43+.72*clump+.15*mottling;
-    vec3 residue=carbon+ash*mineral*cavity;
-    diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.52,.22,.07),browning);
-    diffuseColor.rgb=mix(diffuseColor.rgb,residue,black);
-    roughnessFactor=mix(roughnessFactor,.97,black);
-    metalnessFactor*=1.-black;
-    // Use the surface derivatives to perturb the normal of charred patches.
-    float blister=black*(fibre*.0027+pore*.002+cracks*.003);
-    vec3 dx=dFdx(-vViewPosition),dy=dFdy(-vViewPosition);
-    if(afPoint.w>.08 && afPoint.w<.2 && length(cross(dx,dy))>1e-12){
-      vec3 facet=normalize(cross(dx,dy));
-      normal=normalize(mix(normal,facet,.58*black));
-    }
-    vec3 rx=cross(dy,normal),ry=cross(normal,dx);
-    float area=dot(dx,rx);
-    vec3 slope=rx*dFdx(blister)+ry*dFdy(blister);
-    normal=normalize(normal-sign(area)*slope/max(1e-8,abs(area)));
-
-    float band=max(width,min(.045,pixel*.57));
-    float front=exp(-abs(d)/band);
-    float embers=exp(-abs(d-.068)*13.)*cracks*smoothstep(.27,.75,fibre);
-    float fissure=exp(-abs(d-.117)*7.)*smoothstep(.45,.88,grit)*cracks;
-    embers+=fissure*.63;
-    float heat=(glow+ignition*(front+embers*.73))*phase*(.54+grit+pulse);
-    totalEmissiveRadiance+=vec3(1.86,.023,.002)*heat+
-      vec3(1.,.51,.025)*heat*heat+vec3(.39,.55,.49)*pow(max(.0,heat-.78),3.);
-    if(loss>.0)discard;
+    float porous=afNoise((afPoint.xyz+afSeed)*615.);
+    diffuseColor.rgb*=.46+porous;
+    localHeat*=.55+porous;
+  }
+  if(role>=1.&&role<2.1){
+    if(solid<.36)discard;
+    // The undamaged strands darken ahead of the hot core as heat crosses
+    // the outer braid. Probe in material space, not in screen coordinates.
+    vec4 lead=afSample(afPoint+vec4(0.,0.,0.,.019),afWeave,afIndex);
+    float toast=smoothstep(.04,.59,max(lead.r,localHeat)+.21*paperLoss);
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.039,.015,.007)*(.6+fibre),toast);
+  }
+  if(role<.5 && solid<.06)discard;
+  if(role>.56&&role<.62){
+    // Retained structural cardboard chars under the outer paper. It has
+    // different thermal inertia and more mineral residue than the wrapper.
+    float layers=.5+.5*sin(loc.y*772.+afNoise(loc*91.)*4.5);
+    float cut=smoothstep(.92,1.,afWeave.y);
+    float pits=afNoise(loc*121.);
+    if(cut>.3+grit*.9&&paperLoss>.9)discard;
+    diffuseColor.rgb*=.42+.5*grit+.29*layers;
+    localHeat*=.55;
+    paperLoss=max(paperLoss,.86*(1.-solid));
+    residue=max(residue,paperLoss*(.51+.29*pits));
+  }
+  if(paperLoss>.001 || localHeat>.001){
+    // Colour comes from stock, carbon and mineral left at THIS location.
+    float clump=afNoise((loc+afSeed)*31.);
+    float fissure=1.-smoothstep(.004,.072,abs(.58*clump+.42*fibre-.529));
+    float oxidized=clamp(paperLoss-residue,0.,1.);
+    float scale=smoothstep(.04,.71,paperLoss);
+    vec3 cinder=vec3(.014,.008,.004)*(.53+1.29*grit);
+    vec3 dust=vec3(.32,.288,.253)*(.26+grit)*(.6+.58*clump);
+    cinder=mix(cinder,dust,oxidized*oxidized*(1.-.77*fissure));
+    diffuseColor.rgb*=mix(vec3(1.),vec3(.53,.19,.071),smoothstep(.0,.54,paperLoss+localHeat*.25));
+    diffuseColor.rgb=mix(diffuseColor.rgb,cinder,scale);
+    roughnessFactor=mix(roughnessFactor,.978,scale);
+    metalnessFactor*=1.-scale;
+    float blister=scale*(fibre*.0013+tooth*.001+fissure*.0014);
+    vec3 slope2=axisX*dFdx(blister)+axisY*dFdy(blister);
+    normal=normalize(normal-grainWeight*sign(area)*slope2/max(1e-10,abs(area)));
+    float red=smoothstep(.16,1.02,localHeat)*(.49+.66*grit+.29*fissure);
+    float yellow=smoothstep(.55,1.21,localHeat)*red;
+    totalEmissiveRadiance+=vec3(2.21,.095,.001)*red*red+vec3(1.94,.96,.061)*yellow*yellow;
   }
 `
 
@@ -404,7 +293,6 @@ const char = /* glsl */ `
  * stores coordinates before the display group's height normalization. Its fourth
  * component distinguishes the case (0), paper (.125), wick (1–2), plug (3) and coated wires (4–5.12). */
 export function makeCombustion(prop: T.Object3D, kind: Kind, shots: number) {
-  const progress = new T.Vector4(0, 0, shots, 0)
   const seed = new T.Vector3().random().multiplyScalar(15)
   const materials = new Set<T.MeshStandardMaterial>()
   const geometries = new Set<T.BufferGeometry>()
@@ -423,6 +311,16 @@ export function makeCombustion(prop: T.Object3D, kind: Kind, shots: number) {
   const axis = new T.Vector3(0, 1, 0),
     tangent = new T.Vector3()
   const point = new T.Vector3()
+  const fire = new SurfaceFire(prop, kind, shots, new T.Vector3(socket.x, socket.y, socket.z), (progress) => {
+    if (!terminal || !yarn) return
+    terminal.visible = progress < 1
+    if (terminal.visible) {
+      const edge = 1 - (kind === 'chain' ? 0.17 : 1) * progress
+      yarn.path.getPointAt(edge, terminal.position)
+      terminal.quaternion.setFromUnitVectors(axis, yarn.path.getTangentAt(edge, tangent))
+    }
+  })
+  let rod = 0
   for (const mesh of meshes) {
     if (geometries.has(mesh.geometry)) mesh.geometry = mesh.geometry.clone()
     const g = mesh.geometry
@@ -430,14 +328,20 @@ export function makeCombustion(prop: T.Object3D, kind: Kind, shots: number) {
     mesh.updateMatrix()
     const positions = g.attributes.position
     const surface = new Float32Array(positions.count * 4)
+    const stick =
+      kind === 'sparkler' &&
+      g instanceof T.CylinderGeometry &&
+      !g.parameters.openEnded &&
+      g.parameters.heightSegments >= 26
+    const slot = stick ? rod++ : 0
     for (let i = 0; i < positions.count; i++) {
       point.fromBufferAttribute(positions, i)
       let role = mesh.userData.finish ?? 0
-      if (g instanceof T.CylinderGeometry && g.parameters.openEnded) role = 0.125
+      if (mesh.userData.support) role = 0.59
+      else if (g instanceof T.CylinderGeometry && g.parameters.openEnded) role = 0.125
       else if (mesh === cord || mesh.userData.threads) role = 1 + g.attributes.uv.getX(i)
       else if (mesh === terminal) role = 3
-      else if (kind === 'sparkler' && g instanceof T.CylinderGeometry && g.parameters.heightSegments >= 26)
-        role = 4 + (0.25 - point.y) / 0.45
+      else if (stick) role = 4 + 2 * slot + (0.25 - point.y) / 0.45
       point.applyMatrix4(mesh.matrix)
       point.toArray(surface, i * 4)
       surface[i * 4 + 3] = role
@@ -449,8 +353,12 @@ export function makeCombustion(prop: T.Object3D, kind: Kind, shots: number) {
     material.side = T.DoubleSide
     material.customProgramCacheKey = () => 'paper-' + kind
     material.onBeforeCompile = (shader) => {
-      shader.uniforms.afState = { value: progress }
+      shader.uniforms.afState = { value: fire.heartbeat }
+      shader.uniforms.afCells = { value: fire.surface }
+      shader.uniforms.afBounds = { value: fire.bounds }
+      shader.uniforms.afSize = { value: fire.size }
       shader.uniforms.afSeed = { value: seed }
+      shader.uniforms.afCount = { value: shots }
       shader.uniforms.afPitch = { value: pitch }
       shader.uniforms.afSocket = { value: socket }
       const prefix = '#define AF_' + kind.toUpperCase() + '\n' + state
@@ -468,17 +376,5 @@ export function makeCombustion(prop: T.Object3D, kind: Kind, shots: number) {
     }
     material.needsUpdate = true
   }
-  return (fuse: number, burn: number, seconds = 0) => {
-    if (progress.x === 0 && fuse > 0) seed.random().multiplyScalar(15)
-    progress.set(T.MathUtils.clamp(fuse, 0, 1), T.MathUtils.clamp(burn, 0, 1), shots, seconds)
-    if (terminal && yarn) {
-      const u = 1 - (kind === 'chain' ? 0.17 * progress.x + 0.86 * progress.y : progress.x)
-      terminal.visible = u > 0
-      if (terminal.visible) {
-        const edge = Math.min(1, u + 0.027 / Math.max(0.7, pitch * 0.51))
-        yarn.path.getPointAt(edge, terminal.position)
-        terminal.quaternion.setFromUnitVectors(axis, yarn.path.getTangentAt(edge, tangent))
-      }
-    }
-  }
+  return fire
 }

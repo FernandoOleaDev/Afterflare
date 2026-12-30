@@ -1,50 +1,120 @@
 # La calle y los efectos de Afterflare
 
-El barrio del Olivo es un escenario ficticio construido al ejecutar el juego. La cámara puede recorrer la calzada y las aceras, girar en los dos sentidos y elevarse hasta ver los tejados. Las ventanas representan estancias iluminadas y las fachadas delimitan la zona transitable. La escala de los artículos, las trayectorias y los tiempos se han adaptado al encuadre del juego.
+**Versión 0.4.0** · [Volver al proyecto](../README.md)
+
+El barrio del Olivo es un escenario ficticio que Afterflare construye en el navegador. La calzada, las casas, los árboles, los artículos y los restos comparten un sistema de coordenadas 3D. Al caminar junto a una tienda cambia lo que se ve tras el cristal. Al subir con un cohete aparecen las cubiertas, el campanario y las laderas que antes tapaban las fachadas.
+
+La escala, los tiempos, los perfiles de vuelo y las reacciones de los materiales se han ajustado para el juego. La simulación describe el aspecto y el movimiento de los efectos. Sus unidades térmicas y sus parámetros de vuelo carecen de valor predictivo para artículos reales.
 
 ![Primer plano del encendido manual, capturado en Chrome](mechero.webp)
 
-## De la geometría al fotograma
+## El barrio, desde el suelo hasta la sierra
 
-- [La calle](../src/street.ts) comparte coordenadas con los artículos, el vuelo, los restos y la cámara. El asfalto combina dos escalas de árido con mapas de normales, rugosidad, desgaste, líneas y pasos de peatones. Una segunda proyección de sombra conserva la silueta de las partes que se consumen.
-- [Las 24 casas](../src/world/village.ts) incluyen aleros, persianas, toldos, balcones, cerámica y rejas. El material de las ventanas y la iluminación de las farolas cambian con la hora. [Los árboles](../src/world/garden.ts) combinan ramas tridimensionales y grupos de hojas con transparencia. [El paisaje](../src/world/vista.ts) incluye un campanario, viviendas y varias cadenas de montañas de menor detalle.
-- [La atmósfera](../src/world/sky.ts) calcula el cielo según el rayo de visión. El sol, la luna, las estrellas y las nubes se evalúan en el shader. Las texturas de la calle describen superficies. No se carga ningún panorama ni vídeo de fondo.
-- [La cámara](../src/camera.ts) sigue al emisor real, puede orbitar la pieza o se mueve con el usuario. [El postprocesado](../src/world/lens.ts) usa [UnrealBloomPass](https://threejs.org/docs/pages/UnrealBloomPass.html) de Three.js en equipos con renderizado en coma flotante. En otros equipos se omite el resplandor de pantalla. En el primer plano, la distancia de enfoque sigue la punta de la mecha. Se calcula un círculo de confusión a partir de la profundidad y se descartan muestras que cruzan el contorno de un objeto cercano. Una curva suaviza las altas luces antes de convertir el resultado a sRGB.
-- La cámara usa tiempo real. La simulación puede avanzar a cuatro velocidades, detenerse o dar pasos de 1/60 s. Durante la pausa puedes moverte con WASD, orbitar con O y usar la rueda para inspeccionar el fuego.
+[La calle](../src/street.ts) combina mapas de color, normales y rugosidad de asfalto con una capa de reparaciones generada al arrancar. Las grietas se ramifican a distintas escalas. El desgaste de las rodadas, las juntas, el árido y la pintura alteran el brillo de la calzada. Las tapas de registro, las rejillas y las piezas del bordillo tienen geometría propia.
 
-## Llama, contacto y desgaste
+A la distancia del mechero aparecen detalles más pequeños. El juego genera un mapa de altura de 512 × 512 texeles con fragmentos de árido irregulares. Las diferencias de altura entre vecinos dan la inclinación de cada faceta. Al mover la cámara, la altura desplaza ligeramente el punto donde se consulta la textura. El tamaño que ocupa cada píxel en el suelo determina cuánto detalle se conserva para reducir el parpadeo al alejarse.
 
-El [mechero](../src/world/lighter.ts) ocupa una capa en primera persona. Al pulsar se genera una [llama volumétrica](../src/world/flame.ts). Se transportan calor y velocidad en 25 344 celdas (24 × 44 × 24) con integración por punto medio y seis iteraciones de presión por paso. El cálculo incluye flotabilidad, viento, remolinos y enfriamiento. El shader integra la luz con 64 muestras por rayo. El código de [contacto](../src/ignition.ts) consulta la temperatura de esa rejilla en la dirección de la punta de la mecha. El calor acumulado decae al retirar el mechero.
+[Las 24 casas](../src/world/village.ts) se organizan en cuatro manzanas. Las fachadas tienen huecos, jambas, persianas, toldos, rejas, balcones, áticos y aleros. Los números de portal, las placas de calle y los rótulos se pintan en un atlas de cerámica. Los cables aéreos unen soportes de las casas mediante tubos curvos. Cuando un cable ocupa menos de un píxel, el material compensa su grosor aparente con transparencia.
 
-La técnica de transporte se inspira en el capítulo [Fast Fluid Dynamics Simulation on the GPU](https://developer.nvidia.com/gpugems/gpugems/part-vi-beyond-triangles/chapter-38-fast-fluid-dynamics-simulation-gpu). Se estudió el volumen de [THREE.Fire](https://github.com/mattatz/THREE.Fire). La implementación propia permite consultar el campo térmico desde la lógica de juego. También se revisó [Three.js Fire Pro](https://github.com/dgreenheck/threejs-fire-pro/blob/main/README.md), orientado a WebGPU. Aquí se usa WebGL 2 para el render y la CPU para el campo de calor de la llama. La presión es una corrección numérica de la velocidad local. La química real y la interacción térmica de todo el barrio están fuera del modelo.
+Las ventanas combinan estancias apagadas y encendidas, visillos, persianas y distintas tonalidades de luz. En algunos escaparates, el rayo de visión se cruza con una caja de poca profundidad para dar paralaje al fondo del local. Los marcos quedan delante y los visillos permanecen junto al cristal. Los interiores se observan desde la calle y no son transitables.
 
-[La mecha](../src/products.ts) tiene un recorrido tridimensional, relieve helicoidal y fibras. El punto de emisión recorre esa curva mientras se acorta. [El material](../src/world/combustion.ts) cambia por zonas, con fisuras, pliegues, bordes al rojo, pérdida de recubrimiento y ceniza. Las bengalas se consumen a lo largo de cada varilla, la traca avanza de un extremo al otro y las baterías emiten desde las bocas de sus mallas. [Los remates de cartón](../src/products/paper.ts) tienen pliegues, bordes enrollados y fibras que siguen el extremo del cordón. Los tiempos y perfiles de desgaste son artísticos.
+[La vegetación](../src/world/garden.ts) incluye troncos, ramas, frutos, alcorques y hojas secas plegadas sobre la acera. Las copas y las palmas combinan geometría curva con texturas que dejan pasar la luz entre las hojas. En [el paisaje](../src/world/vista.ts), las casas, los cortijos y los cipreses se apoyan en el mismo relieve que forma la sierra. La iglesia y el campanario se pueden ver desde distintos ángulos. La geometría pierde detalle en los barrios alejados.
+
+## Qué luz se calcula al cargar
+
+El [horneado de iluminación](../src/world/irradiance.ts) se ejecuta en la GPU a partir de las mallas del barrio. La escena estática se procesa antes de añadir los artículos móviles. En la configuración de mayor resolución se crea un mapa de 1536 × 3072 texeles que reúne la calzada, las aceras y las dos fachadas.
+
+1. Dos cámaras ortográficas miden la profundidad de las fachadas. Así se distingue la distancia hasta una ventana retranqueada de la distancia hasta un balcón.
+2. Una distribución de 32 direcciones sobre el hemisferio estima cuánta luz del cielo bloquean los edificios y la vegetación. Cada muestra se pondera por su orientación respecto a la superficie. La versión intermedia usa 16 direcciones y la de renderizado por CPU usa 6.
+3. Cada una de las 14 farolas aporta dos vistas de profundidad, una hacia el suelo y otra hacia la fachada. Se acumula cuánta luz llegaría sin obstáculos y cuánta queda tras considerar toldos, cornisas, barandillas y hojas.
+4. El mapa filtrado conserva la oclusión ambiental y la luz de las farolas. Los mapas intermedios de profundidad se liberan. Las casas también tienen sombras de contacto en los salientes y el barrio lejano dispone de su propia proyección de sombras.
+
+[Los materiales de la calle](../src/world/lamps.ts) consultan ese mapa al dibujar la escena. La luz difusa bajo un balcón disminuye aunque la cámara se mueva. Los reflejos brillantes, en cambio, siguen dependiendo de la posición del observador, la normal de la superficie y las farolas próximas.
+
+El juego captura además ambas hileras de casas de día y de noche en luz lineal. Para reflejarlas en el asfalto y los cristales, calcula dónde cortaría el rayo reflejado el plano de la fachada. La rugosidad determina cuánto se difumina la muestra. Estas capturas contienen fachadas, árboles, farolas y escaparates estáticos. Los objetos que pasan después y las explosiones no aparecen como imágenes especulares en ellas. Los destellos sí iluminan la escena y el aire mediante luces dinámicas.
+
+## Qué cambia en cada fotograma
+
+[El cielo](../src/world/sky.ts) se evalúa según la dirección de la mirada. El sombreado calcula estrellas, relieve aparente de la luna, dispersión alrededor de los astros y una capa de nubes sobre una superficie curva. La neblina junto al horizonte recoge parte de la luz del pueblo. La escena no necesita un panorama fotográfico ni un vídeo de fondo.
+
+La transición entre noche y día mezcla la luz direccional, la luz del cielo y del suelo, la niebla, los interiores, las farolas y los reflejos. El mapa de sombras del sol usa filtrado PCF y alcanza 4096 × 4096 texeles. Una [proyección local de 384 × 384](../src/world/shadow.ts) sigue la silueta del artículo sobre el asfalto y recoge los cambios de forma de la mecha y del envoltorio.
+
+[El aire](../src/world/air.ts) y el humo del efecto se calculan por separado. El primer paso integra 54 muestras entre el observador y la escena visible, más próximas entre sí cerca de la cámara. Consulta la sombra del sol para formar haces entre obstáculos, incorpora la luz de las farolas y responde al destello activo. La densidad ambiental disminuye con la altura. El cálculo se realiza a resolución reducida y se filtra al componerlo con la imagen.
+
+[La lente](../src/world/lens.ts) conserva la luz en alto rango dinámico cuando WebGL 2 permite renderizar en coma flotante. En primer plano, la distancia de enfoque sigue la punta de la mecha. El desenfoque usa la profundidad para evitar que el fondo invada el borde de una fibra cercana. Después se combinan el resplandor de las fuentes intensas, la adaptación de color al día o la noche y una curva que comprime las altas luces. El último paso codifica la imagen en sRGB.
+
+[La cámara](../src/camera.ts) puede recorrer el barrio, orbitar la pieza, seguir al emisor y encuadrar la expansión de la copa a partir de los puntos luminosos que siguen activos. Su reloj es independiente del de la simulación. A 1×, 0,5×, 0,25× y 0,1× se puede cambiar de perspectiva. En pausa se puede mover la cámara y avanzar el mundo en pasos de 1/60 s.
+
+## Encendido, mecha y material
+
+[El mechero](../src/world/lighter.ts) ocupa una capa en primera persona. La [llama](../src/world/flame.ts) usa una rejilla local de 24 × 44 × 24 celdas que la CPU puede consultar durante el encendido. Cada paso transporta velocidad, calor y un trazador de vida más corta. El flujo responde al movimiento de la fuente, el viento, la flotabilidad, los remolinos y el enfriamiento. Seis iteraciones de Gauss-Seidel con sobrerrelajación corrigen la velocidad a partir de la presión. La GPU integra hasta 64 muestras por rayo para dibujar la llama.
+
+[El contacto](../src/ignition.ts) combina la distancia en pantalla con la temperatura que encuentra el rayo hacia la punta de la mecha. La transferencia varía entre fibras. Si se retira el mechero, el calor acumulado disminuye. Al encender en automático, el juego inicia el mismo modelo de propagación sin exigir apuntar con el mechero.
+
+[La mecha](../src/products.ts) sigue una curva tridimensional. El tejido combina relieve helicoidal, hebras cruzadas, tinte irregular y fibras sueltas. El [modelo térmico](../src/world/thermal.ts) separa 112 posiciones longitudinales y 12 hebras. El calor avanza a lo largo de cada hebra y pasa a las contiguas. La posición del frente determina dónde aparecen la llama, las chispas y el humo. Los [remates de papel](../src/products/paper.ts) siguen la curva al acortarse el cordón.
 
 ![Frente de la mecha visto en pausa y con zoom](mecha.webp)
 
-## Humo volumétrico en WebGL 2
+[La superficie del artículo](../src/world/material.ts) se representa mediante una lámina de 112 × 88 celdas. La tapa de una batería dispone de otra rejilla de 112 × 112. En pasos de 1/96 s se actualizan por separado el calor, la humedad, el papel sin consumir, el carbón y la cantidad de material que sigue unido. El grosor local, los vecinos calientes y la dirección del aire influyen en la evolución. El calor puede seguir propagándose después de terminar la emisión.
 
-El [volumen](../src/fluid/volume.ts) usa 663 552 celdas. La GPU trabaja con 96 cortes dispuestos en un atlas de 12 × 8. Dos destinos de color guardan velocidad y calor por un lado y pigmento y densidad por otro. En el encendido manual la malla abarca 72 cm virtuales de ancho. Al arrancar el efecto se reasigna al entorno del artículo, con una escala diferente para cada familia.
+El modelo comprueba qué zonas conservan una conexión con los puntos de sujeción. Cuando se rompe la última unión, la parte aislada se desprende y alimenta el sistema de fragmentos. En las piezas con soporte rígido queda una capa carbonizada. Por eso el final de una emisión puede dejar a la vista un tubo, una tapa o un armazón ennegrecido. El área arrancada se representa con una muestra de fragmentos para limitar el coste.
 
-[El cálculo del flujo](../src/fluid/dynamics.ts) transporta esas cantidades por el campo de velocidades, corrige la difusión con un paso limitado de MacCormack y aproxima la presión con diez iteraciones de Jacobi. Se añaden flotabilidad y vorticidad. La calzada, las aceras y las fachadas se aproximan mediante planos. Cuando se corta la emisión, el dominio puede desplazarse con el viento. La referencia de partida fue [Real-Time Simulation and Rendering of 3D Fluids, GPU Gems 3](https://developer.nvidia.com/gpugems/gpugems3/part-v-physics-simulation/chapter-30-real-time-simulation-and-rendering-3d-fluids).
+[El sombreado del material](../src/world/combustion.ts) lee una versión compacta de esos campos. El papel se contrae, se curva según la diferencia entre zonas vecinas y deja ver fibras y bordes incandescentes. La pérdida de soporte determina qué zonas desaparecen. La llama de superficie intenta permanecer en una zona caliente conectada hasta que se agota allí el material.
 
-[La iluminación](../src/fluid/optics.ts) calcula la transmisión de la luz del sol dentro del volumen y añade luz del cielo, las farolas y el destello. Cada rayo termina en la superficie opaca más próxima, al salir del dominio o al alcanzar suficiente opacidad. Se recorren hasta 110 muestras. Una segunda consulta desde el pavimento proyecta la sombra de la nube. El detalle fino usa ruido tridimensional que se desplaza con el flujo.
+## Movimiento y familias de efectos
+
+- **Petardos.** Cuando el juego lanza una pieza desde la mano, integra posición, giro, viento, gravedad y contacto con el suelo en subpasos. La mecha se mueve con el cuerpo durante el vuelo y los rebotes.
+- **Cohetes, candelas y baterías.** [El vuelo](../src/fx/flight.ts) depende de la velocidad relativa al aire, la resistencia, la gravedad y pequeñas variaciones de dirección. La fase de ascenso determina cuándo se abre la copa. Las baterías combinan un ritmo propio con variaciones entre disparos. Cada salida calienta la zona de la tapa correspondiente a su boca.
+- **Alas y discos.** El giro, la inclinación y la pérdida de sustentación modifican la posición y la orientación del cuerpo. Las alas pueden elevarse, volcar, caer y volver a apoyarse. El disco terrestre gira y se desliza sobre el plano de contacto.
+- **Tracas.** [Cada eslabón](../src/fx/chain.ts) tiene un cuerpo móvil. La señal recorre los enlaces en orden mientras cada pieza puede desplazarse, girar, rebotar o recibir un impulso de otra. La posición actual del cuerpo determina dónde se produce su efecto y dónde se oye.
+- **Bengalas, fuentes y humo.** Las cinco varillas de las bengalas tienen frentes independientes. En las fuentes y los botes de humo, la emisión sostenida aporta calor cerca de la salida. El resto del recubrimiento responde al calor que recibe de las zonas vecinas.
+
+## Humo volumétrico
+
+[El sistema de humo](../src/fluid/volume.ts) mantiene tres volúmenes locales independientes. Pueden coexistir la última voluta de la mecha, la nube de la calle y la estela aérea. Los dominios grandes se activan según se necesitan.
+
+| Zona | Rejilla habitual | Rejilla al detectar renderizado por CPU | Iteraciones de Jacobi por paso |
+| --- | --- | --- | --- |
+| Mecha y primer plano | 96 × 72 × 96 | 40 × 32 × 40 | 14 |
+| Calzada y artículo | 128 × 96 × 128 | 40 × 32 × 40 | 14 |
+| Columna aérea | 104 × 160 × 104 | 40 × 64 × 40 | 10 |
+
+Cada rejilla se distribuye en cortes dentro de una textura 2D. La GPU conserva velocidad y calor en un destino de renderizado, pigmento y densidad en otro. [El cálculo del flujo](../src/fluid/dynamics.ts) transporta esas cantidades, aplica una corrección limitada de MacCormack para reducir la pérdida de detalle y calcula la vorticidad y la divergencia. Tras aproximar la presión mediante Jacobi, resta su gradiente al campo de velocidad.
+
+La rejilla de primer plano puede recentrarse si el artículo sale de ella. Al cesar la emisión, una nube puede desplazarse con el viento. Los límites son abiertos y el humo que sale de los dominios deja de resolverse. No se simula el aire de todo el barrio como un único fluido.
+
+[La óptica del humo](../src/fluid/optics.ts) calcula la transmisión de luz y el sombreado dentro de la nube. El rayo de cámara toma hasta 146 muestras por volumen y termina al encontrar una superficie opaca, salir de la rejilla o perder suficiente transmisión. Un ruido tridimensional que acompaña al flujo aporta detalle por debajo del tamaño de celda. Para las superficies receptoras próximas al suelo, otro recorrido de 32 muestras estima la sombra de la nube hacia el sol o una farola. La sombra puede verse también sobre una fachada baja.
 
 ![Humo con luz solar, visto desde la cámara inicial](humo.webp)
 
-[La prueba de GPU](../scripts/flow.mjs) lee el campo de densidad al empezar y 34 pasos más tarde. Comprueba ascenso, pérdida de densidad, orientación del desplazamiento lateral y estabilidad en calma. En el juego no se leen los resultados de vuelta a la CPU.
+## Chispas, cenizas y restos
 
-## Chispas y residuos
+[Las partículas](../src/fx.ts) evolucionan en subpasos con arrastre, gravedad y viento variable. Los granos pueden partirse, enfriarse, rebotar y producir nuevas chispas al impactar. [El render de las estelas](../src/fx/render.ts) proyecta los dos extremos del intervalo de exposición y reparte la luz a lo largo del recorrido. Los segmentos ya emitidos pueden seguir derivando cuando se apaga la punta.
 
-[Las partículas](../src/fx.ts) se integran por subpasos con arrastre, gravedad y viento variable. Los granos pueden partirse en otros más pequeños, enfriarse, rebotar y producir nuevas chispas en el impacto. [El render](../src/fx/render.ts) conserva las estelas y suaviza las líneas finas. Se consultaron las referencias de [chispas de SideFX](https://www.sidefx.com/docs/houdini/pyro/sparks.html) y [líneas prefiltradas de GPU Gems 2](https://developer.nvidia.com/gpugems/gpugems2/part-iii-high-quality-rendering/chapter-22-fast-prefiltered-lines). El humo aéreo, las emisiones pequeñas y el detalle fuera de la malla se representan con partículas 3D orientadas hacia la cámara. Las [cenizas y los fragmentos](../src/world/ash.ts) tienen velocidad, giro, enfriamiento, rebotes y reposo. El papel puede seguir ardiendo en el suelo y desprender pequeñas bocanadas de humo hasta enfriarse. Se aproximan las colisiones con bordillos, calzada y planos de fachada. El mobiliario fino y cada hoja de los árboles quedan fuera del cálculo de colisión.
+[Los fragmentos](../src/world/flakes.ts) conservan pliegues, bordes rotos y partes del estampado. [El movimiento de los restos](../src/world/ash.ts) depende del área que presentan al aire. Un trozo de papel de canto ofrece menos resistencia que uno de cara. El empuje descentrado modifica su giro y, con ello, la resistencia del instante siguiente. Al aterrizar puede conservar su orientación y seguir perdiendo calor. Los restos calientes pueden soltar humo y las manchas de carbonilla quedan sobre el pavimento. El juego reutiliza los lotes de restos más antiguos en sesiones largas.
 
 ![Humo y restos depositados en la calzada](ceniza.webp)
 
 ## Sonido y grabación
 
-[Web Audio](../src/audio.ts) sintetiza cada voz y las primeras reflexiones de la calle. Los restos que golpean el suelo generan breves ruidos filtrados. La pausa suspende el contexto de audio. La velocidad cambia el tono y la duración de los sonidos nuevos, sin recalcular los ya iniciados. La posición y orientación del oyente al producirse cada sonido afectan al nivel, la panorámica, el retardo y la pérdida de agudos. [La grabadora](../src/record.ts) recoge la salida de WebGL y la mezcla interna, sin activar el micrófono. Se necesita un navegador que permita capturar el lienzo y codificar con MediaRecorder. El fichero se guarda localmente como WebM o MP4 según compatibilidad.
+[Web Audio](../src/audio.ts) sintetiza los transitorios, el ruido filtrado, los tonos, las crepitaciones y las colas graves. El clic del mechero, la llama, la mecha y los impactos de papel tienen voces distintas. Para evitar que una lluvia de fragmentos sature la mezcla, se selecciona un contacto destacado en cada intervalo breve.
+
+La cámara actúa como oyente. En cada emisión se calculan distancia, retardo, panorámica y pérdida de agudos. En las fuentes direccionales, el oído más alejado recibe una señal algo más tardía y filtrada. El silbido en movimiento cambia de tono según la variación de distancia entre emisiones.
+
+Las primeras reflexiones reutilizan la misma señal que el sonido directo. Las fachadas tienen una extensión limitada y el retorno se debilita por encima de los aleros. En los estallidos también intervienen el pavimento y el extremo de la calle. Una respuesta estéreo generada para la sesión aporta la reverberación tardía mediante convolución. El modelo aproxima el espacio acústico sin calcular la propagación entre cada balcón, hoja y ventana.
+
+La pausa suspende el contexto de audio. El cambio de velocidad modifica el tono y la duración de las voces nuevas. Las que ya habían empezado conservan su programación. [La grabadora](../src/record.ts) solicita el lienzo WebGL a 30 fotogramas por segundo y añade la mezcla interna disponible. No solicita acceso al micrófono, la cámara ni el escritorio. El archivo se guarda localmente como WebM o MP4 según los formatos que admita MediaRecorder.
+
+## Rendimiento, límites y comprobaciones
+
+- La configuración completa requiere WebGL 2 y destinos de renderizado en coma flotante. Sin la extensión correspondiente, el juego usa partículas orientadas hacia la cámara para el humo y prescinde del resplandor HDR y los pasos volumétricos que requieren profundidad.
+- Si [el detector de renderizado por software](../src/world/device.ts) reconoce un controlador que rasteriza en CPU, se reducen el tamaño de la imagen, las sombras y las rejillas de humo. La resolución efectiva también depende de la ventana y de las capacidades del dispositivo.
+- Si el navegador pierde el contexto de WebGL, [el simulador](../src/simulator.ts) suspende la imagen y el sonido. Cuando el navegador lo recupera, se vuelven a calcular los mapas de iluminación y los reflejos. También se recrean los volúmenes de humo y el postprocesado. Se cancela el efecto que estaba en curso.
+- Las colisiones con la calle usan aproximaciones de la calzada, los bordillos y los planos de fachada. Los cables, la forja, los muebles y las hojas individuales no forman una malla completa de colisión. El modelo térmico está limitado a las piezas y sus restos. El barrio no se incendia.
+- Las [pruebas térmicas](../scripts/thermal.mjs) comprueban enfriamiento, propagación entre hebras, costuras, desprendimientos y conservación del soporte. Las [pruebas de vuelo](../scripts/flight.mjs) revisan viento cruzado, alas, tracas y seguimiento de cámara. La [prueba del flujo](../scripts/flow.mjs) lee la densidad al empezar y 34 pasos más tarde para comparar ascenso, dispersión y deriva. Estas comprobaciones evalúan la coherencia interna del juego.
 
 ## Materiales
+
 
 Las siguientes superficies de [Poly Haven](https://polyhaven.com/license) se distribuyen bajo CC0. Se convirtieron a WebP de 1024 × 1024 para el juego. La escena completa se sirve desde el proyecto y también va incluida en el archivo autónomo.
 

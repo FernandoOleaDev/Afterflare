@@ -8,3 +8,5 @@ concrete_pavement_02 — Charlotte Baglioni
 white_stucco_02 — Dimitrios Savva
 white_sandstone_bricks — Rob Tuytel
 roof_tiles — Stephan Seeliger
+asphalt_07 — Charlotte Baglioni (diffuse and displacement, WebP) https://polyhaven.com/a/asphalt_07
+asphalt_02 — Rob Tuytel (diffuse, WebP) https://polyhaven.com/a/asphalt_02

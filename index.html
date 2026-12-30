@@ -10,9 +10,9 @@
     />
     <link rel="icon" href="./burst.svg" type="image/svg+xml" />
     <title>Afterflare — Simulador de pirotecnia</title>
-    <script type="module" crossorigin src="./assets/index-DaOZoSii.js"></script>
-    <link rel="modulepreload" crossorigin href="./assets/three-wImjJyWF.js">
-    <link rel="stylesheet" crossorigin href="./assets/index-BUABHtzr.css">
+    <script type="module" crossorigin src="./assets/index-CJE0nxu5.js"></script>
+    <link rel="modulepreload" crossorigin href="./assets/three-BG42vH7q.js">
+    <link rel="stylesheet" crossorigin href="./assets/index-DkjOBifZ.css">
   </head>
   <body>
     <main>
@@ -121,11 +121,18 @@
       <section class="deck" aria-label="Lanzamiento">
         <div class="actionbar">
           <div class="choice" aria-live="polite">
-            <span id="family"></span>
+            <div class="current-meta"><span id="family"></span><span id="palette"></span></div>
             <div class="titleline">
               <h1 id="current"></h1>
-              <button id="details" aria-label="Ver ficha y controles" title="Ficha y controles (I)">
-                <i data-lucide="info"></i>
+              <button
+                id="details"
+                aria-label="Ver modelo 3D, ficha y controles"
+                title="Ver modelo 3D, ficha y controles (I)"
+              >
+                <i data-lucide="box"></i><span>3D</span>
+              </button>
+              <button id="pin" aria-label="Añadir a favoritos" title="Añadir a favoritos">
+                <i data-lucide="heart"></i>
               </button>
             </div>
           </div>
@@ -160,57 +167,160 @@
       </section>
       <dialog id="library" aria-labelledby="catalog-heading">
         <div class="modal-header">
-          <h2 id="catalog-heading">Catálogo <span id="total"></span></h2>
+          <h2 id="catalog-heading">Catálogo</h2>
+          <label class="find"
+            ><i data-lucide="search"></i
+            ><input
+              id="find"
+              autocomplete="off"
+              type="search"
+              aria-label="Buscar artículos"
+              placeholder="Buscar artículos o efectos"
+              maxlength="70"
+            /><kbd>/</kbd></label
+          >
           <button class="close" aria-label="Cerrar catálogo"><i data-lucide="x"></i></button>
         </div>
-        <div class="filters"></div>
-        <div class="grid"></div>
+        <div class="library-body">
+          <section class="collection" aria-label="Artículos">
+            <div class="shelf-bar">
+              <div class="shelves">
+                <button id="shelf-all" aria-pressed="true">Todos <span id="total"></span></button>
+                <button id="shelf-favs" aria-pressed="false">
+                  <i data-lucide="heart"></i> Favoritos <span id="fav-count"></span>
+                </button>
+              </div>
+              <div class="filter-options">
+                <button
+                  id="real-photos"
+                  aria-pressed="false"
+                  aria-label="Mostrar fotos originales de las tiendas"
+                  title="Mostrar fotos originales de las tiendas (requiere conexión)"
+                >
+                  <i data-lucide="image"></i><span>Fotos</span>
+                </button>
+                <label class="category-picker"
+                  ><i data-lucide="sliders-horizontal"></i>
+                  <select id="category" aria-label="Filtrar por familia"></select>
+                  <i data-lucide="chevron-down"></i>
+                </label>
+              </div>
+            </div>
+            <div class="grid" aria-label="Piezas del catálogo"></div>
+            <div id="no-results" hidden>
+              <i data-lucide="search"></i><b></b><span></span><button>Ver todos los artículos</button>
+            </div>
+          </section>
+          <section id="catalog-detail">
+            <article id="inspector">
+              <div class="switches">
+                <button id="catalog-back" title="Volver a la lista" aria-label="Volver a la lista">
+                  <i data-lucide="chevron-left"></i>
+                </button>
+                <div class="variant" role="group" aria-label="Vistas del artículo">
+                  <button data-variant="piece"><i data-lucide="box"></i>Pieza</button>
+                  <button data-variant="pack"><i data-lucide="package"></i>Envase</button>
+                  <button data-variant="photo"><i data-lucide="image"></i>Foto original</button>
+                </div>
+                <button id="enlarge" aria-label="Ampliar visor" title="Ampliar visor">
+                  <i data-lucide="expand"></i><i data-lucide="shrink"></i>
+                </button>
+              </div>
+              <div class="stage">
+                <div class="photo-bay" hidden>
+                  <button
+                    id="inspect-photo"
+                    hidden
+                    title="Ampliar foto"
+                    aria-label="Ampliar foto"
+                    aria-pressed="false"
+                  >
+                    <i data-lucide="zoom-in"></i><i data-lucide="zoom-out"></i>
+                  </button>
+                  <img id="photo" referrerpolicy="no-referrer" alt="" draggable="false" />
+                  <span id="photo-wait" role="status">Cargando fotografía…</span>
+                </div>
+                <div class="turntable">
+                  <canvas
+                    id="model"
+                    tabindex="0"
+                    aria-label="Modelo 3D. Arrastra para girar, usa la rueda para acercar, o usa las flechas y las teclas más y menos."
+                  ></canvas>
+                  <img id="poster" alt="" draggable="false" />
+                </div>
+                <div class="viewer-toolbar">
+                  <span id="guide"><i data-lucide="rotate-3d"></i> Arrastra para girar</span>
+                  <a id="photo-credit" rel="noopener noreferrer" target="_blank" hidden></a>
+                  <button id="compare" hidden><i data-lucide="columns-2"></i>Comparar con el 3D</button>
+                  <div class="lens-keys">
+                    <button id="out" title="Alejar" aria-label="Alejar"><i data-lucide="minus"></i></button>
+                    <button id="reset-view" title="Restablecer vista" aria-label="Restablecer vista">
+                      <i data-lucide="rotate-ccw"></i>
+                    </button>
+                    <button id="in" title="Acercar" aria-label="Acercar"><i data-lucide="plus"></i></button>
+                  </div>
+                </div>
+              </div>
+              <div class="product-copy">
+                <div class="eyebrow"><span id="type"></span><span id="pigments"></span></div>
+                <div class="name-row">
+                  <h3 id="name"></h3>
+                  <button id="save-fav" aria-label="Añadir a favoritos"><i data-lucide="heart"></i></button>
+                </div>
+                <p id="description"></p>
+                <div class="figure-data">
+                  <span id="format"></span
+                  ><a id="source" target="_blank" rel="noopener noreferrer"
+                    ><span></span><i data-lucide="arrow-up-right"></i
+                  ></a>
+                </div>
+              </div>
+              <div class="pick-actions">
+                <button id="choose"><i data-lucide="check"></i><span>Seleccionar</span><kbd>↵</kbd></button>
+              </div>
+            </article>
+          </section>
+        </div>
       </dialog>
       <dialog id="info" aria-labelledby="info-heading">
         <div class="modal-header">
-          <h2 id="info-heading">Ficha del efecto</h2>
+          <h2 id="info-heading">Ficha del artículo</h2>
           <button class="close" aria-label="Cerrar ficha"><i data-lucide="x"></i></button>
         </div>
-        <div class="summary">
-          <img id="photo" alt="" />
-          <div>
-            <span id="type"></span>
-            <h3 id="name"></h3>
-            <p id="description"></p>
-            <a id="source" target="_blank" rel="noopener noreferrer"
-              >Ver referencia <i data-lucide="arrow-up-right"></i
-            ></a>
-          </div>
+        <div class="info-body">
+          <section id="info-detail"></section>
+          <section class="instructions">
+            <div class="controls">
+              <h3>Controles</h3>
+              <div><span>Lanzar en la calzada</span><span>Clic o toque en la calle</span></div>
+              <div><span>Lanzar o detener</span><kbd>Espacio</kbd></div>
+              <div>
+                <span>Cambiar de artículo</span><span><kbd>←</kbd> <kbd>→</kbd></span>
+              </div>
+              <div><span>Colocar sin encender</span><span>Clic derecho en la calle</span></div>
+              <div><span>Caminar y mirar</span><span>WASD y arrastrar</span></div>
+              <div>
+                <span>Mechero y vista inicial</span><span><kbd>L</kbd> <kbd>R</kbd></span>
+              </div>
+              <div>
+                <span>Seguimiento y órbita</span><span><kbd>T</kbd> <kbd>O</kbd></span>
+              </div>
+              <div>
+                <span>Pausa y cámara lenta</span><span><kbd>P</kbd> <kbd>V</kbd></span>
+              </div>
+              <div><span>Avanzar 1/60 s en pausa</span><kbd>.</kbd></div>
+              <div><span>Mediciones de la simulación</span><kbd>J</kbd></div>
+              <div><span>Acercar y alejar</span><span>Rueda del ratón</span></div>
+              <div>
+                <span>Catálogo y ficha</span><span><kbd>C</kbd> <kbd>I</kbd></span>
+              </div>
+              <label for="volume">Volumen <input id="volume" type="range" min="0" max="100" value="65" /></label>
+            </div>
+            <p class="note">
+              Afterflare 0.5 · Destellos y sonidos intensos. Las medidas y los tiempos son del mundo virtual.
+            </p>
+          </section>
         </div>
-        <div class="controls">
-          <h3>Controles</h3>
-          <div><span>Lanzar en la calzada</span><span>Clic o toque en la calle</span></div>
-          <div><span>Lanzar o detener</span><kbd>Espacio</kbd></div>
-          <div>
-            <span>Cambiar de artículo</span><span><kbd>←</kbd> <kbd>→</kbd></span>
-          </div>
-          <div><span>Colocar sin encender</span><span>Clic derecho en la calle</span></div>
-          <div><span>Caminar y mirar</span><span>WASD y arrastrar</span></div>
-          <div>
-            <span>Mechero y vista inicial</span><span><kbd>L</kbd> <kbd>R</kbd></span>
-          </div>
-          <div>
-            <span>Seguimiento y órbita</span><span><kbd>T</kbd> <kbd>O</kbd></span>
-          </div>
-          <div>
-            <span>Pausa y cámara lenta</span><span><kbd>P</kbd> <kbd>V</kbd></span>
-          </div>
-          <div><span>Avanzar 1/60 s en pausa</span><kbd>.</kbd></div>
-          <div><span>Mediciones de la simulación</span><kbd>J</kbd></div>
-          <div><span>Acercar y alejar</span><span>Rueda del ratón</span></div>
-          <div>
-            <span>Catálogo y ficha</span><span><kbd>C</kbd> <kbd>I</kbd></span>
-          </div>
-          <label for="volume">Volumen <input id="volume" type="range" min="0" max="100" value="65" /></label>
-        </div>
-        <p class="note">
-          Afterflare 0.4 · Destellos y sonidos intensos. Las medidas y los tiempos son del mundo virtual.
-        </p>
       </dialog>
     </main>
   </body>

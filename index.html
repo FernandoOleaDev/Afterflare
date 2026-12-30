@@ -10,9 +10,9 @@
     />
     <link rel="icon" href="./burst.svg" type="image/svg+xml" />
     <title>Afterflare — Simulador de pirotecnia</title>
-    <script type="module" crossorigin src="./assets/index-DnSd9o-G.js"></script>
-    <link rel="modulepreload" crossorigin href="./assets/three-RZI_6FST.js">
-    <link rel="stylesheet" crossorigin href="./assets/index-D1Ntqf2X.css">
+    <script type="module" crossorigin src="./assets/index-Cf6klj7c.js"></script>
+    <link rel="modulepreload" crossorigin href="./assets/three-CsIhO-vd.js">
+    <link rel="stylesheet" crossorigin href="./assets/index-WVyk0LrS.css">
   </head>
   <body>
     <main>
@@ -112,27 +112,25 @@
                 id="listen"
                 aria-controls="acoustics"
                 aria-expanded="false"
-                aria-label="Punto de escucha"
-                title="Punto de escucha (Ajustar distancia)"
+                aria-label="Sonido desde la cámara"
+                title="Sonido desde la cámara"
               >
-                <span>Escucha</span><i data-lucide="chevron-down"></i>
+                <span>Sonido</span><i data-lucide="chevron-down"></i>
               </button>
             </div>
             <div class="panel" id="acoustics" hidden>
-              <strong>Punto de escucha</strong>
-              <div class="mics">
-                <button data-ear="0" aria-pressed="true">Cámara</button>
-                <button data-ear="100" aria-pressed="false">100 m</button>
-                <button data-ear="300" aria-pressed="false">300 m</button>
-                <button data-ear="600" aria-pressed="false">600 m</button>
+              <strong>Sonido desde la cámara</strong>
+              <div id="propagation">
+                <div class="source"><i data-lucide="audio-lines"></i><span id="ear-source">Pieza</span></div>
+                <div class="meters">
+                  <div><small>Distancia</small><b id="ear-distance">—</b></div>
+                  <div><small>Retardo</small><b id="ear-delay">—</b></div>
+                </div>
               </div>
-              <label for="distance">Micrófono <output id="ear-position"></output></label>
-              <input type="range" min="0" max="750" step="5" value="0" id="distance" />
-              <div class="scale"><span>Cámara</span><span>750 m</span></div>
               <label for="air-temp">Temperatura <output id="thermometer"></output></label>
               <input type="range" min="-10" max="40" step="1" value="20" id="air-temp" />
-              <div id="propagation"><i data-lucide="audio-lines"></i><b></b><small></small></div>
-              <p>Separa el micrófono de la cámara para escuchar desde lejos. Pulsa J para medir cada estallido.</p>
+              <div class="scale"><span>Velocidad del sonido</span><span id="sound-speed"></span></div>
+              <p>La escucha sigue a la cámara. Pulsa <kbd>J</kbd> para medir el sonido de cada estallido.</p>
             </div>
           </div>
           <button id="expand" class="glass round" title="Pantalla completa (F)" aria-label="Pantalla completa">
@@ -413,7 +411,7 @@
               <label for="volume">Volumen <input id="volume" type="range" min="0" max="100" value="65" /></label>
             </div>
             <p class="note">
-              Afterflare 0.9 · Destellos y sonidos intensos. Las medidas y los tiempos son del mundo virtual.
+              Afterflare 0.10 · Destellos y sonidos intensos. Las medidas y los tiempos son del mundo virtual.
             </p>
           </section>
         </div>

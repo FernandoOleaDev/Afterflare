@@ -77,6 +77,7 @@ export class StreetAudio {
   readonly air = new AirPath()
   private waves = new Wavefronts()
   onSource?: (p: Site, event: string) => void
+  onPresentation?: () => { delay: number }
   onReport?: (metres: number, seconds: number, name: string) => void
   get inTransit() {
     return this.waves.active
@@ -101,6 +102,7 @@ export class StreetAudio {
   muted = false
 
   private captures = 0
+  private opusTaps = 0
   private leadTime = 0
   private listener?: PerspectiveCamera
   setListener(eye: PerspectiveCamera) {
@@ -112,11 +114,13 @@ export class StreetAudio {
     if (!this.ctx) return
     const tap = this.ctx.createMediaStreamDestination()
     this.master.connect(tap)
-    if (opus) this.captures++
+    this.captures++
+    if (opus) this.opusTaps++
     return {
       track: tap.stream.getAudioTracks()[0],
       disconnect: () => {
-        if (opus) this.captures--
+        this.captures--
+        if (opus) this.opusTaps--
         this.master.disconnect(tap)
       },
     }
@@ -348,8 +352,8 @@ export class StreetAudio {
     this.renderSignal(event, position, intensity, after, id, tag)
   }
 
-  // Reserve the transient on the audio thread at the flash, before the
-  // GPU starts drawing the burst. A late frame cannot delay that sound.
+  // Reserve the transient as soon as the flash frame is submitted.
+  // A later compositor timestamp can refine the start before playback.
   // If the ear changes trajectory, retime the same waveform while it is
   // still silent. Never trigger a second report after playback has begun.
   private pending = new WeakMap<Signal, { player: AudioBufferSourceNode; start: number; ear: Site; pan: number }>()
@@ -368,14 +372,20 @@ export class StreetAudio {
     const distance = Math.hypot(dx, dy, dz)
     if (!provisional && ['boom', 'bang', 'launch', 'whistle', 'hiss', 'fuse', 'motor'].includes(s.event))
       this.onReport?.(distance, travel, s.event)
+    // The projected flash belongs to a specific frame, even when the
+    // observer responds during a later frame. The internal recorder taps
+    // the canvas directly and therefore bypasses screen presentation.
     const previous = this.pending.get(s)
+    if (!previous && !this.captures && (s.event === 'bang' || s.event === 'boom' || s.event === 'launch'))
+      s.presentation = this.onPresentation?.()
+    const offset = s.presentation?.delay ?? 0
     let pan = 0
     if (previous || provisional) {
       const axes = this.listener!.matrixWorld.elements
       pan = (dx * axes[0] + dy * axes[1] + dz * axes[2]) / Math.max(0.26, distance)
       if (previous) {
         const now = this.ctx!.currentTime
-        const shifted = Math.abs(previous.start - (now + lead - this.leadTime)) > 0.003
+        const shifted = Math.abs(previous.start - (now + lead + offset - this.leadTime)) > 0.003
         const turned = Math.abs(previous.pan - pan) > 0.05
         const moved = Math.hypot(previous.ear.x - ear.x, previous.ear.y - ear.y, previous.ear.z - ear.z) > 1.1
         if (previous.start <= now + 0.006 || (!shifted && !turned && !moved)) return
@@ -394,10 +404,11 @@ export class StreetAudio {
       ear,
       s.stamp,
       previous?.player.buffer,
+      offset,
     )
     if (provisional && job) this.pending.set(s, { ...job, ear: { ...ear }, pan })
   }
-  // Sample the same eye and orientation as the upcoming WebGL frame.
+  // Sample the eye and orientation of the submitted WebGL frame.
   present() {
     if (!this.ctx || this.paused || !this.listener) return
     const ctx = this.ctx
@@ -414,7 +425,7 @@ export class StreetAudio {
         : (ctx.outputLatency || 0) + (ctx.baseLatency || 0)
     // The device queue and compressor lookahead are already part of
     // what reaches the ear. Account for the Opus packet in captures too.
-    this.leadTime = clamp(output, 0, 0.2) + 0.006 + (this.captures ? 0.02 : 0)
+    this.leadTime = 0.006 + (this.captures ? (this.opusTaps ? 0.02 : 0) : clamp(output, 0, 0.2))
     this.waves.advance(
       ctx.currentTime,
       this.speed,
@@ -437,6 +448,7 @@ export class StreetAudio {
     receiver: Site = offlineOrigin,
     stamp?: number,
     waveform?: AudioBuffer | null,
+    displayDelay = 0,
   ) {
     const ctx = this.ctx!
     const eye = this.listener
@@ -450,7 +462,7 @@ export class StreetAudio {
     const t =
       ctx.currentTime +
       after +
-      (lead === undefined ? 0.004 + direct / this.speed : Math.max(0.002, lead - this.leadTime))
+      (lead === undefined ? 0.004 + direct / this.speed : Math.max(0.002, lead + displayDelay - this.leadTime))
     const emitted = stamp ?? t * this.speed - direct
     if (event === 'crackle') {
       if (Math.abs(t - this.lastTick) < 0.012) return

@@ -1,6 +1,6 @@
 # La calle y los efectos de Afterflare
 
-**Versión 0.10.0** · [Volver al proyecto](../README.md)
+**Versión 0.11.0** · [Volver al proyecto](../README.md)
 
 El barrio del Olivo es un escenario ficticio que Afterflare construye en el navegador. La calzada, las casas, los árboles, los artículos y los restos comparten un sistema de coordenadas 3D. Al caminar junto a una tienda cambia lo que se ve tras el cristal. Al subir con un cohete aparecen las cubiertas, el campanario y las laderas que antes tapaban las fachadas.
 
@@ -133,6 +133,14 @@ La [apertura](../src/fx.ts) entrega una nube central al volumen superior. Las es
 
 ![Humo y restos depositados en la calzada](ceniza.webp)
 
+## Altura y punto de escucha
+
+En los cohetes grandes el integrador permite arcos más altos. Las ráfagas, el arrastre y las variaciones de cada vuelo siguen determinando dónde se abre la corona. Los metros corresponden a la escala del juego. Las alturas de los artículos comerciales no están certificadas por estas pruebas.
+
+En **Seguimiento**, la cámara sube menos con el cohete y compensa con el objetivo para mantener la corona dentro del encuadre. En el **Mirador** se fija un trípode por encima del barrio. La cámara gira y ajusta la focal al seguir el objeto. Solo el control de distancia horizontal mueve el trípode. El selector admite entre 65 y 260 m. La altura del mirador, la del objeto y su deriva también intervienen en el tiempo de llegada. Desde esta vista los petardos se encienden sobre la calle.
+
+![Apertura a más de 250 metros desde el mirador](mirador-0.11.webp)
+
 ## Sonido y grabación
 
 [Web Audio](../src/audio.ts) sintetiza los transitorios, el ruido filtrado, los tonos, las crepitaciones y las colas graves. El clic del mechero, la llama, la mecha y los impactos de papel tienen voces distintas. Para evitar que una lluvia de fragmentos sature la mezcla, se selecciona un contacto destacado en cada intervalo breve.
@@ -141,11 +149,13 @@ La [apertura](../src/fx.ts) entrega una nube central al volumen superior. Las es
 
 El oído está en la cámara 3D que dibuja el fotograma. Despliega **Sonido** para ver la distancia en línea recta a la fuente y el tiempo que tardaría en llegar un sonido emitido ahora. El panel toma como referencia la pieza, el objeto en vuelo o el último foco de sonido. **J** conserva el retardo calculado para la llegada del estallido. Si te mueves después, ambas lecturas pueden ser distintas. El zoom óptico mantiene el punto de escucha. Puedes ajustar la temperatura del aire entre −10 y 40 °C.
 
-![Sonido desde la cámara y mediciones de la apertura](escucha-0.10.webp)
+![Sonido desde la cámara y mediciones de la apertura](escucha-0.11.webp)
 
 [La propagación](../src/acoustics/propagation.ts) asigna un metro a cada unidad de escena. Cada pulso conserva su posición de emisión. La onda se expande a la velocidad estimada para aire seco y el viento desplaza su centro. Se calcula cuándo alcanzará a la cámara, teniendo en cuenta su velocidad. Un corte de cámara reinicia la estimación de velocidad y mantiene las ondas en curso.
 
-Web Audio recibe por adelantado la hora prevista de los golpes, de forma que un fotograma lento durante la apertura tenga menos efecto en el audio. Si cambian la trayectoria, la orientación o el tiempo de llegada, el juego puede reprogramar el mismo sonido mientras siga pendiente. Los últimos milisegundos están sujetos a la cola de audio del dispositivo. También varían la panorámica, la pérdida de agudos y las diferencias entre los dos oídos. En el motor y los silbidos, la variación del tiempo de viaje entre emisiones determina el cambio de tono.
+Tras enviar a WebGL el fotograma del destello, el juego reserva el golpe en Web Audio. Cuando el navegador admite Element Timing, el [reloj de presentación](../src/acoustics/display.ts) toma como referencia el texto del botón de lanzamiento pintado en el mismo fotograma. Mientras llega ese dato se usa una estimación basada en fotogramas recientes. También se usa esa estimación si la interfaz está oculta o el navegador carece de ese dato. La grabación interna toma directamente la imagen del lienzo y aplica la compensación del codificador.
+
+La sacudida de la cámara se atenúa con la distancia y espera a la llegada de la onda incluso con el sonido silenciado. En el intervalo **J** indica «Onda en camino». Si cambian la trayectoria, la orientación o el tiempo de llegada, el juego puede reprogramar el mismo sonido mientras siga pendiente. Los últimos milisegundos están sujetos a la cola de audio del dispositivo. También varían la panorámica, la pérdida de agudos y las diferencias entre los dos oídos. En el motor y los silbidos, la variación del tiempo de viaje entre emisiones determina el cambio de tono.
 
 Las primeras reflexiones reutilizan la misma señal que el sonido directo. Las fachadas tienen una extensión limitada y el retorno se debilita por encima de los aleros. En los estallidos también intervienen el pavimento y el extremo de la calle. Una respuesta estéreo generada para la sesión aporta la reverberación tardía mediante convolución. El modelo aproxima el espacio acústico sin calcular la propagación entre cada balcón, hoja y ventana.
 

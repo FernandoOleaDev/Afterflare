@@ -79,7 +79,10 @@ export class Flight {
     const bias = p.id === 'petra' ? 0.46 : p.id === 'bogota' ? 1.33 : 1
     this.coast = solo ? random(6.7, 12.9) : roman ? random(4.1, 7.36) : random(6.27, 11.6)
     this.drive = solo ? random(0.81, 0.94) : 0
-    this.lift = solo ? 55.8 * (0.47 + 0.53 * high) + random(7.5, 11) : 0
+    // Give the larger virtual rockets a taller arc. The drag, coast and
+    // opening still use the integrated state, including crosswind.
+    const highArc = solo ? smoothstep(p.power, 0.8, 1.08) : 0
+    this.lift = solo ? (55.8 * (0.47 + 0.53 * high) + random(7.5, 11)) * (1 + 0.42 * highArc) : 0
     this.leanX = random(-0.103, 0.103)
     this.leanZ = random(-0.128, 0.06)
     this.flutter = p.id === 'carcajada' ? 32 : p.id === 'roncador' ? 14 : random(1.28, 4.4)

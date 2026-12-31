@@ -179,13 +179,15 @@ export async function checkCameraAudio() {
   }
   try {
     window.AudioContext = Recorder
-    for (const motion of ['still', 'approach', 'retreat', 'late-frame', 'cut']) {
+    for (const motion of ['still', 'approach', 'retreat', 'late-frame', 'cut', 'late-paint']) {
       now = 0
       const engine = new StreetAudio()
       const eye = {
         position: { x: 0, y: 1.65, z: 0 },
         matrixWorld: { elements: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] },
       }
+      const published = { delay: 0.016 }
+      if (motion === 'late-paint') engine.onPresentation = () => published
       engine.setListener(eye)
       engine.start()
       const e = { x: 0, y: 1.65, z: -75 }
@@ -197,6 +199,9 @@ export async function checkCameraAudio() {
       e.z = 1000
       for (let f = 1; f <= 35; f++) {
         now = f / 60
+        // At 100 ms the compositor reports that the first visible frame
+        // actually arrived 83 ms after submission. The wave stays the same.
+        if (f === 6) published.delay = 0.083
         eye.position.z = motion === 'cut' ? 26 : velocity * now
         if (motion !== 'late-frame' || f === 35) engine.present()
       }
@@ -204,7 +209,7 @@ export async function checkCameraAudio() {
       const onset = pcm.findIndex((x) => Math.abs(x) > 1e-5) / hz
       const expected = (motion === 'cut' ? 101 : 75) / (343.215 - velocity)
       if (
-        Math.abs(onset - expected) > 0.0035 ||
+        Math.abs(onset - expected - (motion === 'late-paint' ? 0.083 : 0)) > 0.0035 ||
         reports.length !== 1 ||
         Math.abs(reports[0][1] - expected) > 0.001
       )

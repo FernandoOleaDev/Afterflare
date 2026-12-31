@@ -1,6 +1,6 @@
 # De los artículos al simulador
 
-Afterflare 0.10 combina modelos numéricos de gráficos interactivos y decisiones de dirección artística. El objetivo es que un cambio en el entorno tenga consecuencias observables durante una partida. Los datos del [catálogo visual](referencias.md) sirven para reconocer una familia y su efecto. Los parámetros internos son de juego. No se estiman composiciones, masas de carga, montajes, presiones de explosión ni distancias de seguridad.
+Afterflare 0.11 combina modelos numéricos de gráficos interactivos y decisiones de dirección artística. El objetivo es que un cambio en el entorno tenga consecuencias observables durante una partida. Los datos del [catálogo visual](referencias.md) sirven para reconocer una familia y su efecto. Los parámetros internos son de juego. No se estiman composiciones, masas de carga, montajes, presiones de explosión ni distancias de seguridad.
 
 ## Calor, desgaste y desprendimiento
 
@@ -140,3 +140,34 @@ Se usó [la misma prueba](../scripts/benchmark.mjs) para las dos versiones, con 
 | Humo azul XXL, segunda pasada | 28,28 | 30,23 |
 
 Las medias de las dos pasadas fueron 47,5 y 52,2 fps para Color Show, y 35,4 y 36,1 fps para Humo azul XXL. La variación entre pasadas es considerable. El cohete mejoró en ambas. Para el humo la diferencia media es menor que la variación observada y una pasada fue algo más lenta. La [prueba de imagen del humo](../scripts/flow.mjs) compara la misma proyección con y sin descarte de bloques vacíos y comprueba los canales de cada píxel con una tolerancia de 0,00001.
+
+## Sincronización en pantalla en 0.11
+
+En una prueba de 0.10 con la cámara de seguimiento, la apertura a 37,6 m daba un recorrido de 110 ms. Chrome presentó la imagen unos 58,2 ms después de simular el destello. La señal de audio llegaba a los 110,7 ms respecto a la simulación. El intervalo que quedaba entre ambas salidas era de solo 52,5 ms. Al revisar únicamente la grabadora interna se perdía el efecto de presentar la imagen en pantalla.
+
+En 0.11 el [reloj de presentación](../src/acoustics/display.ts) asocia al fotograma de apertura una medición de Element Timing. Web Audio ajusta la reserva del transitorio mientras sigue pendiente. Los metros y la velocidad de propagación se calculan independientemente de ese ajuste. También se retrasó la sacudida hasta el paso de la onda por la cámara.
+
+Para repetir la prueba, ejecuta [`node scripts/presentation.mjs`](../scripts/presentation.mjs) con Chrome instalado. La prueba coloca una segunda marca de texto visible en el mismo fotograma del destello, observa los tiempos que entrega Chrome y descarta las fuentes de audio canceladas antes de comenzar. El inicio de la voz más el tiempo del compresor se convierte al reloj de la página mediante `getOutputTimestamp()`. La prueba exige una sola voz directa efectiva para el golpe y comprueba su tiempo de llegada.
+
+| Vista | Distancia | Recorrido previsto | Imagen a sonido en Chrome |
+| --- | ---: | ---: | ---: |
+| Nitro de cerca | 1,0 m | 3 ms | 12,9 ms |
+| Color Show en seguimiento | 100,5 m | 293 ms | 295,8 ms |
+| Color Show desde la calle | 100,4 m | 292 ms | 288,6 ms |
+| Color Show desde el mirador | 185,4 m | 540 ms | 542,5 ms |
+
+Son cuatro lanzamientos distintos en Chrome sin interfaz a 1280 × 800. Los tiempos se estiman con el compositor y el reloj de salida del navegador. La prueba no mide físicamente la luz del monitor o la señal acústica de un altavoz. La latencia mínima de salida, la cola de presentación y los cambios bruscos de cámara durante el último bloque de audio limitan la precisión. Con la interfaz oculta o sin Element Timing se usa una estimación a partir de fotogramas recientes.
+
+La [prueba de audio a 48 kHz](../scripts/acoustics.mjs) también simula un primer fotograma presentado con 83 ms de retraso. La señal de un impulso a 75 m aparece a los 302 ms desde el envío del fotograma, unos 219 ms después de la presentación simulada.
+
+### Grabaciones de la aplicación
+
+Estas tomas independientes conservan las pistas originales. La grabadora recibe el lienzo directamente y utiliza un reloj distinto al de presentación de la pantalla. [El análisis de los WebM](../scripts/sync.mjs) compara el máximo de luz con el primer bloque fuerte de audio.
+
+| Toma | Recorrido previsto | Desfase de las pistas |
+| --- | ---: | ---: |
+| [Nitro de cerca](cerca-0.11.webm) | 3 ms | 52 ms |
+| [Color Show en seguimiento](seguimiento-0.11.webm) | 226 ms | 235 ms |
+| [Color Show desde el mirador](mirador-0.11.webm) | 575 ms | 599 ms |
+
+En la toma cercana la diferencia de 49 ms supera un fotograma a 30 fps. Este archivo ilustra la diferencia entre el golpe cercano y los lejanos, pero carece de precisión para medir un recorrido de tres milisegundos.

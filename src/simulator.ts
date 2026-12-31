@@ -12,6 +12,8 @@ import { Emitters } from './products/anchors'
 import { createProduct, disposeProduct, shotPorts, poseChain } from './products'
 import { isAerial, type Product, type Kind } from './catalog'
 import { StreetAudio } from './audio'
+import { DisplayClock } from './acoustics/display'
+import { Wavefronts } from './acoustics/propagation'
 import { makeStreet } from './street'
 
 import { CameraRig, type View } from './camera'
@@ -55,6 +57,9 @@ export async function simulator(
   const street = await makeStreet(scene, renderer)
   const audio = new StreetAudio()
   audio.setListener(camera)
+  const display = new DisplayClock()
+  audio.onPresentation = () => display.sample()
+  const impacts = new Wavefronts()
   const glow = new T.PointLight(0xffbd44, 0, 120)
   let volume = renderer.extensions.has('EXT_color_buffer_float') ? new Smoke(renderer, street.sun) : undefined
   let render = lens(renderer, scene, camera, glow, volume, street.sun)
@@ -100,7 +105,9 @@ export async function simulator(
     wind = new T.Vector3()
   audio.air.wind = wind
   audio.onSource = (p, event) => telemetry.source(p, event)
-  audio.onReport = (distance, seconds, kind) => telemetry.sound(distance, seconds, kind)
+  audio.onReport = (distance, seconds, kind) => {
+    if (kind !== 'boom' && kind !== 'bang') telemetry.sound(distance, seconds, kind)
+  }
   const tip = new T.Vector3(),
     tipAxis = new T.Vector3(),
     look = new T.Vector3()
@@ -109,7 +116,9 @@ export async function simulator(
   const fireworks = new Fireworks(scene, (event, at, level, wrap, tag) => {
     if (preview) return
     if (event === 'boom' || event === 'bang') {
-      shake = Math.max(shake, level * (event === 'bang' ? 0.006 : 0.002))
+      // A distant flash cannot jolt the camera until its wave arrives.
+      // Keep tracking the physical crossing even with the speakers muted.
+      impacts.emit(event, at, level, 0, product.id, tag ?? 0)
       const ground = event === 'bang',
         chain = product.kind === 'chain'
       const small = chain && ['traca-bambi', 'traca-chinos', 'traca-pajaro'].includes(product.id)
@@ -178,6 +187,7 @@ export async function simulator(
     [flame, paperFlame],
     () => {
       audio.stop()
+      impacts.clear()
       fireworks.clear()
       ash.clear()
       flame.off()
@@ -291,6 +301,7 @@ export async function simulator(
   function stop() {
     preview = false
     audio.stop()
+    impacts.clear()
     fireworks.clear()
     volume?.clear()
     ash.clear()
@@ -388,7 +399,8 @@ export async function simulator(
       anchor.x = clamp(anchor.x + noise() * (distant() ? 0.45 : 0.17), -6.4, 6.4)
       anchor.z = clamp(anchor.z + noise() * 0.21, -54, 42)
     }
-    const throwing = product.kind === 'cracker' && !byHand && !placed && pattern === 'throw'
+    const throwing =
+      rig.view !== 'overlook' && product.kind === 'cracker' && !byHand && !placed && pattern === 'throw'
     audio.start()
     if (!byHand && (amount > 1 || throwing)) {
       telemetry.reset()
@@ -397,7 +409,7 @@ export async function simulator(
       volume?.begin(anchor, product.kind)
       const style = product.kind === 'chain' ? 'row' : placed && pattern === 'throw' ? 'pile' : pattern
       if (!batch.visible || spent || throwing || u !== undefined) batch.prepare(product, amount, style, anchor)
-      batch.launch(camera, !placed)
+      batch.launch(camera, !placed && rig.view !== 'overlook')
       model.visible = false
       street.radius.value = 0
       busy = true
@@ -501,6 +513,7 @@ export async function simulator(
     rate = 1,
     ticks = 0
   function transport(speed: number, hold: boolean, step = false) {
+    impacts.clock(performance.now() / 1000, hold ? 0 : speed)
     rate = speed
     const refresh = paused !== hold
     paused = hold
@@ -512,6 +525,7 @@ export async function simulator(
   let inspecting = false
   function inspect(on: boolean) {
     inspecting = on
+    if (!recording) impacts.clock(performance.now() / 1000, paused || on ? 0 : rate)
     if (!recording) audio.transport(rate, paused || on)
     dirty = true
   }
@@ -520,6 +534,29 @@ export async function simulator(
     const airborne = fireworks.inFlight && !preview && !lab.active && !pending && busy
     const live = airborne ? (product.kind === 'spinner' ? fireworks.exhaust : fireworks.emitter) : undefined
     telemetry.listen(camera.position, audio.air, live, lab.active ? centre : fireAt, force)
+  }
+  function submitted(now: number) {
+    display.tick(now)
+    const sentAt = performance.now() / 1000
+    audio.present()
+    showDistance()
+    if (!impacts.active) return
+    impacts.advance(
+      sentAt,
+      paused ? 0 : rate,
+      audio.air,
+      camera.position,
+      (s, _, travel, ear) => {
+        const metres = Math.hypot(s.position.x - ear.x, s.position.y - ear.y, s.position.z - ear.z)
+        const kick = s.event === 'bang' ? 0.006 / (1 + metres / 7) : 0.002 / (1 + metres / 55)
+        shake = Math.max(shake, s.intensity * kick)
+        telemetry.sound(metres, travel, s.event)
+      },
+      0,
+      (s, remaining) => {
+        if (telemetry.watching) telemetry.inTransit(s.event, remaining * rate)
+      },
+    )
   }
   function frame(now: number) {
     requestAnimationFrame(frame)
@@ -537,6 +574,7 @@ export async function simulator(
       if (
         !dirty &&
         !audio.inTransit &&
+        !impacts.active &&
         !lab.changed &&
         !shifting &&
         !fireworks.active &&
@@ -558,12 +596,11 @@ export async function simulator(
         fireworks.update(dt, wind, day)
         ash.update(dt, wind, day)
       }
-      audio.present()
       if (dt > 0) volume?.update(dt, wind)
       street.update(camera.position)
       street.shadow(lab.root, street.daytime.value, moving || shifting || lab.moving || dirty)
       render(street.daytime.value, lab.mode === 3 ? ignition.layer : undefined)
-      showDistance()
+      submitted(now)
       dirty = false
       return
     }
@@ -573,6 +610,7 @@ export async function simulator(
       !dirty &&
       !busy &&
       !audio.inTransit &&
+      !impacts.active &&
       !fireworks.active &&
       !volume?.active &&
       !(model.visible && material.active) &&
@@ -685,7 +723,6 @@ export async function simulator(
     if (rig.view === 'ignite' && !busy) ignition.day(street.daytime.value)
     if (rig.view === 'ignite' && !busy && dt > 0 && ignition.tick(dt, getTip(0), wind, glow))
       launch(undefined, undefined, true)
-    audio.present()
     if (dt > 0) volume?.update(dt, wind)
     street.contactCount.value = batch.contacts(street.capsules.value, street.ends.value)
     street.shadow(
@@ -702,7 +739,7 @@ export async function simulator(
     const macro = rig.view === 'ignite'
     const focus = macro ? -getTip(pending ? fuse : 0).applyMatrix4(camera.matrixWorldInverse).z : 0
     render(street.daytime.value, macro && !busy ? ignition.layer : undefined, focus)
-    showDistance()
+    submitted(now)
   }
   let lost = renderer.getContext().isContextLost()
   resize()
@@ -719,6 +756,7 @@ export async function simulator(
   document.addEventListener('visibilitychange', () => {
     audio.visibility(document.hidden)
     last = performance.now()
+    impacts.clock(last / 1000, document.hidden || paused || (inspecting && !recording) ? 0 : rate)
   })
   canvas.addEventListener(
     'wheel',

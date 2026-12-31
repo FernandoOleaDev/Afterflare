@@ -14,6 +14,7 @@ import {
   Video,
   Orbit,
   Focus,
+  Telescope,
   Footprints,
   Scan,
   CircleDot,
@@ -99,7 +100,15 @@ function viewChanged(next: View) {
   if (next === 'ignite') quantity = 1
   refreshBatch()
   const manual = view === 'ignite'
-  const names = { home: 'Cámara', walk: 'Libre', follow: 'Seguimiento', orbit: 'Órbita', ignite: 'Mechero' }
+  get('#lookout').hidden = view !== 'overlook'
+  const names = {
+    overlook: 'Mirador',
+    home: 'Cámara',
+    walk: 'Libre',
+    follow: 'Seguimiento',
+    orbit: 'Órbita',
+    ignite: 'Mechero',
+  }
   $('#viewname', names[view])
   press(get('#ignite'), manual)
   canvas.classList.toggle('closeup', manual)
@@ -126,9 +135,20 @@ function change(view: View) {
   game?.mode(view)
   cameraMenu(false)
 }
+const setback = get<HTMLInputElement>('#setback')
+function moveTripod() {
+  game?.rig.setOverlook(setback.valueAsNumber)
+  $('#setback-value', setback.value + ' m')
+}
+setback.oninput = moveTripod
 get('#camera').onclick = () => cameraMenu(!!cameras.hidden)
 for (const el of document.querySelectorAll<HTMLElement>('[data-view]'))
-  el.onclick = () => change(el.dataset.view as View)
+  el.onclick = () => {
+    if (el.dataset.view === 'overlook') {
+      game?.mode('overlook')
+      moveTripod()
+    } else change(el.dataset.view as View)
+  }
 get('#ignite').onclick = () => change(view === 'ignite' ? 'home' : 'ignite')
 const record = get('#record')
 record.hidden = !('MediaRecorder' in window && 'captureStream' in canvas)
@@ -165,7 +185,7 @@ demoButton.hidden = record.hidden
 demoButton.onclick = () => {
   if (!game || stopCapture) return
   game.stop()
-  change('follow')
+  if (view !== 'overlook') change('follow')
   record.click()
   if (stopCapture) {
     demo = true
@@ -198,6 +218,7 @@ createIcons({
     Video,
     Orbit,
     Focus,
+    Telescope,
     Footprints,
     Scan,
     CircleDot,
@@ -547,8 +568,12 @@ function openScene() {
   select(index)
   const ground = ['chain', 'smoke', 'cracker', 'fountain', 'spinner'].includes(catalog[index].kind)
   if (ground) light(true)
-  change('follow')
   const query = new URLSearchParams(location.search)
+  if (query.has('mirador')) {
+    setback.value = query.get('mirador') || '185'
+    moveTripod()
+    change('overlook')
+  } else change('follow')
   const mode = query.get('modo')
   if (mode || query.has('cantidad'))
     arrange(Number(query.get('cantidad') || 1), mode === 'monton' ? 'pile' : mode === 'fila' ? 'row' : 'throw')
@@ -670,9 +695,13 @@ window.onkeydown = (e) => {
       button('#listen').focus()
       return
     }
-    if (e.target === temperature && ['Space', 'KeyJ', 'KeyR', 'KeyO', 'KeyT', ...walking].includes(e.code))
-      temperature.blur()
   }
+  if (
+    e.target instanceof HTMLInputElement &&
+    (e.target === temperature || e.target === setback) &&
+    ['Space', 'KeyJ', 'KeyR', 'KeyO', 'KeyT', 'KeyG', ...walking].includes(e.code)
+  )
+    e.target.blur()
   if (e.code === 'Tab') keyboard = true
   if (document.querySelector('dialog[open]') || e.ctrlKey || e.metaKey || e.altKey) return
   if (e.code === 'KeyU' && !e.repeat) {
@@ -712,13 +741,14 @@ window.onkeydown = (e) => {
     } else game?.stop()
     return
   }
-  if (e.target instanceof HTMLInputElement || e.repeat) return
+  if ((e.target instanceof HTMLInputElement && document.activeElement === e.target) || e.repeat) return
   if ([...walking, 'KeyQ', 'KeyE', 'ShiftLeft', 'ShiftRight'].includes(e.code)) {
     game?.step(e.code, true)
   } else if (e.code === 'KeyR') change('home')
   else if (e.code === 'KeyL') change(view === 'ignite' ? 'home' : 'ignite')
   else if (e.code === 'KeyT') change('follow')
   else if (e.code === 'KeyO') change('orbit')
+  else if (e.code === 'KeyG') change('overlook')
   else if (e.code === 'KeyJ') button('#instrument-switch').click()
   else if (e.code === 'KeyP') pause.click()
   else if (e.code === 'KeyV') rate.click()

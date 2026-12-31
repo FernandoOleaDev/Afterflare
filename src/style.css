@@ -848,6 +848,14 @@ h2 {
 #cameras button:hover {
   background: #ffffff17;
 }
+#lookout {
+  padding: 14px 12px 4px;
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+}
+#lookout output {
+  color: var(--gold);
+}
 #cameras kbd {
   margin-left: auto;
   font-size: 11px;

@@ -52,6 +52,7 @@ export type Signal = {
   dx: number
   dy: number
   dz: number
+  presentation?: { delay: number }
   end?: boolean
 }
 

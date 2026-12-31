@@ -8,7 +8,7 @@ const obstacles = treeBeds.flatMap((lane) =>
 )
 
 obstacles.push(...streetObstacles)
-export type View = 'home' | 'walk' | 'follow' | 'orbit' | 'ignite'
+export type View = 'home' | 'walk' | 'follow' | 'orbit' | 'overlook' | 'ignite'
 const { clamp, smoothstep, lerp } = T.MathUtils
 const up = new T.Vector3(0, 1, 0)
 const level = new T.Plane(up, 0)
@@ -54,6 +54,13 @@ export class CameraRig {
   private zoom = 1
   footprint = 1
   private phase = 0
+  private cut = false
+  private setback = 185
+  private readonly tripod = new T.Vector3()
+  setOverlook(metres: number) {
+    this.setback = clamp(metres, 65, 260)
+    this.motion = true
+  }
   private reversed = false
   private angle = 0
   view: View = 'home'
@@ -65,6 +72,15 @@ export class CameraRig {
     return this.motion || this.keys.size > 0 || this.view === 'orbit'
   }
   set(view: View, anchor: T.Vector3) {
+    const leaving = this.view === 'overlook' && view !== 'overlook'
+    this.cut = leaving || (view === 'overlook' && this.view !== 'overlook')
+    if (this.cut) this.zoom = 1
+    if (view === 'overlook') this.tripod.copy(anchor)
+    if (view === 'walk' && leaving) {
+      // Return to the avenue when leaving the hill on foot.
+      this.eye.position.set(0, 1.65, 0)
+      this.eye.rotation.set(0.114, 0, 0)
+    }
     if (view === 'walk' && this.view !== 'walk') {
       this.pitch = this.eye.rotation.x
       this.yaw = this.eye.rotation.y
@@ -97,6 +113,11 @@ export class CameraRig {
     this.ray.setFromCamera(this.mouse, this.eye)
     const p = new T.Vector3()
     const hit = this.ray.ray.intersectPlane(level, p)
+    if (this.view === 'overlook') {
+      // A sky click from the hillside fires the current piece in the road.
+      if (!hit || Math.abs(p.x) > 6.43 || p.z < -54 || p.z > 42) return this.tripod.clone()
+      return p
+    }
     if (!hit || (aerial && v < 0.595) || (u === 0.5 && v === 0.5)) {
       p.copy(this.ray.ray.direction)
         .setY(0)
@@ -109,7 +130,7 @@ export class CameraRig {
   }
   update(dt: number, anchor: T.Vector3, kind: Kind, aerial: boolean, fx: Fireworks, time: number, shake: number) {
     const c = this.eye,
-      k = 1 - Math.exp(-dt * 9)
+      k = this.cut ? 1 : 1 - Math.exp(-dt * 9)
     const subject = this.target.copy(anchor)
     const goal = this.goal
     let yaw = this.yaw,
@@ -194,7 +215,7 @@ export class CameraRig {
           // Lens distance follows altitude, never a fixed second on a timer.
           goal.set(
             subject.x + sign * (0.89 + 3.14 * rise),
-            1.21 + rise * Math.min(24, fx.emitter.y * 0.47),
+            1.21 + rise * Math.min(9, fx.emitter.y * 0.15),
             subject.z + sign * (3.85 + 24 * rise),
           )
         } else {
@@ -206,7 +227,7 @@ export class CameraRig {
         const distance = goal.distanceTo(subject)
         const cone = Math.sqrt(Math.max(1, distance * distance - fx.crownRadius * fx.crownRadius))
         const fit = (0.415 * cone) / Math.max(1, fx.crownRadius)
-        const frame = rocket ? clamp(Math.min(distance / 53, fit), 0.49, 1.22) : height < 30 ? 1.02 : 0.79
+        const frame = rocket ? clamp(Math.min(distance / 53, fit), 0.49, 2.65) : height < 30 ? 1.02 : 0.79
         const opening = rocket ? rise : smoothstep(now, 0, 1.06) * shot
         factor = portrait * lerp(1, frame, opening)
       } else {
@@ -246,8 +267,18 @@ export class CameraRig {
         goal.set(subject.x + 0.29 + 0.41 * spray, 0.54 + 0.5 * spray, subject.z + sign * (1.21 + 3.49 * spray))
       }
       if (!home && !orbit && (kind === 'chain' || kind === 'cracker')) goal.lerp(subject, 1 - this.footprint)
-      goal.x = clamp(goal.x, -6.51, 6.51)
-      goal.z = clamp(goal.z, -72, 65)
+      if (this.view === 'overlook') {
+        // A real, stationary camera above the roofs. Pan and change lens
+        // while tracking, never move the listener with the ascending shell.
+        const d = this.setback
+        goal.set(this.tripod.x, 11 + d * 0.17, this.tripod.z + d)
+        const portrait = Math.min(1, c.aspect / (rocket ? 0.85 : 1.19))
+        const size = rocket ? 69 : aerial ? 78 : spinner ? 22 : 14
+        factor = (portrait * goal.distanceTo(subject)) / size
+      } else {
+        goal.x = clamp(goal.x, -6.51, 6.51)
+        goal.z = clamp(goal.z, -72, 65)
+      }
     }
     if (this.view === 'walk') factor = 1
     c.zoom = lerp(c.zoom, this.zoom * factor, k)
@@ -271,11 +302,12 @@ export class CameraRig {
         yaw *= 1 - relaxed
       }
       const turn = yaw - c.rotation.y
-      const tracking = (aerial || kind === 'spinner') && fx.inFlight ? 1 - Math.exp(-dt * 17) : k
+      const tracking = !this.cut && (aerial || kind === 'spinner') && fx.inFlight ? 1 - Math.exp(-dt * 17) : k
       c.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * tracking
       // Keep the tip on the reticle at 43.6% screen height, even under zoom.
       c.rotation.x = this.view === 'ignite' ? pitch : lerp(c.rotation.x, pitch, tracking)
     }
+    this.cut = false
     this.motion =
       c.position.distanceToSquared(goal) > 0.000002 ||
       Math.abs(c.rotation.x - pitch) > 0.0001 ||

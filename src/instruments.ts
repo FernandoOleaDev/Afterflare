@@ -84,6 +84,10 @@ export class Instruments {
     // panel keeps measuring from the camera even if it moves away later.
     if (live) this.sound(metres, seconds, 'flight')
   }
+  inTransit(event: string, remaining: number) {
+    if (this.panel.hidden || (event !== 'boom' && event !== 'bang')) return
+    this.hearing.textContent = 'Onda en camino · ' + milliseconds(remaining)
+  }
   sound(metres: number, seconds: number, event: string) {
     const text = names[event] + ' · ' + one(metres) + ' m · ' + milliseconds(seconds)
     if (this.hearing.textContent !== text) this.hearing.textContent = text
@@ -117,10 +121,13 @@ export class Instruments {
     const tracked = ['rocket', 'spinner', 'cake', 'roman'].includes(p.kind)
     const chain = p.kind === 'chain',
       rods = p.kind === 'sparkler'
+    const opened = !fuse && p.kind === 'rocket' && !fx.inFlight && fx.elapsed > 0
     const ratio = fuse
       ? 0
       : tracked
-        ? fx.altitude
+        ? opened
+          ? fx.emitter.y
+          : fx.altitude
         : chain
           ? fx.chain.reduce((n, link) => n + Number(link.spent), 0)
           : rods
@@ -135,7 +142,9 @@ export class Instruments {
     this.scale = tracked ? Math.max(this.max, 1) : chain ? p.shots : 1
     this.label = fuse ? 'Mecha ' + percent(surface.wick.position) : ended ? 'Fin del efecto' : 'En curso'
     this.title = tracked
-      ? 'Altura de vuelo'
+      ? opened
+        ? 'Altura de apertura'
+        : 'Altura de vuelo'
       : chain
         ? 'Traca'
         : rods
@@ -143,9 +152,9 @@ export class Instruments {
           : p.kind === 'cracker'
             ? 'Encendido'
             : 'Masa desprendida'
-    this.format = tracked ? one(ratio) + ' u' : chain ? ratio + ' / ' + p.shots : percent(ratio)
+    this.format = tracked ? one(ratio) + ' m' : chain ? ratio + ' / ' + p.shots : percent(ratio)
     this.last = tracked
-      ? 'Máx. ' + one(this.max) + ' u · Escala virtual'
+      ? 'Máx. ' + one(this.max) + ' m · Escala virtual'
       : chain
         ? 'Estallidos'
         : rods

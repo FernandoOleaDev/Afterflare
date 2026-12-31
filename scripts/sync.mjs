@@ -53,9 +53,12 @@ for (const [id, prediction, version = '0.9'] of [
   ['nitro-600m', 1749],
   ['seguimiento', 135, '0.10'],
   ['calle', 144, '0.10'],
+  ['seguimiento', 226, '0.11'],
+  ['mirador', 575, '0.11'],
+  ['cerca', 3, '0.11'],
 ]) {
   const result = measure('docs/' + id + '-' + version + '.webm')
-  console.log(id, { ...result, prediction })
+  console.log(id, version, { ...result, prediction })
   // Allow for video sampling (30 fps), 5 ms audio bins and Opus onset.
   assert.ok(Math.abs(result.ms - prediction) < 50, id + ' A/V outside 50 ms')
 }

@@ -20,7 +20,7 @@ const events = []
 const fx = new Fireworks(new Scene(), (name, at, gain, wrap, tag) =>
   events.push({ name, at, gain, tag, time: fx.elapsed }),
 )
-const screens = ['home', 'follow', 'orbit'].flatMap((mode) =>
+const screens = ['home', 'follow', 'orbit', 'overlook'].flatMap((mode) =>
   [16 / 9, 390 / 844].map((aspect) => {
     const rig = new CameraRig(() => {})
     rig.eye.aspect = aspect
@@ -52,6 +52,8 @@ function fly(key, wind) {
   seed(key)
   const p = item('color-show')
   begin(p, new Vector3(0, 0.28, -24))
+  const hill = screens.at(-1),
+    tripod = hill.eye.position.clone()
   let peak = 0,
     speed = 0
   for (let i = 0; i < 420 && fx.inFlight; i++) {
@@ -60,8 +62,9 @@ function fly(key, wind) {
     speed = (fx.emitter.y - prev) / dt
     peak = Math.max(peak, speed)
     track(p, true)
+    assert.ok(tripod.distanceTo(hill.eye.position) < 1e-5, 'overlook followed the rocket')
   }
-  assert.ok(!fx.inFlight && fx.emitter.y > 29 && speed < peak * 0.67)
+  assert.ok(!fx.inFlight && fx.emitter.y > 65 && speed < peak * 0.67)
   assert.equal(events.filter((e) => e.name === 'boom').length, 1)
   assert.ok(Math.abs(fx.elapsed - fx.flightTime) < 0.001)
   return fx.emitter.clone()
@@ -359,7 +362,7 @@ try {
     assert.ok(centres().every((v, i) => v.distanceTo(initial[i]) < 0.00001))
   }
   assert.ok(ends.size > 1 && reversals > 0 && far > 0 && near > 0)
-  console.log('Flights, crosswind, 6 camera configurations, wing recovery and chain poses OK.', {
+  console.log('Flights, crosswind, 8 camera configurations, wing recovery and chain poses OK.', {
     reversals,
     far,
     near,

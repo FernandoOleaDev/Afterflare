@@ -10,9 +10,9 @@
     />
     <link rel="icon" href="./burst.svg" type="image/svg+xml" />
     <title>Afterflare — Simulador de pirotecnia</title>
-    <script type="module" crossorigin src="./assets/index-Dr_vq-aI.js"></script>
+    <script type="module" crossorigin src="./assets/index-Cpx6RlsT.js"></script>
     <link rel="modulepreload" crossorigin href="./assets/three-CsIhO-vd.js">
-    <link rel="stylesheet" crossorigin href="./assets/index-PETBig5U.css">
+    <link rel="stylesheet" crossorigin href="./assets/index-D84Gz8GF.css">
   </head>
   <body>
     <main>
@@ -21,6 +21,7 @@
         aria-label="Calle virtual en 3D. Arrastra para mirar, usa WASD para caminar y pulsa en la calzada para lanzar."
       ></canvas>
       <div id="shade"></div>
+      <div id="launch-sites" hidden></div>
       <header>
         <div class="brand" aria-label="Afterflare">
           <img src="./burst.svg" alt="" width="45" height="45" />AFTER<span>FLARE</span>
@@ -120,14 +121,14 @@
                 id="listen"
                 aria-controls="acoustics"
                 aria-expanded="false"
-                aria-label="Sonido desde la cámara"
-                title="Sonido desde la cámara"
+                aria-label="Ajustes de sonido y retardo"
+                title="Ajustes de sonido y retardo"
               >
-                <span>Sonido</span><i data-lucide="chevron-down"></i>
+                <span>Sonido</span><span id="delay-badge">2×</span><i data-lucide="chevron-down"></i>
               </button>
             </div>
             <div class="panel" id="acoustics" hidden>
-              <strong>Sonido desde la cámara</strong>
+              <strong>Ajustes de sonido</strong>
               <div id="propagation">
                 <div class="source"><i data-lucide="audio-lines"></i><span id="ear-source">Pieza</span></div>
                 <div class="meters">
@@ -135,10 +136,32 @@
                   <div><small>Retardo</small><b id="ear-delay">—</b></div>
                 </div>
               </div>
+              <label for="delay-factor"
+                >Retardo por distancia <output id="delay-value" for="delay-factor">2×</output></label
+              >
+              <input
+                id="delay-factor"
+                type="range"
+                min="1"
+                max="4"
+                value="2"
+                step="0.1"
+                aria-describedby="delay-help"
+              />
+              <div id="delay-presets" role="group" aria-label="Retardo por distancia">
+                <button data-delay="1">1× Real</button><button data-delay="2">2×</button
+                ><button data-delay="3">3×</button><button data-delay="4">4×</button>
+              </div>
+              <p id="delay-help">
+                Los primeros 10 m suenan a tiempo real. El ajuste se aplica al resto del recorrido.
+              </p>
+              <div class="scale" id="delay-preview">
+                <span>A 100 m sin viento</span><b id="delay-example">554 ms</b>
+              </div>
               <label for="air-temp">Temperatura <output id="thermometer"></output></label>
               <input type="range" min="-10" max="40" step="1" value="20" id="air-temp" />
-              <div class="scale"><span>Velocidad del sonido</span><span id="sound-speed"></span></div>
-              <p>El sonido viaja desde cada destello hasta la cámara. Pulsa <kbd>J</kbd> para ver cuándo llega.</p>
+              <div class="scale"><span>Velocidad natural</span><span id="sound-speed"></span></div>
+              <p>Pulsa <kbd>J</kbd> para ver cuándo llega el sonido a la cámara.</p>
             </div>
           </div>
           <button id="expand" class="glass round" title="Pantalla completa (F)" aria-label="Pantalla completa">
@@ -202,6 +225,29 @@
           <button id="plus-pack" aria-label="Añadir una pieza" title="Añadir una pieza (+)">
             <i data-lucide="plus"></i>
           </button>
+          <div id="rocket-tools" hidden>
+            <button id="place-rockets" aria-pressed="false" title="Colocar cohetes en el asfalto">Colocar</button>
+            <div id="rocket-timing" hidden>
+              <select
+                id="rocket-interval"
+                aria-label="Intervalo entre despegues"
+                title="Intervalo entre despegues"
+              >
+                <option value="0">A la vez</option>
+                <option value="0.1">Cada 0,1 s</option>
+                <option value="0.25">Cada 0,25 s</option>
+                <option value="0.5">Cada 0,5 s</option>
+                <option value="0.75">Cada 0,75 s</option>
+                <option value="1">Cada 1 s</option>
+                <option value="1.5">Cada 1,5 s</option>
+                <option value="2">Cada 2 s</option>
+                <option value="3">Cada 3 s</option>
+              </select>
+            </div>
+            <button id="clear-rockets" title="Volver a un cohete" aria-label="Vaciar grupo" hidden>
+              <i data-lucide="trash-2"></i>
+            </button>
+          </div>
           <div id="layouts" role="group" aria-label="Disposición">
             <button data-layout="throw" title="Lanzar desde la cámara">Tirar</button>
             <button data-layout="pile" title="Dejar caer juntos">Montón</button>
@@ -419,7 +465,7 @@
               <label for="volume">Volumen <input id="volume" type="range" min="0" max="100" value="65" /></label>
             </div>
             <p class="note">
-              Afterflare 0.12 · Destellos y sonidos intensos. Las medidas y los tiempos son del mundo virtual.
+              Afterflare 0.13 · Destellos y sonidos intensos. Las medidas y los tiempos son del mundo virtual.
             </p>
           </section>
         </div>

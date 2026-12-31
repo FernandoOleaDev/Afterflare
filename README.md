@@ -1,10 +1,10 @@
 # Afterflare
 
-**[Jugar en el navegador](https://htmlpreview.github.io/?https://raw.githubusercontent.com/FernandoOleaDev/Afterflare/gh-pages/Afterflare.html)** · [Descargar el HTML autónomo](https://github.com/FernandoOleaDev/Afterflare/raw/refs/heads/gh-pages/Afterflare.html) · [En seguimiento](docs/seguimiento-0.10.webm) · [Desde la calle](docs/calle-0.10.webm) · [Piezas y envases](docs/productos.md) · [Referencias](docs/referencias.md) · [Escena y combustión](docs/escena.md) · [Artículos y pruebas](docs/investigacion.md)
+**[Jugar en el navegador](https://fernandooleadev.github.io/Afterflare/)** · [Descargar el HTML autónomo](https://github.com/FernandoOleaDev/Afterflare/raw/refs/heads/gh-pages/Afterflare.html) · [En seguimiento](docs/seguimiento-0.10.webm) · [Desde la calle](docs/calle-0.10.webm) · [Piezas y envases](docs/productos.md) · [Referencias](docs/referencias.md) · [Escena y combustión](docs/escena.md) · [Artículos y pruebas](docs/investigacion.md)
 
 Simulador de pirotecnia en WebGL 2. Camina por un barrio mediterráneo, elige entre 83 artículos de nueve familias y prueba el encendido manual o automático. El viento afecta a la llama, el vuelo, el humo y las cenizas. Puedes crear tus propios cohetes en el taller. El navegador sintetiza el sonido estéreo y resuelve campos de calor, llama y humo a distintas escalas. Puedes parar el tiempo y caminar entre las chispas.
 
-[![Color Show sobre el barrio del Olivo, captura de la aplicación en Chrome](docs/afterflare.webp)](https://htmlpreview.github.io/?https://raw.githubusercontent.com/FernandoOleaDev/Afterflare/gh-pages/Afterflare.html)
+[![Color Show sobre el barrio del Olivo, captura de la aplicación en Chrome](docs/afterflare.webp)](https://fernandooleadev.github.io/Afterflare/)
 
 ## Abrir en local
 

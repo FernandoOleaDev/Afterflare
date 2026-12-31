@@ -75,6 +75,25 @@ let airborne = 0,
 try {
   for (const p of variants) {
     const { rest, prop, center } = make(p)
+    function checkPlacement(ports, sample = 'live') {
+      const sim = new Garland(center, ports, p.shots, p.id)
+      sim.update(1 / 180, new Vector3())
+      assert.ok(
+        sim.units.every((u, i) => u.position.distanceTo(ports[i]) < 0.0001),
+        p.id + ' started interpenetrating, layout ' + sample,
+      )
+      return sim
+    }
+    // Reproduce tightly folded layouts without depending on random draws
+    // consumed by earlier models or by the trajectory of flying scraps.
+    if (p.id === 'traca-50') {
+      const saved = seed
+      for (let k = 0; k < 32; k++) {
+        seed = k
+        checkPlacement(rest(true), k)
+      }
+      seed = saved
+    }
     let ports = rest(false)
     const runs =
       p.id === 'traca'
@@ -93,12 +112,7 @@ try {
       const fresh = rest(true)
       assert.ok(fresh.some((p, i) => p.distanceTo(ports[i]) > 0.0008))
       ports = fresh
-      const sim = new Garland(center, ports, p.shots, p.id)
-      sim.update(1 / 180, new Vector3())
-      assert.ok(
-        sim.units.every((u, i) => u.position.distanceTo(ports[i]) < 0.0001),
-        p.id + ' started interpenetrating',
-      )
+      const sim = checkPlacement(ports)
       const wind = new Vector3(x, 0, x * 0.18)
       const emitted = []
       let progress = 0

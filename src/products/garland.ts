@@ -331,10 +331,12 @@ function spaced(b: Binding, i: number, random: () => number, phase: number, kink
   if (i > 1) {
     const prev = b.rest[i - 2].elements
     const clearance = prev[13] - Math.abs(prev[5]) * half - prev[14] - 1.12 * r - knot.y
-    angle = Math.min(
-      angle,
-      Math.asin(T.MathUtils.clamp(clearance / (clearance > 0 ? lead + 2 * h : lead), -0.43, 1)),
-    )
+    // The highest end is the far cap for positive slopes and the near
+    // cap for negative slopes. If the knot is already past the available
+    // space, slide its branch down the fold rather than forcing a steeper
+    // angle that crowds every following link. Keep the lead length intact.
+    angle = Math.min(angle, Math.asin(T.MathUtils.clamp(clearance / (lead + 2 * h), 0, 1)))
+    if (clearance < 0) knot.y += Math.min(0, clearance - lead * sin(angle))
   }
   const pos = point.set(knot.x + side * (lead + h) * cos(angle), knot.y + (lead + h) * sin(angle), r)
   return { r, h, angle, pos }

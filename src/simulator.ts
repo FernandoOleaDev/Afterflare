@@ -100,7 +100,7 @@ export async function simulator(
   model.rotation.order = 'YXZ'
   model.add(prop)
   scene.add(model)
-  const anchor = new T.Vector3(0, 0, -24),
+  const anchor = new T.Vector3(0, 0, first.kind === 'rocket' ? -5.3 : -24),
     fireAt = new T.Vector3(),
     wind = new T.Vector3()
   audio.air.wind = wind
@@ -231,6 +231,7 @@ export async function simulator(
     dirty = true
   }
   const distant = () => isAerial(product)
+  const defaultZ = () => (distant() && product.kind !== 'rocket' ? -24 : -5.3)
   function rest(fresh = false) {
     const kind = product.kind,
       height =
@@ -325,7 +326,7 @@ export async function simulator(
       ignition.reset()
       rig.set(view, anchor)
       if (view === 'home' && !busy && !spent && !preview && !placed) {
-        anchor.set(0, 0, distant() ? -24 : -5.3)
+        anchor.set(0, 0, defaultZ())
         rest()
       }
     }
@@ -346,8 +347,8 @@ export async function simulator(
       model.add(prop)
       material = makeCombustion(prop, product.kind, product.shots)
     }
-    if (rig.view === 'walk') anchor.copy(rig.placement(distant()))
-    else anchor.set(0, 0, distant() ? -24 : -5.3)
+    if (rig.view === 'walk') anchor.copy(rig.placement(distant(), 0.5, 0.5, product.kind === 'rocket'))
+    else anchor.set(0, 0, defaultZ())
     rest()
     if (rig.view === 'ignite') rig.inspect(getTip(0), product.kind)
     else if (rig.view !== 'walk') rig.set(rig.view, anchor)
@@ -386,7 +387,7 @@ export async function simulator(
 
     if (u !== undefined && v !== undefined) {
       placed = false
-      anchor.copy(rig.placement(distant(), u, v))
+      anchor.copy(rig.placement(distant(), u, v, product.kind === 'rocket'))
       if (rig.view === 'home' && distant()) anchor.x = clamp(anchor.x, -5.7, 5.7)
     }
     if (
@@ -395,7 +396,7 @@ export async function simulator(
       rig.view === 'home' &&
       (amount === 1 || (pattern === 'throw' && product.kind === 'cracker'))
     ) {
-      if (u === undefined) anchor.set(0, 0, distant() ? -24 : -5.3)
+      if (u === undefined) anchor.set(0, 0, defaultZ())
       anchor.x = clamp(anchor.x + noise() * (distant() ? 0.45 : 0.17), -6.4, 6.4)
       anchor.z = clamp(anchor.z + noise() * 0.21, -54, 42)
     }

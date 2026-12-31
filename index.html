@@ -42,11 +42,11 @@
               aria-label="Cámara y grabación"
               title="Cámara y grabación"
             >
-              <i data-lucide="video"></i><span id="viewname">Cámara</span><i data-lucide="chevron-down"></i>
+              <i data-lucide="video"></i><span id="viewname">Calle</span><i data-lucide="chevron-down"></i>
             </button>
             <div class="panel" id="cameras" hidden>
               <button data-view="home" aria-pressed="true">
-                <i data-lucide="scan"></i>Vista inicial<kbd>R</kbd>
+                <i data-lucide="scan"></i>A pie de calle<kbd>R</kbd>
               </button>
               <button data-view="walk" aria-pressed="false">
                 <i data-lucide="footprints"></i>Cámara libre<kbd>WASD</kbd>
@@ -135,10 +135,7 @@
               <label for="air-temp">Temperatura <output id="thermometer"></output></label>
               <input type="range" min="-10" max="40" step="1" value="20" id="air-temp" />
               <div class="scale"><span>Velocidad del sonido</span><span id="sound-speed"></span></div>
-              <p>
-                La escucha sigue a la cámara. Pulsa <kbd>G</kbd> para alejarte al mirador y <kbd>T</kbd> para
-                volver a seguir la pieza.
-              </p>
+              <p>El sonido viaja desde cada destello hasta la cámara. Pulsa <kbd>J</kbd> para ver cuándo llega.</p>
             </div>
           </div>
           <button id="expand" class="glass round" title="Pantalla completa (F)" aria-label="Pantalla completa">
@@ -419,7 +416,7 @@
               <label for="volume">Volumen <input id="volume" type="range" min="0" max="100" value="65" /></label>
             </div>
             <p class="note">
-              Afterflare 0.11 · Destellos y sonidos intensos. Las medidas y los tiempos son del mundo virtual.
+              Afterflare 0.12 · Destellos y sonidos intensos. Las medidas y los tiempos son del mundo virtual.
             </p>
           </section>
         </div>

@@ -15,7 +15,7 @@ const scene = new Scene()
 const sounds = []
 const fx = new Fireworks(scene, (name, at, level) => {
   assert.ok([...at, level].every(Number.isFinite), name)
-  assert.ok(['boom', 'bang', 'launch', 'motor', 'whistle', 'crackle', 'hiss'].includes(name), name)
+  assert.ok(['boom', 'bang', 'launch', 'motor', 'wake', 'whistle', 'crackle', 'hiss'].includes(name), name)
   sounds.push(name)
 })
 assert.equal(new Set(catalog.map((p) => p.id)).size, catalog.length)
@@ -49,7 +49,7 @@ for (const [index, p] of catalog.entries()) {
     assert.equal(sounds.filter((x) => x === 'boom').length, 1, p.id)
     assert.ok(sounds.filter((x) => x === 'motor').length >= 8, p.id)
     assert.ok(
-      sounds.slice(0, sounds.indexOf('boom')).every((x) => x === 'motor'),
+      sounds.slice(0, sounds.indexOf('boom')).every((x) => x === 'motor' || x === 'wake'),
       p.id + ' premature report',
     )
     assert.ok(!sounds.includes('launch'), p.id + ' tube sound on a rocket')

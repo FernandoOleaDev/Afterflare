@@ -1,6 +1,6 @@
 # De los artículos al simulador
 
-Afterflare 0.11 combina modelos numéricos de gráficos interactivos y decisiones de dirección artística. El objetivo es que un cambio en el entorno tenga consecuencias observables durante una partida. Los datos del [catálogo visual](referencias.md) sirven para reconocer una familia y su efecto. Los parámetros internos son de juego. No se estiman composiciones, masas de carga, montajes, presiones de explosión ni distancias de seguridad.
+Afterflare 0.12 combina modelos numéricos de gráficos interactivos y decisiones de dirección artística. El objetivo es que un cambio en el entorno tenga consecuencias observables durante una partida. Los datos del [catálogo visual](referencias.md) sirven para reconocer una familia y su efecto. Los parámetros internos son de juego. No se estiman composiciones, masas de carga, montajes, presiones de explosión ni distancias de seguridad.
 
 ## Calor, desgaste y desprendimiento
 
@@ -171,3 +171,22 @@ Estas tomas independientes conservan las pistas originales. La grabadora recibe 
 | [Color Show desde el mirador](mirador-0.11.webm) | 575 ms | 599 ms |
 
 En la toma cercana la diferencia de 49 ms supera un fotograma a 30 fps. Este archivo ilustra la diferencia entre el golpe cercano y los lejanos, pero carece de precisión para medir un recorrido de tres milisegundos.
+
+## Desde el punto de lanzamiento en 0.12
+
+En los dos vuelos de Color Show la cámara se quedó a 1,65 m de altura, con un desplazamiento medido inferior a un milímetro entre la primera emisión de la mecha y la apertura. Los dos encuadres siguen el vuelo girando hacia el cielo. La columna de distancia mide la línea recta entre la fuente y el oído. Incluye la deriva lateral del cohete.
+
+| Prueba en Chrome a 1280 × 800 | Distancia a la mecha | Distancia al estallido | Tiempo de propagación calculado | Del destello al golpe en la mezcla |
+| --- | ---: | ---: | ---: | ---: |
+| Color Show en seguimiento | 4,1 m | 94,2 m | 275 ms | 275,3 ms |
+| Color Show a pie de calle | 5,5 m | 99,3 m | 289 ms | 283,3 ms |
+| Nitro de cerca | — | 1,0 m | 3 ms | 14,0 ms |
+
+La [prueba en directo](../scripts/presentation.mjs) lee la energía de cada bloque de la mezcla después del compresor mediante un AudioWorklet. Cuenta como inicio el primer bloque que supera el 10 % de la energía máxima del golpe. Busca también en el intervalo que precede al sonido previsto para detectar golpes adelantados. Compara ese instante con el marcador de presentación del mismo fotograma mediante el reloj de salida de Chrome. Las cifras estiman la sincronización en el navegador. El monitor, la conexión de audio y los altavoces pueden añadir sus propias latencias.
+
+En otros dos lanzamientos se guardaron las pistas de vídeo y audio que genera la aplicación. La [comprobación de las grabaciones](../scripts/sync.mjs) detecta el salto de luminosidad del primer destello. La corona puede ocupar más píxeles brillantes más tarde. El audio se analiza en bloques de 5 ms. El vídeo a 30 fps puede separar fotogramas más de 33 ms.
+
+| Grabación | Tiempo de propagación calculado | Destello | Golpe | Diferencia |
+| --- | ---: | ---: | ---: | ---: |
+| [Seguimiento](seguimiento-0.12.webm) | 239 ms | 5,237 s | 5,500 s | 263 ms |
+| [Calle](calle-0.12.webm) | 252 ms | 5,366 s | 5,627 s | 261 ms |

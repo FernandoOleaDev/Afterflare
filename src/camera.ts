@@ -46,6 +46,11 @@ export class CameraRig {
     this.motion = true
   }
   private goal = new T.Vector3()
+  private gaze = new T.Quaternion()
+  private correction = new T.Quaternion()
+  private aim = new T.Vector3()
+  private forward = new T.Vector3(0, 0, -1)
+  private right = new T.Vector3(1, 0, 0)
   private mouse = new T.Vector2()
   private ray = new T.Raycaster()
   private yaw = 0
@@ -107,7 +112,7 @@ export class CameraRig {
     this.motion = true
   }
   // Shoot a ray onto the road, or use its horizontal bearing for sky clicks.
-  placement(aerial: boolean, u = 0.5, v = 0.5) {
+  placement(aerial: boolean, u = 0.5, v = 0.5, rocket = false) {
     const from = this.eye.position
     this.mouse.set(u * 2 - 1, 1 - v * 2)
     this.ray.setFromCamera(this.mouse, this.eye)
@@ -122,10 +127,10 @@ export class CameraRig {
       p.copy(this.ray.ray.direction)
         .setY(0)
         .normalize()
-        .multiplyScalar(aerial ? 24 : 5.3)
+        .multiplyScalar(aerial && !rocket ? 24 : 5.3)
         .add(from)
     }
-    if (aerial && this.view === 'home' && p.z > -17) p.z = -22
+    if (aerial && !rocket && this.view === 'home' && p.z > -17) p.z = -22
     return p.set(clamp(p.x, -6.43, 6.43), 0, clamp(p.z, -54, 42))
   }
   update(dt: number, anchor: T.Vector3, kind: Kind, aerial: boolean, fx: Fireworks, time: number, shake: number) {
@@ -133,6 +138,8 @@ export class CameraRig {
       k = this.cut ? 1 : 1 - Math.exp(-dt * 9)
     const subject = this.target.copy(anchor)
     const goal = this.goal
+    const fromStreet = kind === 'rocket' && (this.view === 'home' || this.view === 'follow')
+    let turning = false
     let yaw = this.yaw,
       pitch = this.pitch
     let factor = aerial ? Math.min(1, c.aspect / 0.77) : 1
@@ -201,9 +208,7 @@ export class CameraRig {
           subject.y = 0.58 + height * 0.69 * smoothstep(now, 0, 1.24) * shot
         }
         if (home) {
-          const opening = rocket && time < 0 && following
-          const setback = opening ? 53 : rocket ? 17 : 33
-          goal.set(0, 1.65, Math.max(0, anchor.z + setback) * shot)
+          goal.set(0, 1.65, rocket ? 0 : Math.max(0, anchor.z + 33) * shot)
         } else if (orbit) {
           goal.set(
             anchor.x + 5.3 * Math.sin(az),
@@ -211,13 +216,9 @@ export class CameraRig {
             anchor.z + sign * (rocket ? 23 : 34),
           )
         } else if (rocket) {
-          // Ascend behind the actual body, then open out before it bursts.
-          // Lens distance follows altitude, never a fixed second on a timer.
-          goal.set(
-            subject.x + sign * (0.89 + 3.14 * rise),
-            1.21 + rise * Math.min(9, fx.emitter.y * 0.15),
-            subject.z + sign * (3.85 + 24 * rise),
-          )
+          // A person looks up from beside the launch point. The lens
+          // can track a drifting shell, but the observer stays on the road.
+          goal.set(anchor.x + sign * 0.89, 1.65, anchor.z + sign * 3.85)
         } else {
           goal.set(anchor.x + sign * 2.45, 1.51, anchor.z + sign * lerp(10, 34, smoothstep(now, 0, 0.93) * shot))
         }
@@ -284,7 +285,7 @@ export class CameraRig {
     c.zoom = lerp(c.zoom, this.zoom * factor, k)
     if (this.view !== 'walk') {
       c.position.lerp(goal, k)
-      const idleSky = this.view === 'home' && aerial && (!fx.duration || fx.elapsed >= fx.duration)
+      const idleSky = !fromStreet && this.view === 'home' && aerial && (!fx.duration || fx.elapsed >= fx.duration)
       const dx = c.position.x - subject.x,
         dz = c.position.z - subject.z
       yaw = idleSky ? 0 : Math.atan2(dx, dz)
@@ -293,26 +294,47 @@ export class CameraRig {
         ? 0.114
         : Math.atan2(subject.y - c.position.y, Math.hypot(dx, dz)) -
           Math.atan((offset * Math.tan((c.fov * Math.PI) / 360)) / c.zoom)
-      if (this.view === 'home' && aerial && !idleSky) {
+      if (!fromStreet && this.view === 'home' && aerial && !idleSky) {
         // The home position is levelled after a shot, including on the
         // last frames of the simulated cloud dissipating.
         const relaxed = smoothstep(fx.elapsed, fx.duration - 0.86, fx.duration)
-        const engaged = kind === 'rocket' ? smoothstep(subject.y, 0.51, 5.4) : smoothstep(fx.elapsed, 0, 0.51)
+        const engaged = smoothstep(fx.elapsed, 0, 0.51)
         pitch = lerp(0.114, pitch, engaged * (1 - relaxed))
         yaw *= 1 - relaxed
       }
-      const turn = yaw - c.rotation.y
-      const tracking = !this.cut && (aerial || kind === 'spinner') && fx.inFlight ? 1 - Math.exp(-dt * 17) : k
-      c.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * tracking
-      // Keep the tip on the reticle at 43.6% screen height, even under zoom.
-      c.rotation.x = this.view === 'ignite' ? pitch : lerp(c.rotation.x, pitch, tracking)
+      if (fromStreet) {
+        // At the zenith, yaw computed from the shell's horizontal position
+        // can flip by 180 degrees in one frame. Start from the bearing of
+        // the launcher and take the shortest 3D turn to the current light.
+        const bearing = Math.atan2(goal.x - anchor.x, goal.z - anchor.z)
+        this.aim.subVectors(subject, c.position).normalize().applyAxisAngle(up, -bearing)
+        this.gaze
+          .setFromAxisAngle(up, bearing)
+          .multiply(this.correction.setFromUnitVectors(this.forward, this.aim))
+          .multiply(
+            this.correction.setFromAxisAngle(
+              this.right,
+              -Math.atan((offset * Math.tan((c.fov * Math.PI) / 360)) / c.zoom),
+            ),
+          )
+        const tracking = !this.cut && fx.inFlight ? 1 - Math.exp(-dt * 29) : k
+        c.quaternion.slerp(this.gaze, tracking)
+        turning = c.quaternion.angleTo(this.gaze) > 0.0001
+      } else {
+        // Clear any roll left by zenith tracking when returning to a level view.
+        c.rotation.z = 0
+        const turn = yaw - c.rotation.y
+        const tracking = !this.cut && (aerial || kind === 'spinner') && fx.inFlight ? 1 - Math.exp(-dt * 17) : k
+        c.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * tracking
+        // Keep the tip on the reticle at 43.6% screen height, even under zoom.
+        c.rotation.x = this.view === 'ignite' ? pitch : lerp(c.rotation.x, pitch, tracking)
+        turning =
+          Math.abs(c.rotation.x - pitch) > 0.0001 || Math.abs(Math.sin(0.5 * (c.rotation.y - yaw))) > 0.0001
+      }
     }
     this.cut = false
     this.motion =
-      c.position.distanceToSquared(goal) > 0.000002 ||
-      Math.abs(c.rotation.x - pitch) > 0.0001 ||
-      Math.abs(Math.sin(0.5 * (c.rotation.y - yaw))) > 0.0001 ||
-      Math.abs(c.zoom - this.zoom * factor) > 0.0001
+      c.position.distanceToSquared(goal) > 0.000002 || turning || Math.abs(c.zoom - this.zoom * factor) > 0.0001
     c.updateProjectionMatrix()
     if (shake > 0.00001) {
       c.projectionMatrix.elements[8] += shake * (Math.random() * 2 - 1)

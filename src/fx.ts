@@ -69,6 +69,7 @@ type Cloud = {
   spin: number
 }
 type Flash = {
+  fresh: boolean
   position: Vector3
   radius: number
   tint: RGB
@@ -328,7 +329,7 @@ export class Fireworks {
   }
 
   private light(x: number, y: number, z: number, radius: number, tint: RGB, power: number, life: number) {
-    this.lights.push({ position: new Vector3(x, y, z), radius, tint, power, age: 0, life })
+    this.lights.push({ fresh: true, position: new Vector3(x, y, z), radius, tint, power, age: 0, life })
   }
 
   private view = new Vector3(0, 0, -1)
@@ -996,11 +997,14 @@ export class Fireworks {
     jet.color = power > 0.18 ? white : jet.tail
     if (age + 1e-8 >= motor.nextSound) {
       const gain = flight.output(motor.nextSound)
-      if (gain > 0) {
-        const t = dt > 0 ? clamp(1 - (age - motor.nextSound) / dt) : 1
-        const at = this.soundPoint.lerpVectors(motor.previous, this.emitter, t)
+      const t = dt > 0 ? clamp(1 - (age - motor.nextSound) / dt) : 1
+      const at = this.soundPoint.lerpVectors(motor.previous, this.emitter, t)
+      if (gain > 0)
         this.audio('motor', at.x, at.y, at.z, gain * (0.96 + 0.04 * Math.sin(flight.phase + motor.nextSound * 29)))
-      }
+      // As the jet falls silent, the softer rush still moves with the
+      // rocket. It dies away with airspeed even before the crown opens.
+      const rush = 0.55 * clamp(v.distanceTo(wind) / 53) ** 2 * (1 - 0.66 * gain)
+      if (rush > 0.009) this.audio('wake', at.x, at.y, at.z, rush)
       motor.nextSound += motor.soundStep
     }
     motor.advance(dt, this.emitter, v, wind, power)
@@ -1673,15 +1677,24 @@ export class Fireworks {
     for (const f of this.lights) {
       const { x, y, z } = f.position
       const t = f.age / f.life
-      const power = f.power * ((1 - t) ** 2 * 0.31 + 0.69 * Math.exp(-t * 21))
+      // Resolve the very short opening pulse even if several integration
+      // steps went by before the first frame. Skip it on a preview seek.
+      const sky = f.radius > 3.6 && y > 3
+      const age = f.fresh && f.age < 0.09 ? 0 : f.age
+      f.fresh = false
+      const power =
+        f.power *
+        (sky
+          ? 0.94 * Math.exp(-age / 0.026) + 0.06 * (1 - t) ** 2 * Math.exp(-age / 0.155)
+          : (1 - t) ** 2 * 0.31 + 0.69 * Math.exp(-t * 21))
       if (power > best) {
         best = power
         this.flashPosition.copy(f.position)
         this.lightTint = f.tint
         this.lightRange = f.radius * 0.73
       }
-      const sky = f.radius > 3.6 && y > 3
-      if (sky && f.tint === rose) this.particles.glow(x, y, z, f.radius * 1.63, rose, (1 - t) * 0.32)
+      if (sky && f.tint === rose)
+        this.particles.glow(x, y, z, f.radius * 1.63, rose, (1 - t) * 0.22 * Math.exp(-age / 0.105))
       this.particles.glow(x, y, z, f.radius * (0.85 + 0.66 * t), f.tint, power * (sky ? 1.64 : 0.74))
       this.particles.glow(x, y, z, f.radius * 0.35, white, power * 2.8, true)
       if (y < 1.2) {
@@ -1737,7 +1750,10 @@ export class Fireworks {
         variance += (s.x * s.x + s.y * s.y + s.z * s.z) * fade
         weight += fade
       }
-      const gain = s.intensity * fade * flicker
+      // At the origin hundreds of luminous trails share a few pixels.
+      // Let coloured points separate before adding their broad white glare.
+      const spread = s.aerial ? clamp(s.age / 0.19) : 1
+      const gain = s.intensity * fade * flicker * (0.45 + 0.55 * spread)
       const hue = s.fade ? clamp((t - 0.28 - 0.125 * (s.seed % 1)) * 3.3) : 0
       const color: RGB = s.fade
         ? [
@@ -1764,10 +1780,10 @@ export class Fireworks {
         cooling,
       )
       if (s.glow > 0) {
-        this.particles.glow(x, y, z, s.glow, color, gain * (s.grain ? 0.38 : 0.5), true, cooling)
+        this.particles.glow(x, y, z, s.glow, color, gain * spread * (s.grain ? 0.38 : 0.5), true, cooling)
         if (s.glow > 0.27) {
-          this.particles.glow(x, y, z, s.glow * 2.46, color, gain * 0.132, false, cooling)
-          this.particles.glow(x, y, z, s.width * 3.35, white, gain * 0.74, true, cooling)
+          this.particles.glow(x, y, z, s.glow * 2.46, color, gain * spread * 0.132, false, cooling)
+          this.particles.glow(x, y, z, s.width * 3.35, white, gain * spread * 0.74, true, cooling)
         }
       }
     }
@@ -1790,7 +1806,9 @@ export class Fireworks {
         const age = s.age - knot.age
         const t = age / s.trail
         if (t >= 1) break
-        const heightFade = s.aerial ? clamp((knot.y - 0.24) * 0.63) : 1
+        // Use the time at deposition so the common origin cannot brighten
+        // again when the heads are well away from the centre.
+        const heightFade = s.aerial ? clamp((knot.y - 0.24) * 0.63) * clamp(knot.age / 0.13) : 1
         const remaining = 1 - t
         const gain =
           remaining * Math.sqrt(Math.sqrt(remaining)) * s.intensity * (1.16 - 0.58 * knot.noise) * heightFade

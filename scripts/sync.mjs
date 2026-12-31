@@ -23,13 +23,18 @@ function measure(file) {
   ])
   const pixels = 200 * 125
   assert.equal(pts.length * pixels, frames.length)
-  let flash = 0,
+  // Detect the sharp leading edge. The expanding stars can eventually
+  // occupy more pixels than the initial flash in a frame-limited video.
+  let previous = 0,
+    flash = 0,
     light = 0
   for (let f = 0; f < pts.length; f++) {
     let white = 0
     for (let i = pixels * f; i < pixels * (f + 1); i++) white += Math.max(0, frames[i] - 224)
-    if (white > light) {
-      light = white
+    const rise = white - previous
+    previous = white
+    if (rise > light) {
+      light = rise
       flash = pts[f]
     }
   }
@@ -56,6 +61,8 @@ for (const [id, prediction, version = '0.9'] of [
   ['seguimiento', 226, '0.11'],
   ['mirador', 575, '0.11'],
   ['cerca', 3, '0.11'],
+  ['seguimiento', 239, '0.12'],
+  ['calle', 252, '0.12'],
 ]) {
   const result = measure('docs/' + id + '-' + version + '.webm')
   console.log(id, version, { ...result, prediction })

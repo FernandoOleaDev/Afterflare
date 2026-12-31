@@ -1,6 +1,6 @@
 # La calle y los efectos de Afterflare
 
-**Versión 0.11.0** · [Volver al proyecto](../README.md)
+**Versión 0.12.0** · [Volver al proyecto](../README.md)
 
 El barrio del Olivo es un escenario ficticio que Afterflare construye en el navegador. La calzada, las casas, los árboles, los artículos y los restos comparten un sistema de coordenadas 3D. Al caminar junto a una tienda cambia lo que se ve tras el cristal. Al subir con un cohete aparecen las cubiertas, el campanario y las laderas que antes tapaban las fachadas.
 
@@ -137,7 +137,9 @@ La [apertura](../src/fx.ts) entrega una nube central al volumen superior. Las es
 
 En los cohetes grandes el integrador permite arcos más altos. Las ráfagas, el arrastre y las variaciones de cada vuelo siguen determinando dónde se abre la corona. Los metros corresponden a la escala del juego. Las alturas de los artículos comerciales no están certificadas por estas pruebas.
 
-En **Seguimiento**, la cámara sube menos con el cohete y compensa con el objetivo para mantener la corona dentro del encuadre. En el **Mirador** se fija un trípode por encima del barrio. La cámara gira y ajusta la focal al seguir el objeto. Solo el control de distancia horizontal mueve el trípode. El selector admite entre 65 y 260 m. La altura del mirador, la del objeto y su deriva también intervienen en el tiempo de llegada. Desde esta vista los petardos se encienden sobre la calle.
+En **Calle** y **Seguimiento**, la cámara observa los cohetes desde el punto de lanzamiento, con los ojos a 1,65 m del suelo. Solo giran la vista y el encuadre. Para mantener la orientación cuando el cohete pasa por la vertical se conserva como referencia la dirección inicial hacia la base. El núcleo luminoso se apaga rápidamente. La intensidad de cada segmento de la estela depende de cuándo lo dejó la estrella, lo que evita que los primeros segmentos vuelvan a blanquear el centro.
+
+En el **Mirador** se fija un trípode por encima del barrio. La cámara gira y ajusta la focal al seguir el objeto. Solo el control de distancia horizontal mueve el trípode. El selector admite entre 65 y 260 m. La altura del mirador, la del objeto y su deriva también intervienen en el tiempo de llegada. Desde esta vista los petardos se encienden sobre la calle.
 
 ![Apertura a más de 250 metros desde el mirador](mirador-0.11.webp)
 
@@ -145,11 +147,11 @@ En **Seguimiento**, la cámara sube menos con el cohete y compensa con el objeti
 
 [Web Audio](../src/audio.ts) sintetiza los transitorios, el ruido filtrado, los tonos, las crepitaciones y las colas graves. El clic del mechero, la llama, la mecha y los impactos de papel tienen voces distintas. Para evitar que una lluvia de fragmentos sature la mezcla, se selecciona un contacto destacado en cada intervalo breve.
 
-[Las fuentes procedurales](../src/acoustics/textures.ts) combinan bandas de ruido, resonancias variables y grupos de impulsos breves. El motor usa una voz continua y recibe nuevas posiciones desde el integrador. La voz se apaga si cesan las actualizaciones. El crepitar de las puntas de Color Show parte de la posición de las estrellas al fragmentarse. En los lanzamientos en grupo, cada mecha tiene su propio canal de control.
+[Las fuentes procedurales](../src/acoustics/textures.ts) combinan bandas de ruido, resonancias variables y grupos de impulsos breves. El motor usa una voz continua y recibe nuevas posiciones desde el integrador. Durante el ascenso, una segunda voz sigue el roce con el aire. Su nivel depende de la velocidad relativa al viento y decae al perder velocidad. Ambas voces reciben el desplazamiento Doppler calculado con tiempos de llegada sucesivos. El crepitar de las puntas de Color Show parte de la posición de las estrellas al fragmentarse. En los lanzamientos en grupo, cada mecha tiene su propio canal de control.
 
 El oído está en la cámara 3D que dibuja el fotograma. Despliega **Sonido** para ver la distancia en línea recta a la fuente y el tiempo que tardaría en llegar un sonido emitido ahora. El panel toma como referencia la pieza, el objeto en vuelo o el último foco de sonido. **J** conserva el retardo calculado para la llegada del estallido. Si te mueves después, ambas lecturas pueden ser distintas. El zoom óptico mantiene el punto de escucha. Puedes ajustar la temperatura del aire entre −10 y 40 °C.
 
-![Sonido desde la cámara y mediciones de la apertura](escucha-0.11.webp)
+![Sonido desde la cámara y mediciones de la apertura](escucha-0.12.webp)
 
 [La propagación](../src/acoustics/propagation.ts) asigna un metro a cada unidad de escena. Cada pulso conserva su posición de emisión. La onda se expande a la velocidad estimada para aire seco y el viento desplaza su centro. Se calcula cuándo alcanzará a la cámara, teniendo en cuenta su velocidad. Un corte de cámara reinicia la estimación de velocidad y mantiene las ondas en curso.
 

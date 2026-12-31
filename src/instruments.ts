@@ -9,6 +9,7 @@ const names: Record<string, string> = {
   boom: 'Apertura',
   launch: 'Salida',
   motor: 'Motor',
+  wake: 'Roce del aire',
   whistle: 'Silbido',
   hiss: 'Emisión',
   fuse: 'Mecha',

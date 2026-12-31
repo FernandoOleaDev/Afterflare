@@ -36,7 +36,7 @@ export async function checkListener(page, base, snap) {
   await press('r')
   await page.waitForTimeout(1000)
   const street = await read()
-  assert.ok(street.metres > 21 && street.ms > 60, 'home camera')
+  assert.ok(street.metres > 4.5 && street.metres < 6 && street.ms >= 12 && street.ms < 19, 'home camera')
   await press('t')
   await page.waitForTimeout(940)
   await press('Space')

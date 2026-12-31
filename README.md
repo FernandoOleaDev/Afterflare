@@ -1,6 +1,6 @@
 # Afterflare
 
-**[Jugar en el navegador](https://fernandooleadev.github.io/Afterflare/)** · [Descargar el HTML autónomo](https://github.com/FernandoOleaDev/Afterflare/raw/refs/heads/gh-pages/Afterflare.html) · [En seguimiento](docs/seguimiento-0.11.webm) · [Desde el mirador](docs/mirador-0.11.webm) · [Piezas y envases](docs/productos.md) · [Referencias](docs/referencias.md) · [Escena y combustión](docs/escena.md) · [Artículos y pruebas](docs/investigacion.md)
+**[Jugar en el navegador](https://fernandooleadev.github.io/Afterflare/)** · [Descargar el HTML autónomo](https://github.com/FernandoOleaDev/Afterflare/raw/refs/heads/gh-pages/Afterflare.html) · [En seguimiento](docs/seguimiento-0.12.webm) · [A pie de calle](docs/calle-0.12.webm) · [Piezas y envases](docs/productos.md) · [Referencias](docs/referencias.md) · [Escena y combustión](docs/escena.md) · [Artículos y pruebas](docs/investigacion.md)
 
 Simulador de pirotecnia en WebGL 2. Camina por un barrio mediterráneo, elige entre 83 artículos de nueve familias y prueba el encendido manual o automático. El viento afecta a la llama, el vuelo, el humo y las cenizas. Puedes crear tus propios cohetes en el taller. El navegador sintetiza el sonido estéreo y resuelve campos de calor, llama y humo a distintas escalas. Puedes parar el tiempo y caminar entre las chispas.
 
@@ -10,16 +10,16 @@ Simulador de pirotecnia en WebGL 2. Camina por un barrio mediterráneo, elige en
 
 Descarga [Afterflare.html](https://github.com/FernandoOleaDev/Afterflare/raw/refs/heads/gh-pages/Afterflare.html), guárdalo y ábrelo con doble clic en un navegador con WebGL 2. El escenario, los modelos, las miniaturas y el sonido funcionan sin conexión. Solo las fotos de las tiendas y los enlaces externos necesitan internet.
 
-## Escuchar desde la cámara
+## Escuchar el vuelo desde la calle
 
-1. Abre [Color Show en seguimiento](https://fernandooleadev.github.io/Afterflare/?mediciones#color-show) y pulsa **Espacio**. La mecha está a unos cuatro metros. Al abrirse el cohete, **J** muestra la altura que ha alcanzado y el tiempo que le queda al sonido para llegar a la cámara.
-2. Pulsa **G** para ver el siguiente lanzamiento [desde el mirador](https://fernandooleadev.github.io/Afterflare/?mediciones&mirador=185#color-show). En **Cámara → Mirador** puedes acercar y alejar la cámara entre 65 y 260 m en horizontal. Pulsa **T** para volver al seguimiento o **R** para situarte en la calle.
+1. Abre [Color Show](https://fernandooleadev.github.io/Afterflare/?v=0.12&mediciones#color-show) y pulsa **Espacio**. Oirás la mecha y la salida muy cerca. La cámara mira hacia arriba desde el mismo sitio. El destello y las primeras estrellas se ven antes de que llegue el golpe. Si el cohete se abre a 90 m de la cámara, la espera es de unos 260 ms a 20 °C y sin viento.
+2. En **Calle** (**R**) y **Seguimiento** (**T**) miras el cohete a 1,65 m del suelo. Con **J** puedes ver la altura de apertura, la cuenta atrás de la onda y el tiempo de llegada. El retardo depende del recorrido de cada sonido hasta la cámara y funciona también con el panel cerrado.
 3. Prueba [Nitro de cerca](https://fernandooleadev.github.io/Afterflare/?mediciones#nitro). Camina con **WASD** y vuelve a lanzarlo desde más lejos. La rueda cambia el zoom sin desplazar el punto de escucha. Abre **Sonido** junto al altavoz para ver la distancia actual a la fuente.
 4. Abre **Catálogo → Nuevos** con **C**. Entre las [40 incorporaciones](docs/modelos-0.9.jpg) puedes comparar el silbido de **Silba Skull**, las salvas de **81 Misiles**, el giro de **Abejas CM**, la apertura de **Space X** y los ritmos de las **Tracas valencianas 30 y 50**.
 
-[![Distancia a la apertura de Color Show desde la cámara de seguimiento](docs/escucha-0.11.webp)](docs/seguimiento-0.11.webm)
+[![Distancia a la apertura de Color Show desde la cámara de seguimiento](docs/escucha-0.12.webp)](docs/seguimiento-0.12.webm)
 
-[En seguimiento](docs/seguimiento-0.11.webm) · [Desde el mirador](docs/mirador-0.11.webm) · [Nitro de cerca](docs/cerca-0.11.webm) · [Cómo medimos el desfase](docs/investigacion.md#sincronización-en-pantalla-en-011)
+[En seguimiento](docs/seguimiento-0.12.webm) · [A pie de calle](docs/calle-0.12.webm) · [Nitro de cerca](docs/cerca-0.11.webm) · [Cómo medimos el desfase](docs/investigacion.md#desde-el-punto-de-lanzamiento-en-012)
 
 ## El despegue y la mecha
 
@@ -91,7 +91,7 @@ Pulsa **C** y escribe el nombre de una pieza o un efecto. Puedes filtrar por fam
 | L | Entrar o salir del primer plano con mechero |
 | Arrastrar y WASD | Mirar y caminar. Mayús acelera y en pantalla táctil aparece un mando |
 | Q y E | Bajar y subir la cámara libre |
-| T, O, G y R | Seguimiento, órbita, mirador y vista inicial |
+| T, O, G y R | Seguimiento, órbita, mirador y calle |
 | V | Alternar 1×, 0,5×, 0,25× y 0,1× |
 | P | Pausar o reanudar la simulación. La cámara sigue disponible |
 | . | Avanzar 1/60 s y quedar en pausa |
@@ -132,8 +132,8 @@ Con Node.js 24 y npm, instala las dependencias con `npm ci` y arranca Vite con `
 | `npm run browser` | Interacción WebGL en Chrome, origen de cada emisión, contacto de la llama, navegación, control del tiempo, grabación, síntesis estéreo y lectura de densidad de humo con y sin viento |
 | `AFTERFLARE_FLUID=1 npm run browser` | Añade la prueba de continuidad óptica del humo a distintos pasos de tiempo y con dos vientos |
 | `npm run browser -- https://fernandooleadev.github.io/Afterflare/` | Prueba del sitio desplegado |
-| `node scripts/sync.mjs` | Mide el desfase del destello y el sonido en las grabaciones de 0.9, 0.10 y 0.11 con FFmpeg y ffprobe. |
-| `node scripts/presentation.mjs` | Compara los tiempos del compositor y del reloj de audio en Chrome sin grabar. |
+| `node scripts/sync.mjs` | Mide el desfase del destello y el sonido en las grabaciones de 0.9 a 0.12 con FFmpeg y ffprobe. |
+| `node scripts/presentation.mjs` | Compara el fotograma de apertura y el inicio del golpe en la mezcla final de Chrome. También mide el desplazamiento del oyente durante el vuelo. |
 | `node scripts/benchmark.mjs` | Mide el rendimiento de Color Show y Humo azul XXL en Chrome con un paso fijo de simulación. |
 | `node scripts/recordings.mjs` | Compara el nivel del despegue con la apertura en tres vídeos guardados. Requiere FFmpeg. |
 | `npm run portable` | Genera `dist/Afterflare.html` con los recursos de juego integrados para abrirlo sin conexión |

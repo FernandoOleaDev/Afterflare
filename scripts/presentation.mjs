@@ -1,5 +1,5 @@
 // Run from checkout: node scripts/presentation.mjs
-// No recorder, sound taps, screen access or files. Element Timing reports
+// Read the game mix only. No microphone, recorder or screen access. Element Timing reports
 // the presentation of a visible text marker added in the same animation
 // frame as the burst. This is a compositor estimate, not a photodiode.
 import { strict as assert } from 'node:assert'
@@ -47,7 +47,45 @@ try {
   await delay(700)
   await page.evaluate(async () => {
     const { StreetAudio } = await import('/src/audio.ts')
+    // Observe the actual signal after compression, independently of
+    // scheduled sources. Return only energy per render block to the page.
+    const meterURL = URL.createObjectURL(
+      new Blob(
+        [
+          `
+      class Meter extends AudioWorkletProcessor {
+        process([channels]) {
+          if (channels?.length) {
+            let energy = 0
+            for (const channel of channels)
+              for (const sample of channel) energy += sample * sample
+            this.port.postMessage([currentFrame / sampleRate, energy])
+          }
+          return true
+        }
+      }
+      registerProcessor('af-meter', Meter)
+    `,
+        ],
+        { type: 'text/javascript' },
+      ),
+    )
+    const blocks = []
+    let meter
+    async function meterMix(master) {
+      const ctx = master.context
+      await ctx.audioWorklet.addModule(meterURL)
+      URL.revokeObjectURL(meterURL)
+      const node = new AudioWorkletNode(ctx, 'af-meter', { numberOfOutputs: 0 })
+      node.port.onmessage = (e) => blocks.push(e.data)
+      master.connect(node)
+      return node
+    }
     const play = StreetAudio.prototype.play
+    window.clearMix = () => {
+      blocks.length = 0
+      window.launchEar = window.nearMetres = null
+    }
     const starts = new WeakMap()
     const render = StreetAudio.prototype.renderSignal
     let current = null,
@@ -89,10 +127,20 @@ try {
     observer.observe({ type: 'element', buffered: true })
     window.observer = observer
     StreetAudio.prototype.play = function (kind, p, ...rest) {
+      if (this.master) meter ??= meterMix(this.master)
+      if (kind === 'fuse' && !window.launchEar) {
+        window.launchEar = this.listener.position.clone()
+        window.nearMetres = window.launchEar.distanceTo(p)
+      }
       if ((kind === 'boom' || kind === 'bang') && !window.shot) {
         const ctx = this.ctx
         const f = (window.shot = {
           id: ++serial,
+          blocks,
+          near: window.nearMetres,
+          eye: this.listener.position.y,
+          drift: window.launchEar?.distanceTo(this.listener.position),
+          height: p.y,
           cpu: performance.now(),
           events: [],
           clock: [],
@@ -139,6 +187,7 @@ try {
     await delay(1350)
     await page.evaluate(() => {
       window.shot = null
+      window.clearMix()
       window.resetSeed()
     })
     await page.locator('#launch').click()
@@ -156,6 +205,13 @@ try {
     const pairs = f.clock.filter(([a]) => a >= onset && a < onset + 0.18)
     const times = (pairs.length ? pairs : f.clock).map(([a, b]) => b + (onset - a) * 1000).sort((a, b) => a - b)
     const audible = times[times.length >> 1]
+    // Look for an acoustic attack around the visible flash, including
+    // the whole time the wave should still be travelling.
+    const section = f.blocks.filter(([t]) => t >= onset - f.d / 343 - 0.075 && t < onset + 0.22)
+    const peak = Math.max(...section.map(([, energy]) => energy))
+    const attack = section.find(([, energy]) => energy > 0.1 * peak)
+    assert.ok(attack && peak > 0, 'No impact in rendered mix')
+    const heard = audible + (attack[0] - onset) * 1000
     const ms = (x) => (Number.isFinite(x) ? +x.toFixed(1) : null)
     const theoretical = Number(hud.match(/(\d+) ms/)?.[1])
     const reading = {
@@ -163,6 +219,12 @@ try {
       view,
       hud,
       firstCameraMetres: ms(f.d),
+      height: ms(f.height),
+      near: ms(f.near),
+      eye: f.eye,
+      drift: f.drift,
+      mixMs: ms(heard - f.present),
+      mixErrorMs: ms(heard - f.present - theoretical),
       reservations: f.events.length,
       effective: valid.length,
       submitMs: ms(f.submit - f.cpu),
@@ -180,7 +242,11 @@ try {
     assert.ok(Math.abs(reading.errorMs) < 50, 'A/V error beyond 50 ms')
     if (mode === 'nitro') assert.ok(reading.avMs < 55 && theoretical < 12, 'Expected close report')
     if (mode === 'g') assert.ok(reading.avMs > 450, 'Expected distant listener')
-    if (mode === 't') assert.ok(reading.avMs > 150, 'Expected distinct flash and report')
+    assert.ok(Math.abs(reading.mixErrorMs) < 50, 'Rendered attack outside 50 ms')
+    if (mode === 't' || mode === 'r') {
+      assert.ok(Math.abs(f.eye - 1.65) < 0.001 && f.drift < 0.01 && f.near < 6, 'Eye moved during flight')
+      assert.ok(reading.mixMs > 150, 'Expected distinct flash and report from the street')
+    }
   }
   assert.deepEqual(errors, [])
 } finally {

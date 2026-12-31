@@ -6,7 +6,7 @@ const between = (lo: number, hi: number) => lo + (hi - lo) * Math.random()
 const noise = () => 2 * Math.random() - 1
 const pole = (hz: number, rate: number) => 1 - exp((-TAU * hz) / rate)
 const clip = (x: number) => x / (1 + 0.38 * Math.abs(x))
-export type Flow = 'fuse' | 'motor' | 'whistle' | 'hiss' | 'flame' | 'air'
+export type Flow = 'fuse' | 'motor' | 'wake' | 'whistle' | 'hiss' | 'flame' | 'air'
 
 // Overlapping, irregular, very short events. A separate noise state and
 // decay for each grain avoids the regular "zip" of a looping sample.
@@ -133,6 +133,10 @@ export function texture(ctx: BaseAudioContext, kind: Flow, id: string) {
         breath *
         churn
       if (whistle) v *= 0.61
+    } else if (kind === 'wake') {
+      // Soft broadband turbulence behind the moving body. No jet or
+      // whistle in this layer. Relative airspeed controls its envelope.
+      v = (0.008 * low + 0.026 * body + 0.034 * rush + 0.006 * sizzle) * (0.62 + 0.38 * churn)
     } else if (fuse) {
       const sputter = 0.29 + Math.min(1.6, Math.abs(fast) * 18 + Math.max(0, swirl * 21))
       v = (rush * 0.0042 + sizzle * 0.01 + (w - top) * 0.0039) * churn * sputter

@@ -51,7 +51,9 @@ function track(p, aerial) {
 function fly(key, wind) {
   seed(key)
   const p = item('color-show')
-  begin(p, new Vector3(0, 0.28, -24))
+  anchor.z = -5.3
+  begin(p, new Vector3(0, 0.28, anchor.z))
+  const ground = screens.slice(0, 4).map((r) => r.eye.position.clone())
   const hill = screens.at(-1),
     tripod = hill.eye.position.clone()
   let peak = 0,
@@ -62,12 +64,22 @@ function fly(key, wind) {
     speed = (fx.emitter.y - prev) / dt
     peak = Math.max(peak, speed)
     track(p, true)
+    for (const [j, start] of ground.entries()) {
+      assert.ok(Math.abs(start.y - 1.65) < 1e-5 && start.distanceTo(anchor) < 6)
+      assert.ok(start.distanceTo(screens[j].eye.position) < 1e-4, 'camera rode the rocket')
+    }
     assert.ok(tripod.distanceTo(hill.eye.position) < 1e-5, 'overlook followed the rocket')
   }
   assert.ok(!fx.inFlight && fx.emitter.y > 65 && speed < peak * 0.67)
   assert.equal(events.filter((e) => e.name === 'boom').length, 1)
   assert.ok(Math.abs(fx.elapsed - fx.flightTime) < 0.001)
-  return fx.emitter.clone()
+  const at = fx.emitter.clone()
+  for (const ear of ground) assert.ok(ear.distanceTo(at) / 343 > 0.18)
+  assert.ok(fx.flash > 0.5)
+  for (let i = 0; i < 7; i++) fx.update(dt, wind, false)
+  assert.ok(fx.flash < 0.06 && fx.crownRadius > 2, 'glare is masking the opening')
+  anchor.z = -24
+  return at
 }
 
 try {
@@ -119,6 +131,9 @@ try {
         Math.max(...motor.map((s) => s.gain)) > 0.9 && motor.at(-1).gain < 0.43 && motor.at(-1).at.y > 5,
         p.id + ' gain',
       )
+      const wake = events.filter((s) => s.name === 'wake' && s.time > motor.at(-1).time)
+      assert.ok(wake.length > 3 && wake[0].at.y > motor.at(-1).at.y, p.id + ' missing coast')
+      assert.ok(wake.at(-1).gain < wake[0].gain && wake.at(-1).at.y > wake[0].at.y, p.id + ' receding sound')
       assert.ok(cloud[0].at.distanceTo(origin) < 1e-6 && cloud.length > 20, p.id + ' first smoke')
       assert.ok(
         cloud.every((s) => s.radius < 0.025 && s.trail === 0 && s.vy < 0),

@@ -282,7 +282,7 @@ export class StreetAudio {
     // Doppler from the actual travel times, including camera motion and
     // wind. Exclude discontinuities when switching between views.
     const elapsed = emitted - v.time
-    if ((motor || wing) && elapsed > 0.008 && elapsed < 0.66) {
+    if ((motor || wing || kind === 'wake') && elapsed > 0.008 && elapsed < 0.66) {
       const rate = (travel - v.travel) / elapsed
       const target = Math.abs(rate) < 0.35 ? 1 / (1 + rate) : 1
       v.shift += (target - v.shift) * (1 - Math.exp(-elapsed / 0.096))
@@ -480,7 +480,14 @@ export class StreetAudio {
       1,
     )
     const balance = bearing(dx, dy, dz)
-    if (event === 'motor' || event === 'flame' || event === 'fuse' || event === 'hiss' || event === 'whistle') {
+    if (
+      event === 'motor' ||
+      event === 'wake' ||
+      event === 'flame' ||
+      event === 'fuse' ||
+      event === 'hiss' ||
+      event === 'whistle'
+    ) {
       this.follow(event, id, tag, emitted, t, distance, balance, behind, intensity, direct)
       if (event === 'motor' || (event === 'fuse' && !tag)) this.follow('air', '', 0, t, t, 0, 0, 0, 0.7)
       return

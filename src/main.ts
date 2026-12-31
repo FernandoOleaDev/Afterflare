@@ -103,7 +103,7 @@ function viewChanged(next: View) {
   get('#lookout').hidden = view !== 'overlook'
   const names = {
     overlook: 'Mirador',
-    home: 'Cámara',
+    home: 'Calle',
     walk: 'Libre',
     follow: 'Seguimiento',
     orbit: 'Órbita',

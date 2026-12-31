@@ -1,6 +1,6 @@
 # La calle y los efectos de Afterflare
 
-**Versión 0.13.0** · [Volver al proyecto](../README.md)
+**Versión 0.14.0** · [Volver al proyecto](../README.md)
 
 El barrio del Olivo es un escenario ficticio que Afterflare construye en el navegador. La calzada, las casas, los árboles, los artículos y los restos comparten un sistema de coordenadas 3D. Al caminar junto a una tienda cambia lo que se ve tras el cristal. Al subir con un cohete aparecen las cubiertas, el campanario y las laderas que antes tapaban las fachadas.
 
@@ -61,7 +61,7 @@ La transición entre noche y día mezcla la luz direccional, la luz del cielo y 
 
 [La mecha](../src/products.ts) sigue una curva tridimensional. El tejido combina relieve helicoidal, hebras cruzadas, tinte irregular y fibras sueltas. El [modelo térmico](../src/world/thermal.ts) separa 112 posiciones longitudinales y 12 hebras. El calor avanza a lo largo de cada hebra y pasa a las contiguas. La posición del frente determina dónde aparecen la llama, las chispas y el humo. Los [remates de papel](../src/products/paper.ts) siguen la curva al acortarse el cordón.
 
-En los trece cohetes, la longitud de la curva expuesta cambia la escala del cálculo térmico. Dos encendidos de la misma fibra en el mismo estado avanzan igual en vista manual y automática. La densidad varía por secciones y por hebra. La masa que se pierde durante cada paso alimenta el brillo y el siseo. La tangente local del cordón orienta la primera salida de chispas y humo. A continuación los transportan el integrador de partículas y la rejilla de fluido.
+En los cohetes, la longitud de la curva expuesta cambia la escala del cálculo térmico. Dos encendidos de la misma fibra en el mismo estado avanzan igual en vista manual y automática. La densidad varía por secciones y por hebra. La masa que se pierde durante cada paso alimenta el brillo y el siseo. La tangente local del cordón orienta la primera salida de chispas y humo. A continuación los transportan el integrador de partículas y la rejilla de fluido.
 
 ![Primer plano del cordón de Color Show aislado en el visor de prueba](cordon-color-show.webp)
 
@@ -90,6 +90,8 @@ El [laboratorio](../src/grains/lab.ts) busca máximos locales de actividad. Hast
 ![Contacto inicial en el centro de la superficie y muestras laterales separadas](polvos-encendido.webp)
 
 ## Movimiento y familias de efectos
+
+La [guía de estrenos](estrenos.md) muestra los 32 efectos del cielo añadidos en 0.14, junto con 24 baterías que los combinan. Cada batería define una serie de salidas y deja que el vuelo determine el punto y el instante de apertura.
 
 - **Petardos.** El [grupo](../src/batch.ts) dispone de hasta ocho [cuerpos](../src/fx/toss.ts) con dos masas por tubo o extremos coincidentes para la esfera. En subpasos de hasta 1/180 s actúan gravedad, arrastre y fricción. Cinco iteraciones de restricciones corrigen separaciones y contactos. Los extremos del tubo reciben impulsos distintos y eso cambia el giro. Al perder una pieza, las cercanas pueden saltar. Cada curva de mecha, su punto caliente, su humo y su sonido se transforman con el cuerpo que se mueve. La fila y el montón se dejan asentar antes de encenderlos.
 - **Cohetes, candelas y baterías.** [El vuelo](../src/fx/flight.ts) depende de la velocidad relativa al aire, la resistencia, la gravedad y pequeñas variaciones de dirección. Cada cohete individual arranca en reposo. El mismo valor de empuje gobierna la aceleración, [el chorro](../src/fx/motor.ts), el calor que llega al borde de la envoltura y el sonido de la boquilla móvil. El primer soplido carece del golpe y el destello radial de las baterías. El motor se extingue y el cohete conserva su velocidad. La pérdida de velocidad ascendente determina cuándo se abre la copa. Las baterías combinan un ritmo propio con variaciones entre disparos. Cada salida calienta la zona de la tapa correspondiente a su boca.

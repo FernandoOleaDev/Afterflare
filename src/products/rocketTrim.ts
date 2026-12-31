@@ -78,8 +78,25 @@ const designs: Record<string, Profile> = {
   },
   carcajada: { ...small, bottom: 0.599, collar: 0.624, tail: 0.051, endX: 0.006, endZ: 0.004 },
 }
-export const silhouette = (id: string) =>
-  designs[id] ?? { ...show, guard: undefined, bottom: 0.468, collar: 0.599, tail: 0.075, endX: 0.013, endZ: 0.008 }
+export function silhouette(id: string) {
+  const profile = designs[id] ?? {
+    ...show,
+    guard: undefined,
+    bottom: 0.468,
+    collar: 0.599,
+    tail: 0.075,
+    endX: 0.013,
+    endZ: 0.008,
+  }
+  if (!id.startsWith('af-')) return profile
+  const rand = seed('sleeve:' + id)
+  return {
+    ...profile,
+    bottom: 0.416 + 0.052 * rand(),
+    collar: 0.547 + rand() * 0.055,
+    rim: 0.809 + rand() * 0.038,
+  }
+}
 
 // Bends are intentionally shallow. Each model retains its own crease and
 // twist when resetting, while instances in play have independent wear.

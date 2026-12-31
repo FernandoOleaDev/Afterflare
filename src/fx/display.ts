@@ -1,3 +1,5 @@
+import { showShot } from '../shows'
+import type { SkyEffect } from '../effects'
 import type { Pattern, Product } from '../catalog'
 import type { RGB } from './render'
 
@@ -14,6 +16,7 @@ const silver: RGB = [0.86, 0.932, 1],
 // branching and trail of the independently integrated luminous points.
 // Launch motion and the instant of the opening come from Flight.
 export interface Cue {
+  effect?: SkyEffect
   pattern?: Pattern
   comet?: RGB
   tip?: RGB
@@ -26,6 +29,46 @@ export interface Cue {
 }
 
 export function display(p: Product, index: number, phase: number, colors: RGB[]): Cue {
+  const shot = showShot(p, index)
+  const effect = shot?.effect ?? p.effect
+  if (effect) {
+    const first = shot?.color ?? 0
+    const tone = (offset: number) => colors[(first + offset) % colors.length]
+    if (p.id.startsWith('custom-')) {
+      const color = (hex: string | undefined, fallback: RGB): RGB =>
+        hex
+          ? ([1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255) as [number, number, number])
+          : fallback
+      const tail = color(p.trailColor, tone(0))
+      return {
+        effect,
+        pattern: p.pattern,
+        tip: tone(0),
+        inner: tone(1),
+        flash: tone(2),
+        tail,
+        comet: tail,
+        fade: color(p.fadeColor, tone(1)),
+      }
+    }
+    const tail = shot
+      ? ['kamuro', 'willow', 'snow', 'waterfall', 'brocade', 'horsetail'].includes(effect)
+        ? tone(0)
+        : index % 2
+          ? silver
+          : gold
+      : tone(2)
+    return {
+      effect,
+      pattern: p.pattern,
+      tip: tone(0),
+      inner: tone(1),
+      flash: tone(1),
+      tail,
+      comet: shot ? tone(0) : tail,
+      fade: shot ? tone(2) : tone(3),
+    }
+  }
   const alternate = index % 2 === 0,
     final = index >= p.shots - 4
   const assortment = Math.floor((phase / (Math.PI * 2)) * 5)

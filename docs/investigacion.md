@@ -1,6 +1,6 @@
 # De los artículos al simulador
 
-Afterflare 0.13 combina modelos numéricos de gráficos interactivos y decisiones de dirección artística. El objetivo es que un cambio en el entorno tenga consecuencias observables durante una partida. Los datos del [catálogo visual](referencias.md) sirven para reconocer una familia y su efecto. Los parámetros internos son de juego. No se estiman composiciones, masas de carga, montajes, presiones de explosión ni distancias de seguridad.
+Afterflare 0.14 combina modelos numéricos de gráficos interactivos y decisiones de dirección artística. El objetivo es que un cambio en el entorno tenga consecuencias observables durante una partida. Los datos del [catálogo visual](referencias.md) sirven para reconocer una familia y su efecto. Los parámetros internos son de juego. No se estiman composiciones, masas de carga, montajes, presiones de explosión ni distancias de seguridad.
 
 ## Calor, desgaste y desprendimiento
 
@@ -206,3 +206,21 @@ En tres lanzamientos de Color Show diferentes, [la prueba en Chrome](../scripts/
 La [prueba de grupo](../scripts/rockets.mjs) cubre el despegue simultáneo de ocho modelos, el lanzamiento escalonado, la posición de las boquillas y la cancelación. La [prueba de vuelo](../scripts/salvo.mjs) verifica el origen del sonido y del humo, las aperturas y la liberación de recursos. La [prueba de interfaz](../scripts/rocket-controls.mjs) coloca un Thunder entre dos Color Show, repite la tanda y retira piezas.
 
 [Grabación de la aplicación con cuatro Color Show, intervalo de 0,5 s y retardo 2×](tanda-0.13.webm).
+
+## Figuras y baterías de 0.14
+
+En la [exhibición Phoenix de Nagaoka de 2015, versión sin audio](https://commons.wikimedia.org/wiki/File%3ANagaoka_Festival_Fireworks_2015_Phoenix_20150802_%28No_audio_version%29.webm) se ve un cambio de escala entre 00:52 y 00:55. Mientras se apagan los puntos de las coronas superiores, los trazos inferiores se cruzan y asciende una nueva fila. Entre 02:20 y 02:27 se superponen arcos dorados antes de que desaparezca la caída anterior. **Hora dorada** traslada esas dos ideas a una sola vista desde la calle. Sus tiempos y posiciones se han elegido para el espacio del juego.
+
+La [descripción de una batería publicada por Petardos CM](https://www.youtube.com/watch?v=UYu7lWxTEB0) combina abanicos, recorridos en Z y grupos verticales. El título y la descripción mencionan nombres de producto distintos. Solo se tomaron como referencia los tipos de formación. La [guía de Spirit of ’76](https://76fireworks.com/2018/06/01/fireworks-effects/) distingue el entramado del brocado, el movimiento de los peces y las ramas de la palmera. La [guía de Firework Crazy](https://fireworkscrazy.co.uk/a-guide-to-firework-effects/) ilustra la división en cruz de la crossette. Los nombres, los gráficos y los programas de estos 56 artículos se han creado para Afterflare.
+
+### Del programa al vuelo
+
+Los [programas](../src/shows.ts) agrupan 531 salidas. Las agrupaciones simultáneas comparten un instante de salida y cada proyectil conserva un vuelo independiente. Los rangos de altura, la dispersión y la escala son parámetros del mundo virtual. El instante de la apertura depende del [vuelo integrado](../src/fx/flight.ts). No se reproduce un vídeo ni se obliga a los puntos a recorrer una trayectoria dibujada.
+
+En el momento de la apertura, [las figuras](../src/fx/figures.ts) distribuyen velocidades en el espacio. Se toma la orientación de la cámara en ese momento para que los dibujos se lean desde la calle, incluso al mirar hacia el cenit. El dibujo permanece en el mundo al mover la cámara. Es una concesión visual. El rozamiento, la gravedad, las fuerzas laterales y el viento deforman las figuras. En Géminis, Cinco soles y Cruz de Malta, cada ruptura secundaria parte de la posición alcanzada por el punto que se separa. Allí se generan su luz, su sonido y su humo.
+
+La [vista Cielo](../scripts/skies.mjs) fotografía una ejecución con semilla fija, una lente frontal y un fondo nocturno limpio. En partida cambian la perspectiva, el viento y el azar. La [grabación de Gran Vía](gran-via-0.14.webm) muestra la aplicación en Chrome, con su salida WebGL y la mezcla de audio del juego. Las ilustraciones y efectos son aproximaciones artísticas. No se han calibrado contra mediciones instrumentales de artículos comerciales.
+
+### Verificación
+
+Las pruebas de [figuras](../scripts/figures.mjs) y [programas](../scripts/shows.mjs) comprueban la separación de las luces, las rupturas secundarias, la pausa de Espejismo, la coincidencia de las salidas simultáneas al cambiar la duración y la entrada de las aperturas en el encuadre. En Chrome, [la prueba de orígenes](../scripts/origins.mjs) recorrió 278 poses de los 139 artículos y contrastó 4.727 emisiones con los modelos. También se abrió el archivo autónomo sin red y se lanzaron Apoteosis y Saturno.

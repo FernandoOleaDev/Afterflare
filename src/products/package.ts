@@ -1,3 +1,4 @@
+import { cakeSeal } from './skyPrint'
 import { crackerPack } from './crackerPack'
 import * as T from 'three'
 import { drums } from './drums'
@@ -89,6 +90,10 @@ function batteries(set: T.Group, p: Product) {
   closed.traverse((o) => {
     if (o.userData.ports) o.visible = false
   })
+  if (p.id.startsWith('af-')) {
+    lid(set, size.x * 1.005, size.z * 1.005, 0.975, p.wrap, cakeSeal(p))
+    return
+  }
   const night = p.id === 'misiles' || p.id.startsWith('revelacion-')
   lid(set, size.x * 1.005, size.z * 1.005, 0.974, night ? '#1f1b1f' : p.id === 'jamaica' ? '#362425' : '#bb4436')
   if (night) {

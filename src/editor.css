@@ -315,3 +315,54 @@
     padding: 0 4px;
   }
 }
+.af-study canvas[hidden],
+.af-shape-view[hidden] {
+  display: none;
+}
+.af-shape-view {
+  display: block;
+  width: 100%;
+  aspect-ratio: 740 / 644;
+  object-fit: contain;
+  background: #090d19;
+  mask-image: linear-gradient(black 88%, transparent);
+}
+.af-shape-controls {
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr) 42px;
+  gap: 7px;
+}
+.af-shape-controls button {
+  background: #ffffff09;
+  border: 1px solid #ffffff24;
+  border-radius: 10px;
+  color: #f0f3ff;
+}
+.af-shape-controls button:hover {
+  background: #ffc4531c;
+  color: var(--gold);
+}
+.af-shape-count {
+  color: var(--gold);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  margin-left: 5px;
+}
+.af-design-palette {
+  display: flex;
+  gap: 3px;
+  margin-top: 6px;
+}
+.af-design-palette i {
+  display: block;
+  width: 16px;
+  height: 4px;
+  border-radius: 3px;
+}
+#af-editor optgroup {
+  color: var(--gold);
+  background: #171d29;
+}
+#af-editor option {
+  color: #f5f7ff;
+}

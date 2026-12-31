@@ -663,7 +663,7 @@ export async function simulator(
       const moving = lab.moving
       lab.update(dt, wind, street.daytime.value)
       if (dt > 0) {
-        fireworks.setView(camera.getWorldDirection(look))
+        fireworks.setView(camera.getWorldDirection(look), camera.quaternion)
         fireworks.update(dt, wind, day)
         ash.update(dt, wind, day)
       }
@@ -711,7 +711,7 @@ export async function simulator(
         tail -= dt
         fireworks.smoulder(fireAt, dt, tail * 0.45, false)
       }
-      fireworks.setView(camera.getWorldDirection(look))
+      fireworks.setView(camera.getWorldDirection(look), camera.quaternion)
       // The opening crown is the real particle system. Let it settle quietly
       // and leave a fresh article ready for the first input.
       if (!preview || clock > 0.83) fireworks.update(dt, wind, day)

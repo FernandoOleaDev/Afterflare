@@ -1,3 +1,4 @@
+import { skyCap, seriesWidth } from './products/skyTrim'
 import { drums, squareDrum } from './products/drums'
 import { foil } from './products/foil'
 import { silhouette, tailPath, displayGuard, bootPaper, grain } from './products/rocketTrim'
@@ -163,14 +164,25 @@ class Prop {
   }
 }
 
-function cake(prop: Prop, print: Surface, count: number) {
+function cake(prop: Prop, print: Surface, p: Product) {
+  const count = p.shots
+  const original = p.id.startsWith('af-')
   const rows = Math.max(1, Math.floor(Math.sqrt(count)))
   const columns = Math.ceil(count / rows)
   const width = 0.54 + 0.18 * columns
   const depth = 0.38 + 0.17 * rows
   const stepX = (width - 0.04) / columns
   const stepZ = (depth - 0.04) / rows
-  prop.box(0, 0.95, width, depth, print)
+  const shell = prop.box(0, 0.95, width, depth, print)
+  if (original) {
+    // Broad poster on the front and back, a separate colour key on the
+    // folded sides. Preserve UV wear on the carton and the shared draw.
+    const { uv, normal } = shell.geometry.attributes
+    for (let i = 0; i < uv.count; i++) {
+      const side = Math.abs(normal.getX(i)) > 0.71
+      uv.setX(i, side ? 0.675 + 0.32 * uv.getX(i) : 0.005 + 0.656 * uv.getX(i))
+    }
+  }
   mark(prop.box(0.94, 0.027, width, depth, black), 'origin', 0, 0.0135)
   if (prop.detailed) {
     const x = -width * 0.34,
@@ -214,7 +226,9 @@ function cake(prop: Prop, print: Surface, count: number) {
     }
     rim.computeVertexNormals()
   }
-  const shades = [card, card, '#ebbd80', '#ffe2b5', '#684435', '#0b090f']
+  const shades = original
+    ? ['#6b4d40', '#a58066', '#c4a982', '#e4c9a0', '#573628', '#0b090f']
+    : [card, card, '#ebbd80', '#ffe2b5', '#684435', '#0b090f']
   const tint: number[] = []
   for (let i = 0; i < rim.attributes.position.count; i++) {
     tint.push(...new THREE.Color(shades[i % profile.length]).toArray())
@@ -278,7 +292,7 @@ function rocket(prop: Prop, print: Surface, product: Product) {
   // Keep the thread's own cross-section round and its arc length in scene
   // proportions by cancelling that scale for every child of this mount.
   const gauge = new THREE.Group()
-  const width = profiles[id] ?? 0.55
+  const width = horizontalScale(product)
   gauge.scale.set(1 / width, 1, 1 / width)
   gauge.name = 'af:cord'
   prop.group.add(gauge)
@@ -319,7 +333,12 @@ function rocket(prop: Prop, print: Surface, product: Product) {
   prop.group.userData.rocketShell = [bottom, rim, boot, 0.111]
   prop.tube(collar, rim - collar, 0.111, print, 0.111, true)
   prop.trim(collar + 0.002, 0.11, 0.0015, lower)
-  if (kraft) {
+  if (id.startsWith('af-')) {
+    const cap = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.33, roughness: 0.3 })
+    prop.part(skyCap(product, prop.detailed), cap, 0, rim, 0).userData.finish = 0.274
+    prop.trim(collar + 0.006, 0.111, 0.0026, gold)
+    prop.trim(collar - 0.017, boot + 0.002, 0.0028, product.colors[0])
+  } else if (kraft) {
     // Creases close over the top of the unprinted paper on both kraft models.
     const tip = new THREE.CylinderGeometry(0.026, 0.111, 0.063, prop.detailed ? 72 : 24, prop.detailed ? 21 : 8)
     const v = tip.attributes.position
@@ -768,6 +787,11 @@ const profiles: Record<string, number> = {
   sunset: 0.704,
 }
 
+function horizontalScale(product: Product) {
+  if (product.id.startsWith('af-')) return seriesWidth(product)
+  return profiles[product.id] ?? (product.kind === 'rocket' ? 0.55 : product.kind === 'smoke' ? 1.135 : 1)
+}
+
 /** A free-standing, 1 unit tall prop, with the origin on the ground. */
 export function createProduct(product: Product, detailed = true): THREE.Group {
   const prop = new Prop(detailed)
@@ -783,7 +807,7 @@ export function createProduct(product: Product, detailed = true): THREE.Group {
       break
     case 'cake':
       if (product.id === 'amazon') candle(prop, print, product)
-      else cake(prop, print, product.shots)
+      else cake(prop, print, product)
       break
     case 'fountain':
       fountain(prop, print, product)
@@ -809,7 +833,7 @@ export function createProduct(product: Product, detailed = true): THREE.Group {
   const model = new THREE.Group()
   const bounds = new THREE.Box3().setFromObject(prop.group, true)
   const height = bounds.max.y - bounds.min.y
-  const width = profiles[product.id] ?? (product.kind === 'rocket' ? 0.55 : product.kind === 'smoke' ? 1.135 : 1)
+  const width = horizontalScale(product)
   prop.group.scale.set(width / height, 1 / height, width / height)
   prop.group.position.y = -bounds.min.y / height
   model.add(prop.group)

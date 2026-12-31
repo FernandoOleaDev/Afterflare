@@ -40,7 +40,7 @@ try {
     if (msg.type() === 'error') errors.push(msg.text())
   })
   await page.goto(`http://127.0.0.1:${port}/studio.html`)
-  const files = await page.evaluate(async () => {
+  const files = await page.evaluate(async (prefix) => {
     const { catalog } = await import('/src/catalog.ts')
     const { Studio } = await import('/src/studio.ts')
     const { hasPackage } = await import('/src/products/package.ts')
@@ -54,6 +54,7 @@ try {
     studio.size(1152, 864)
     const icons = []
     for (const product of catalog) {
+      if (!product.id.startsWith(prefix)) continue
       for (const pack of hasPackage(product) ? [false, true] : [false]) {
         studio.display(product, pack)
         studio.render()
@@ -69,7 +70,7 @@ try {
       }
     }
     return icons
-  })
+  }, process.env.AFTERFLARE_ICONS || '')
   if (errors.length) throw new Error(errors.join('\n').slice(0, 2000))
   await mkdir(icons, { recursive: true })
   const ids = new Set()

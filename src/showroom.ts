@@ -3,6 +3,8 @@ import { assetURL } from './assets'
 import { families, newIds, familyName, type Product, type Kind } from './catalog'
 import { identity } from './products/identity'
 import { hasPackage as packed } from './products/package'
+import { effectNames } from './skyCollection'
+import { showProgram } from './shows'
 import { Studio } from './studio'
 import './showroom.css'
 
@@ -39,7 +41,33 @@ function palette(s: string, p: Product) {
   )
 }
 
-type Mode = 'piece' | 'pack' | 'photo'
+type Mode = 'piece' | 'pack' | 'photo' | 'sky'
+const skyPreview = (p: Product) => assetURL('icons/' + p.id + '-sky.webp')
+const effectsOf = (p: Product) => (p.effect ? [p.effect] : (showProgram(p)?.effects ?? []))
+
+function score(product: Product) {
+  const box = get('#show-score')
+  const program = showProgram(product)
+  box.hidden = !program
+  if (!program) return
+  label('#show-score b', program.formation)
+  label('#show-score span', program.effects.length + ' efectos · ' + product.duration + ' s')
+  const track = get('.score-track')
+  const names = program.effects.map((effect) => effectNames[effect]).join(', ')
+  track.setAttribute('aria-label', 'Secuencia de disparos. ' + names)
+  track.title = names
+  track.replaceChildren(
+    ...program.shots.map((shot) => {
+      const point = document.createElement('i')
+      point.style.left = (100 * shot.at) / product.duration + '%'
+      point.style.bottom = shot.tier * 75 + '%'
+      point.style.backgroundColor = product.colors[shot.color % product.colors.length]
+      point.title = shot.at.toFixed(1).replace('.', ',') + ' s · ' + effectNames[shot.effect]
+      return point
+    }),
+  )
+}
+
 type Inventory = {
   items: Product[]
   current: () => number
@@ -63,6 +91,25 @@ export function showroom({ items, current, pick, image, suspend }: Inventory) {
   const ref = get<HTMLAnchorElement>('#source')
   const guide = get('#guide'),
     zoom = get('.lens-keys')
+  const sky = get<HTMLImageElement>('#sky-view')
+  const effectPicker = get<HTMLSelectElement>('#effect-picker')
+  const tabs = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-premiere]'))
+  label('#premieres-badge', '+' + newIds.size)
+  effectPicker.add(new Option('Todos los efectos', ''))
+  for (const [effect, title] of Object.entries(effectNames).sort((a, b) => a[1].localeCompare(b[1], 'es')))
+    effectPicker.add(new Option(title, effect))
+  effectPicker.onchange = () => filter()
+  for (const tab of tabs) {
+    const kind = tab.dataset.premiere
+    if (kind)
+      tab.querySelector('span')!.textContent = String(
+        items.filter((p) => newIds.has(p.id) && p.kind === kind).length,
+      )
+    tab.onclick = () => {
+      category.value = kind || ''
+      filter()
+    }
+  }
   const photos = button('#real-photos')
   const loupe = button('#inspect-photo')
   let authentic = false
@@ -245,18 +292,33 @@ export function showroom({ items, current, pick, image, suspend }: Inventory) {
     const stamp = ticket
     if (mode === 'photo') comparing = false
     else lastObject = mode
+    const inSky = mode === 'sky'
+    sky.hidden = !inSky
+    if (inSky) {
+      sky.src = skyPreview(product)
+      sky.alt = 'Vista de ' + product.name + ' en la simulación'
+    }
     const original = (mode === 'photo' || comparing) && !!meta?.photo
     inspector.classList.toggle('comparing', comparing)
     compare.hidden = !original || comparing
     get('.photo-bay').hidden = !original
-    bay.hidden = original && !comparing
+    bay.hidden = inSky || (original && !comparing)
     zoom.hidden = bay.hidden
     guide.hidden = bay.hidden
     credit.hidden = !original
     for (const node of inspector.querySelectorAll<HTMLButtonElement>('[data-variant]')) {
       const id = node.dataset.variant
-      node.hidden = (id === 'pack' && !packed(product)) || (id === 'photo' && !meta?.photo)
+      node.hidden =
+        (id === 'sky' && !newIds.has(product.id)) ||
+        (id === 'pack' && !packed(product)) ||
+        (id === 'photo' && !meta?.photo)
       press(node, id === mode)
+    }
+    if (inSky) {
+      studio?.clear()
+      guide.hidden = false
+      guide.lastChild!.textContent = ' Vista de la simulación'
+      return
     }
     if (original) {
       const note = get('#photo-wait')
@@ -325,6 +387,7 @@ export function showroom({ items, current, pick, image, suspend }: Inventory) {
     label('#name', product.name)
     label('#type', familyName(product) + shots)
     label('#description', product.description)
+    score(product)
     label(
       '#format',
       meta?.status === 'documented'
@@ -347,7 +410,13 @@ export function showroom({ items, current, pick, image, suspend }: Inventory) {
     heart(button('#save-fav'), product)
     label('#choose span', current() === i ? 'Volver al juego' : 'Seleccionar')
     for (const card of grid.querySelectorAll<HTMLElement>('.card')) press(card, card.dataset.id === product.id)
-    exhibit(library.open && packed(product) && identity[product.id] ? 'pack' : 'piece')
+    exhibit(
+      library.open && newest && newIds.has(product.id)
+        ? 'sky'
+        : library.open && packed(product) && identity[product.id]
+          ? 'pack'
+          : 'piece',
+    )
   }
   function commit() {
     if (!matching.length) return
@@ -369,7 +438,9 @@ export function showroom({ items, current, pick, image, suspend }: Inventory) {
     const imageEl = document.createElement('img')
     imageEl.draggable = false
     const fallback = illustration(p, image(i))
-    imageEl.src = fallback
+    const inSky = newest && newIds.has(p.id)
+    card.classList.toggle('sky-card', inSky)
+    imageEl.src = inSky ? skyPreview(p) : fallback
     imageEl.alt = ''
     const url = identity[p.id]?.photo
     if (authentic && url) {
@@ -391,7 +462,13 @@ export function showroom({ items, current, pick, image, suspend }: Inventory) {
     const name = document.createElement('span')
     name.textContent = p.name
     const family = document.createElement('small')
-    family.textContent = familyName(p)
+    const kind =
+      p.kind === 'cake'
+        ? p.shots + ' disparos · ' + p.duration + ' s'
+        : p.effect
+          ? effectNames[p.effect]
+          : familyName(p)
+    family.textContent = inSky && kind !== p.name ? kind : familyName(p)
     const next = createElement(ChevronRight)
     next.classList.add('inspect-link')
     card.append(imageEl, name, family, next)
@@ -415,21 +492,34 @@ export function showroom({ items, current, pick, image, suspend }: Inventory) {
   }
   function filter(top = true) {
     const q = norm(query.value)
+    get('#premiere-bar').hidden = !newest
+    get('.filter-options').hidden = newest
+    for (const tab of tabs) press(tab, tab.dataset.premiere === category.value)
     matching = []
     let count = 0,
       additions = 0
     items.forEach((p, i) => {
-      if (category.value && category.value !== p.kind) return
+      if (!newest && category.value && category.value !== p.kind) return
+      const effects = effectsOf(p)
       if (
         q &&
         !norm(
-          [p.name, p.label, familyName(p), ...families[p.kind], identity[p.id]?.title || '', p.description].join(
-            ' ',
-          ),
+          [
+            p.name,
+            p.label,
+            familyName(p),
+            ...families[p.kind],
+            identity[p.id]?.title || '',
+            p.description,
+            showProgram(p)?.formation,
+            ...effects.flatMap((key) => [effectNames[key], key]),
+          ].join(' '),
         ).includes(q)
       )
         return
       count++
+      if (newest && category.value && category.value !== p.kind) return
+      if (newest && effectPicker.value && !effects.some((e) => e === effectPicker.value)) return
       if (newIds.has(p.id)) additions++
       if (newest ? newIds.has(p.id) : !starred || pins.has(p.id)) matching.push(i)
     })
@@ -464,6 +554,7 @@ export function showroom({ items, current, pick, image, suspend }: Inventory) {
   }
   function all() {
     category.value = ''
+    effectPicker.value = ''
     query.value = ''
     newest = false
     starred = false
@@ -483,16 +574,22 @@ export function showroom({ items, current, pick, image, suspend }: Inventory) {
     filter(false)
   }
   button('#shelf-new').onclick = () => {
+    if (!newest) {
+      category.value = ''
+      effectPicker.value = ''
+    }
     newest = true
     starred = false
     filter()
   }
   button('#shelf-all').onclick = () => {
+    if (newest) category.value = ''
     newest = false
     starred = false
     filter()
   }
   button('#shelf-favs').onclick = () => {
+    if (newest) category.value = ''
     newest = false
     starred = true
     filter()
@@ -529,7 +626,13 @@ export function showroom({ items, current, pick, image, suspend }: Inventory) {
     if (narrow.matches) library.querySelector('button.close')?.setAttribute('autofocus', '')
     else library.querySelector('button.close')?.removeAttribute('autofocus')
     library.showModal()
-    all()
+    if (newIds.has(active().id)) {
+      newest = true
+      starred = false
+      category.value = active().kind
+      query.value = effectPicker.value = ''
+      filter()
+    } else all()
     visible()
   }
   function infoOpen() {
@@ -579,7 +682,7 @@ export function showroom({ items, current, pick, image, suspend }: Inventory) {
       filter()
       return
     }
-    if (!matching.length || e.target === category) return
+    if (!matching.length || e.target === category || e.target === effectPicker) return
     if (
       e.key === 'Enter' &&
       (e.target === query || e.target === library || (e.target as Element).closest('.grid .card'))

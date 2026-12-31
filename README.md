@@ -2,13 +2,27 @@
 
 **[Jugar en el navegador](https://fernandooleadev.github.io/Afterflare/)** · [Descargar el HTML autónomo](https://github.com/FernandoOleaDev/Afterflare/raw/refs/heads/gh-pages/Afterflare.html) · [Vídeo de cuatro cohetes](docs/tanda-0.13.webm) · [Piezas y envases](docs/productos.md) · [Referencias](docs/referencias.md) · [Escena y combustión](docs/escena.md) · [Artículos y pruebas](docs/investigacion.md)
 
-Simulador de pirotecnia en WebGL 2. Camina por un barrio mediterráneo, elige entre 83 artículos de nueve familias y prueba el encendido manual o automático. El viento afecta a la llama, el vuelo, el humo y las cenizas. Puedes crear tus propios cohetes en el taller. El navegador sintetiza el sonido estéreo y resuelve campos de calor, llama y humo a distintas escalas. Puedes parar el tiempo y caminar entre las chispas.
+Simulador de pirotecnia en WebGL 2. Camina por un barrio mediterráneo, elige entre 139 artículos de nueve familias y prueba el encendido manual o automático. El viento afecta a la llama, el vuelo, el humo y las cenizas. Puedes crear tus propios cohetes en el taller. El navegador sintetiza el sonido estéreo y resuelve campos de calor, llama y humo a distintas escalas. Puedes parar el tiempo y caminar entre las chispas.
 
 [![Color Show sobre el barrio del Olivo, captura de la aplicación en Chrome](docs/afterflare.webp)](https://fernandooleadev.github.io/Afterflare/)
 
 ## Abrir en local
 
 Descarga [Afterflare.html](https://github.com/FernandoOleaDev/Afterflare/raw/refs/heads/gh-pages/Afterflare.html), guárdalo y ábrelo con doble clic en un navegador con WebGL 2. El escenario, los modelos, las miniaturas y el sonido funcionan sin conexión. Solo las fotos de las tiendas y los enlaces externos necesitan internet.
+
+## Estrenos de la versión 0.14
+
+[32 cohetes nuevos](https://fernandooleadev.github.io/Afterflare/?v=0.14#cohetes) · [24 baterías nuevas](https://fernandooleadev.github.io/Afterflare/?v=0.14#baterias) · [Guía visual de los 56 estrenos](docs/estrenos.md) · [Grabación de Gran Vía con sonido](docs/gran-via-0.14.webm)
+
+Pulsa **C → Estrenos**. Elige una figura en el filtro para localizar tanto el cohete individual como los espectáculos donde aparece. La vista **Cielo** enseña un instante de la simulación. **Pieza** y **Envase** permiten girar los modelos. Elige **Seleccionar** y pulsa **Espacio**. Con **H** ocultas los controles durante el espectáculo.
+
+[![Colección de cohetes con sus aperturas en la vista Cielo](docs/estrenos-0.14.webp)](https://fernandooleadev.github.io/Afterflare/?v=0.14#nuevos)
+
+- [Saturno](https://fernandooleadev.github.io/Afterflare/?v=0.14#af-saturn) rodea el planeta azul con un anillo de oro. [Medusa](https://fernandooleadev.github.io/Afterflare/?v=0.14#af-jellyfish) deja caer los tentáculos. En [Espejismo](https://fernandooleadev.github.io/Afterflare/?v=0.14#af-ghost) la esfera se apaga, sigue expandiéndose a oscuras y vuelve en otro color.
+- [Geometría nocturna](https://fernandooleadev.github.io/Afterflare/?v=0.14#af-geometria) da tiempo a mirar cada figura. [Hora dorada](https://fernandooleadev.github.io/Afterflare/?v=0.14#af-dorada) cruza dos barridos bajo una pareja de coronas. [Apoteosis](https://fernandooleadev.github.io/Afterflare/?v=0.14#af-apoteosis) mezcla 18 efectos en 66 disparos.
+- El **Taller de cohetes** ofrece las 32 figuras y las siete formas anteriores. Las imágenes de las nuevas formas usan la paleta de referencia. La franja bajo el nombre muestra los colores elegidos para el lanzamiento.
+
+Las 56 piezas son diseños de Afterflare. Las [referencias visuales y los límites de la simulación](docs/investigacion.md#figuras-y-baterías-de-014) explican cómo se han interpretado las exhibiciones.
 
 ## Lanzar varios cohetes
 
@@ -33,7 +47,7 @@ En **Sonido → Retardo por distancia** ajusta el recorrido del sonido entre 1×
 1. Abre [Color Show](https://fernandooleadev.github.io/Afterflare/?v=0.13&mediciones#color-show) y pulsa **Espacio**. Oirás la mecha y la salida muy cerca. La cámara mira hacia arriba desde el mismo sitio. El destello y las primeras estrellas se ven antes de que llegue el golpe. A 90 m el ajuste inicial da unos 495 ms a 20 °C y sin viento.
 2. En **Calle** (**R**) y **Seguimiento** (**T**) miras el cohete a 1,65 m del suelo. Con **J** puedes ver la altura de apertura, la cuenta atrás de la onda y el tiempo de llegada. El retardo depende del recorrido de cada sonido hasta la cámara y funciona también con el panel cerrado.
 3. Prueba [Nitro de cerca](https://fernandooleadev.github.io/Afterflare/?mediciones#nitro). Camina con **WASD** y vuelve a lanzarlo desde más lejos. La rueda cambia el zoom sin desplazar el punto de escucha. Abre **Sonido** junto al altavoz para ver la distancia actual a la fuente.
-4. Abre **Catálogo → Nuevos** con **C**. Entre las [40 incorporaciones](docs/modelos-0.9.jpg) puedes comparar el silbido de **Silba Skull**, las salvas de **81 Misiles**, el giro de **Abejas CM**, la apertura de **Space X** y los ritmos de las **Tracas valencianas 30 y 50**.
+4. Abre **Catálogo → Todos** con **C**. Entre las [40 piezas de la colección de Petardos CM](docs/modelos-0.9.jpg) puedes comparar el silbido de **Silba Skull**, las salvas de **81 Misiles**, el giro de **Abejas CM**, la apertura de **Space X** y los ritmos de las **Tracas valencianas 30 y 50**.
 
 [![Distancia a la apertura de Color Show desde la cámara de seguimiento](docs/escucha-0.13.webp)](docs/investigacion.md#retardo-ajustable-y-tandas-en-013)
 
@@ -81,10 +95,10 @@ Pulsa **C** y escribe el nombre de una pieza o un efecto. Puedes filtrar por fam
 
 ![Catálogo con miniaturas de los modelos y vista de un envase](docs/catalogo-0.9.webp)
 
-- **Pieza** muestra la geometría del juego. **Envase** abre la presentación de venta cuando tiene un modelo independiente. Hay 83 piezas y 57 presentaciones adicionales.
+- **Pieza** muestra la geometría del juego. **Envase** abre la presentación de venta cuando tiene un modelo independiente. Hay 139 piezas y 113 presentaciones adicionales.
 - Arrastra el modelo para girarlo, usa la rueda para acercarte y mantén Mayús al arrastrar para desplazarlo. Un doble clic en el visor recupera el encuadre. En pantalla táctil puedes pellizcar para cambiar el aumento.
 - **Fotos** cambia las miniaturas disponibles por fotografías de las tiendas. **Foto original → Comparar con el 3D** permite ampliar la foto a la vez que giras la pieza o su envase. El juego solo solicita imágenes externas al activar esas vistas. Si una tienda deja de servirlas, el modelo local sigue disponible.
-- De los [83 artículos](docs/productos.md), 76 tienen una presentación comercial identificada, dos se basan en referencias relacionadas y cinco son diseños del juego. Hay 74 fichas con acceso a 72 fotografías distintas. Las proporciones se estimaron a partir del material público. Las ilustraciones se redibujaron y las caras ocultas se interpretaron.
+- De los [139 artículos](docs/productos.md), 76 tienen una presentación comercial identificada, dos se basan en referencias relacionadas y 61 son diseños del juego. Hay 74 fichas con acceso a 72 fotografías distintas. Las proporciones se estimaron a partir del material público. Las ilustraciones se redibujaron y las caras ocultas se interpretaron.
 
 ## Para empezar
 
@@ -141,7 +155,7 @@ El juego contiene destellos y sonidos intensos. El primer efecto es silencioso. 
 
 ## Desarrollo
 
-Con Node.js 24 y npm, instala las dependencias con `npm ci` y arranca Vite con `npm run dev`. La aplicación funciona desde una subruta y sirve todos los recursos de juego desde el mismo origen. Añade `#nuevos`, `#catalogo`, `#traca`, `#humo` o `#polvos` a la URL local para abrir directamente una prueba. También puedes usar el identificador de otra pieza, por ejemplo `#nitro`. Con `?mediciones#color-show` entras en seguimiento con las mediciones visibles. Con `?mirador=185&mediciones#color-show` se abre el mirador. Los enlaces antiguos con `escucha` usan la posición de la cámara. Para abrir un grupo utiliza `?cantidad=6&modo=monton#chen-chins` o `?cantidad=2#traca-chinos`. Con `modo=fila` los petardos se colocan en paralelo. La opción `?ultra` activa la resolución alta desde el inicio.
+Con Node.js 24 y npm, instala las dependencias con `npm ci` y arranca Vite con `npm run dev`. La aplicación funciona desde una subruta y sirve todos los recursos de juego desde el mismo origen. Añade `#cohetes`, `#baterias`, `#nuevos`, `#catalogo`, `#traca`, `#humo` o `#polvos` a la URL local para abrir directamente una prueba. También puedes usar el identificador de otra pieza, por ejemplo `#nitro`. Con `?mediciones#color-show` entras en seguimiento con las mediciones visibles. Con `?mirador=185&mediciones#color-show` se abre el mirador. Los enlaces antiguos con `escucha` usan la posición de la cámara. Para abrir un grupo utiliza `?cantidad=6&modo=monton#chen-chins` o `?cantidad=2#traca-chinos`. Con `modo=fila` los petardos se colocan en paralelo. La opción `?ultra` activa la resolución alta desde el inicio.
 
 | Comando | Comprobación |
 | --- | --- |
@@ -155,13 +169,14 @@ Con Node.js 24 y npm, instala las dependencias con `npm ci` y arranca Vite con `
 | `node scripts/benchmark.mjs` | Mide el rendimiento de Color Show y Humo azul XXL en Chrome con un paso fijo de simulación. |
 | `node scripts/recordings.mjs` | Compara el nivel del despegue con la apertura en tres vídeos guardados. Requiere FFmpeg. |
 | `npm run portable` | Genera `dist/Afterflare.html` con los recursos de juego integrados para abrirlo sin conexión |
+| `npm run skies` | Capturas de las aperturas y baterías nuevas mediante el simulador y su posprocesado |
 | `npm run icons` | Renderizado de las miniaturas a partir de la geometría 3D |
 
 Las pruebas de navegador y el generador de iconos necesitan Chrome instalado. El flujo de GitHub Actions está configurado para probar y publicar `main`. La rama `gh-pages` contiene la compilación estática y el HTML autónomo.
 
 ### Añadir una pieza
 
-1. Crea una entrada con identificador único en [src/catalog.ts](src/catalog.ts). Asigna familia, patrón, paleta, duración, descripción y referencia.
+1. Para un estreno, usa [skyCollection.ts](src/skyCollection.ts) o añade un programa en [shows.ts](src/shows.ts). Para las demás piezas crea una entrada con identificador único en [src/catalog.ts](src/catalog.ts). Asigna familia, patrón, paleta, duración, descripción y referencia.
 2. Para un comportamiento nuevo, amplía [src/fx.ts](src/fx.ts) y, si hace falta, el sintetizador en [src/audio.ts](src/audio.ts). El dibujado se concentra en [src/fx/render.ts](src/fx/render.ts).
 3. Reutiliza o amplía la geometría de [src/products.ts](src/products.ts). Registra la referencia en [identity.ts](src/products/identity.ts) y decide si hace falta otro modelo en [package.ts](src/products/package.ts). Ejecuta `npm run icons`, incorpora las nuevas miniaturas y actualiza los recuentos en [check.mjs](scripts/check.mjs) y [browser.mjs](scripts/browser.mjs).
 4. Documenta qué se observó en la referencia y qué se interpretó. Prueba los modos de día y noche, en calma y con viento.

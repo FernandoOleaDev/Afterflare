@@ -59,7 +59,7 @@ import {
 import { showroom, illustration, paint } from './showroom'
 import { installEditor } from './editor'
 import { renderProductIcon } from './products'
-import { catalog as products, familyName } from './catalog'
+import { catalog as products, familyName, newIds } from './catalog'
 import { assetURL } from './assets'
 import { capture } from './record'
 import type { Pattern } from './batch'
@@ -428,7 +428,11 @@ function select(index: number) {
   $('#family', familyName(p))
   $('#current', p.name)
   if (wrap(selected - start) >= count) {
-    start = selected === wrap(start - 1) ? selected : wrap(selected - count + 1)
+    if (newIds.has(p.id)) {
+      const first = products.findIndex((q) => newIds.has(q.id) && q.kind === p.kind)
+      const length = products.filter((q) => newIds.has(q.id) && q.kind === p.kind).length
+      start = first + Math.min(Math.floor((selected - first) / count) * count, Math.max(0, length - count))
+    } else start = selected === wrap(start - 1) ? selected : wrap(selected - count + 1)
     drawRack()
   }
   for (const el of rack.children) press(el, (el as HTMLElement).dataset.id === p.id)
@@ -640,9 +644,15 @@ function openScene() {
     return
   }
   if (game.lab.active) leaveLab()
-  if (hash === '#catalogo' || hash === '#nuevos') {
+  if (['#catalogo', '#nuevos', '#cohetes', '#baterias'].includes(hash)) {
     openLibrary()
-    if (hash === '#nuevos') button('#shelf-new').click()
+    if (hash === '#catalogo') button('#shelf-all').click()
+    else {
+      button('#shelf-new').click()
+      button('[data-premiere=""]').click()
+    }
+    if (hash === '#cohetes') button('[data-premiere="rocket"]').click()
+    if (hash === '#baterias') button('[data-premiere="cake"]').click()
     return
   }
   const index = catalog.findIndex((p) => p.id === (hash === '#humo' ? 'xxl-azul' : hash.slice(1)))

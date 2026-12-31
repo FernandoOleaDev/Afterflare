@@ -249,7 +249,7 @@ export function blister(
 }
 
 // A red tissue membrane, with a folded return on the outside of the carton.
-export function lid(parent: T.Group, w: number, d: number, y: number, color: string) {
+export function lid(parent: T.Group, w: number, d: number, y: number, color: string, map?: T.Texture) {
   const g = new T.PlaneGeometry(w, d, 61, 55).rotateX(-pi * 0.5)
   const p = g.attributes.position
   const values = new Float32Array(p.count * 3)
@@ -260,7 +260,15 @@ export function lid(parent: T.Group, w: number, d: number, y: number, color: str
     const grain = 0.43 * sin(72 * u + 4 * cos(21 * v)) + 0.41 * sin(89 * v - 17 * u) + 0.16 * sin(125 * u + 93 * v)
     const crumple = 0.62 * sin(22 * v + 4 * sin(11 * u)) * cos(5 * u) + 0.38 * cos(19 * u - 7 * v)
     const wrinkle = 0.63 * grain + 0.37 * crumple
-    p.setY(i, (0.0032 + 0.0054 * near) * wrinkle + 0.003 * crumple)
+    const lift = (0.0032 + 0.0054 * near) * wrinkle + 0.003 * crumple
+    // Fold the printed edge back over the rounded lid. The outermost
+    // row tucks into the board so the seal meets it even in profile.
+    if (map) {
+      const hem = Math.max(Math.abs(u), Math.abs(v)) > 0.99
+      const x = Math.abs(u) > 0.99 ? u * 0.996 : u * (1 + 0.039 * Math.abs(u) ** 4)
+      const z = Math.abs(v) > 0.99 ? v * 0.996 : v * (1 + 0.044 * Math.abs(v) ** 4)
+      p.setXYZ(i, x * w * 0.5, hem ? -0.024 + 0.23 * lift : lift, z * d * 0.5)
+    } else p.setY(i, lift)
     const shade = 0.96 + 0.14 * grain + 0.14 * near * wrinkle
     values.set([shade, shade * 0.96, shade * 0.94], 3 * i)
   }
@@ -269,12 +277,18 @@ export function lid(parent: T.Group, w: number, d: number, y: number, color: str
   add(
     parent,
     g,
-    new T.MeshStandardMaterial({ color, vertexColors: true, side: T.DoubleSide, roughness: 0.53 }),
+    new T.MeshStandardMaterial({
+      color: map ? '#fff' : color,
+      map: map ?? null,
+      vertexColors: true,
+      side: T.DoubleSide,
+      roughness: 0.53,
+    }),
     0,
     y,
     0,
   )
-  slab(parent, w, 0.022, d, color, 0, y - 0.011, 0, 0.005)
+  slab(parent, w, 0.022, d, color, 0, y - (map ? 0.023 : 0.011), 0, 0.005)
 }
 
 // A soft folded packet with a printed square pasted over the creased stock.

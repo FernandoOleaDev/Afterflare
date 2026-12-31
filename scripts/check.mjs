@@ -8,7 +8,7 @@ const { catalog, isAerial, families } = (await runnerImport('./src/catalog.ts'))
 const { identity } = (await runnerImport('./src/products/identity.ts')).module
 const { hasPackage } = (await runnerImport('./src/products/package.ts')).module
 assert.deepEqual(Object.keys(identity).sort(), catalog.map((p) => p.id).sort())
-assert.equal(catalog.filter(hasPackage).length, 57)
+assert.equal(catalog.filter(hasPackage).length, 113)
 assert.equal(Object.values(identity).filter((p) => p.photo).length, 74)
 const { Fireworks } = (await runnerImport('./src/fx.ts')).module
 const scene = new Scene()
@@ -25,6 +25,10 @@ for (const [index, p] of catalog.entries()) {
   assert.equal(icon.toString('ascii', 8, 16), 'WEBPVP8X', p.id)
   assert.equal(icon.readUIntLE(24, 3) + 1, 384, p.id)
   assert.equal(icon.readUIntLE(27, 3) + 1, 288, p.id)
+  if (p.id.startsWith('af-')) {
+    const sky = await readFile(new URL('../public/icons/' + p.id + '-sky.webp', import.meta.url))
+    assert.equal(sky.toString('ascii', 8, 12), 'WEBP', p.id)
+  }
   const entry = identity[p.id]
   if (entry.photo) {
     assert.equal(entry.status, 'documented')
@@ -123,3 +127,6 @@ await import('./toss.mjs')
 
 await import('./salvo.mjs')
 await import('./rockets.mjs')
+
+await import('./figures.mjs')
+await import('./shows.mjs')

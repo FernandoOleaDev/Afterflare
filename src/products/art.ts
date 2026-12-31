@@ -1,3 +1,4 @@
+import { seriesWrapper } from './skyPrint'
 import { fountainPlate, wandPlate, rocketPlate, kraftPlate, bee as beePlate } from './plates'
 import { cakePlate } from './landmarks'
 import { Color } from 'three'
@@ -666,6 +667,7 @@ function candle(g: Pen, p: Product, rand: Rand) {
 }
 
 export function wrapper(product: Product, detailed = false) {
+  if (product.id.startsWith('af-')) return seriesWrapper(product, detailed)
   const { kind, id } = product
   const random = seed(id)
   const flat = kind === 'chain' || (kind === 'cake' && id !== 'amazon')

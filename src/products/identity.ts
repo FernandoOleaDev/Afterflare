@@ -1,3 +1,4 @@
+import { premieres } from '../catalog'
 import { collectionIdentity } from './collection'
 import { crackerIdentity } from './crackers'
 import { tracas } from './tracas'
@@ -46,6 +47,19 @@ const tracaPrints: Record<string, [string, string, string, string]> = {
 }
 
 export const identity: Record<string, Identity> = {
+  ...Object.fromEntries(
+    premieres.map((p) => [
+      p.id,
+      {
+        title: p.name,
+        status: 'original',
+        format: 'Diseño propio',
+        source: '',
+        base: p.wrap,
+        accent: p.colors[0],
+      } satisfies Identity,
+    ]),
+  ),
   ...crackerIdentity,
   ...collectionIdentity,
   ...Object.fromEntries(

@@ -1,4 +1,5 @@
 import { Color, Matrix4, Quaternion, Scene, Vector3 } from 'three'
+import { daughters, pulse, scatter, steer, type Break } from './fx/figures'
 import { Flight, Rotor, score } from './fx/flight'
 import { Exhaust } from './fx/motor'
 import { display, spray, type Cue } from './fx/display'
@@ -92,7 +93,14 @@ type Flash = {
 }
 type Knot = { x: number; y: number; z: number; age: number; noise: number; windX: number; windZ: number }
 
-class Ember {
+const openingTime = (p: Product) => (p.effect ? 5.12 : p.pattern === 'willow' ? 4.51 : 3.32)
+
+export class Ember {
+  breakup?: Break
+  motion?: 'bees' | 'fish' | 'tentacle' | 'curtain' | 'leaves'
+  pulse?: 'heart' | 'ghost' | 'strobe'
+  axis?: Vector3
+  lateral?: Vector3
   age = 0
   seed = Math.random() * 200
   trail = 0
@@ -189,6 +197,7 @@ export class Fireworks {
   }
   get sequenceHeight() {
     const p = this.tracked?.p
+    if (p?.kind === 'cake' && p.id.startsWith('af-')) return 39
     return p?.id === 'amazon' || p?.id === 'rafaga' ? 25 : p?.kind === 'roman' ? 19 : 34
   }
   get progress() {
@@ -201,7 +210,7 @@ export class Fireworks {
     const last = Math.max(0, job.shot - 1)
     const start = job.starts[last]
     const end = job.starts[last + 1] ?? job.p.duration
-    return (last + clamp((this.elapsed - start) / (end - start))) / job.starts.length
+    return (last + (end > start ? clamp((this.elapsed - start) / (end - start)) : 0)) / job.starts.length
   }
   // Moving product pose for the launch model. Effects and geometry share one path.
   emitter = new Vector3()
@@ -307,11 +316,13 @@ export class Fireworks {
     }
     const extension =
       p.kind === 'cake'
-        ? p.id === 'amazon'
-          ? 1.94
-          : p.id.startsWith('revelacion-')
-            ? 7.31
-            : 4.12
+        ? p.id.startsWith('af-')
+          ? 6.35
+          : p.id === 'amazon'
+            ? 1.94
+            : p.id.startsWith('revelacion-')
+              ? 7.31
+              : 4.12
         : p.kind === 'roman'
           ? 2.26
           : rotor && !rotor.ground
@@ -323,7 +334,7 @@ export class Fireworks {
       this.salvo.push(member)
     }
     this.duration = flight
-      ? Math.max(this.duration, this.elapsed + flight.duration + (p.pattern === 'willow' ? 4.51 : 3.32))
+      ? Math.max(this.duration, this.elapsed + flight.duration + openingTime(p))
       : p.kind === 'cracker'
         ? 1.3
         : p.duration + extension
@@ -387,8 +398,10 @@ export class Fireworks {
   }
 
   private view = new Vector3(0, 0, -1)
-  setView(direction: Vector3) {
+  private projection?: Quaternion
+  setView(direction: Vector3, orientation?: Quaternion) {
     this.view.copy(direction)
+    this.projection = orientation
   }
 
   // Sub-centimetre chaff, tiny hot ejecta and smoke emitted exactly at the
@@ -618,6 +631,13 @@ export class Fireworks {
       }
       this.jetGain = 1 / Math.sqrt(Math.max(1, motors))
       this.detail = 2 / Math.max(2, crowns)
+    } else {
+      // Densely overlapping fans share the same trail budget. Keep all
+      // luminous heads and vary only the rate of wake sampling.
+      this.detail =
+        this.tracked?.p.kind === 'cake' && this.tracked.p.id.startsWith('af-')
+          ? Math.max(0.31, 870 / Math.max(870, this.embers.length))
+          : 1
     }
     for (let i = this.jobs.length - 1; i >= 0; i--) {
       if (this.emit(this.jobs[i], dt, wind)) this.jobs.splice(i, 1)
@@ -1156,7 +1176,7 @@ export class Fireworks {
         if (opening) {
           member.opening = this.elapsed
           this.lastOpening = this.salvo.reduce((t, r) => Math.max(t, r.opening), 0)
-          this.duration = Math.max(this.duration, this.elapsed + (shell.p.pattern === 'willow' ? 4.51 : 3.32))
+          this.duration = Math.max(this.duration, this.elapsed + openingTime(shell.p))
         }
       } else {
         this.inFlight = !opening
@@ -1306,11 +1326,21 @@ export class Fireworks {
         y,
         z,
         10.1 * opening * scale,
-        roman ? color : warm ? rose : champagne,
+        cue.effect && cue.flash ? cue.flash : roman ? color : warm ? rose : champagne,
         opening,
         roman ? 0.38 : multicolor ? 0.71 : 1.65,
       )
-      this.specks(x, y, z, 93 * opening, 4.77 * opening * scale, champagne, 0.028 * scale, 0.82, false)
+      this.specks(
+        x,
+        y,
+        z,
+        (cue.effect ? 39 : 93) * opening,
+        4.77 * opening * scale,
+        champagne,
+        0.028 * scale,
+        cue.effect ? 0.393 : 0.82,
+        false,
+      )
     }
     this.audio(
       roman && !report ? 'crackle' : 'boom',
@@ -1343,6 +1373,14 @@ export class Fireworks {
       )
     }
     if (roman || scarlet || report) return
+    if (cue.effect) {
+      // Freeze the actual roll, including when a camera tracks through
+      // the zenith. A lookAt from world up alone can flip those figures.
+      const plane = this.projection?.clone() ?? this.orient(x, y, z)
+      const emit = this.scatterFrom(shell.jet, plane, scale, rocket, false)
+      scatter(cue.effect, cue, plane, shell.flight.phase, scale, rocket, emit)
+      return
+    }
     if (p.id === 'corazon' || stage === 3) {
       this.figure(shell, stage === 3)
       return
@@ -1449,6 +1487,50 @@ export class Fireworks {
         e.vy += shell.jet.vy - centre.y
         e.vz += shell.jet.vz - centre.z
       }
+    }
+  }
+
+  private scatterFrom(origin: Ember, plane: Quaternion, scale: number, solo: boolean, child: boolean) {
+    const speed = 12.34 * scale
+    const carry = child ? 1 : 0.42
+    const width = Math.max(1.2, scale)
+    let smoke = 0
+    const stride = child ? 7 : solo ? 5 : 17
+    return (dx: number, dy: number, dz: number, color: RGB) => {
+      const v = this.facing.set(dx, dy, dz).multiplyScalar(speed).applyQuaternion(plane)
+      const s = new Ember(
+        origin.x,
+        origin.y,
+        origin.z,
+        v.x + origin.vx * carry,
+        v.y + origin.vy * carry,
+        v.z + origin.vz * carry,
+        color,
+        rand(1.94, 2.24),
+        rand(0.022, 0.033) * width,
+        1.068,
+        2.71 * scale,
+      )
+      s.aerial = true
+      s.glow = rand(0.55, 0.75) * width
+      s.intensity = rand(1.04, 1.52)
+      if (smoke-- <= 0) {
+        this.branchSmoke(s, child ? 0.58 : solo ? 1 : 0.74)
+        smoke = Math.floor(rand(0.61, 1.4) * stride)
+      }
+      this.embers.push(s)
+      return s
+    }
+  }
+
+  private secondary(s: Ember, group: Break) {
+    const radius = group.kind === 'twin' ? 2.47 : group.kind === 'bouquet' ? 1.26 : 0.523
+    const emit = this.scatterFrom(s, group.plane, group.scale, false, true)
+    daughters(group, emit)
+    this.light(s.x, s.y, s.z, radius, group.tint, 0.31, 0.166)
+    if (this.phase >= this.nextFlick) {
+      this.audio('crackle', s.x, s.y, s.z, 0.21 + 0.14 * radius)
+      this.nextFlick = this.phase + rand(0.059, 0.103)
     }
   }
 
@@ -1639,7 +1721,8 @@ export class Fireworks {
               ? 1 + 0.42 * clamp((s.age - 0.61) * 5)
               : 1
           const drag = Math.exp(-s.drag * dt * resistance)
-          if (s.spin) {
+          if (s.motion || s.axis) steer(s, dt)
+          else if (s.spin) {
             const turn = s.spin * dt * Math.exp(-s.age)
             const sine = Math.sin(turn),
               cosine = Math.cos(turn)
@@ -1715,7 +1798,8 @@ export class Fireworks {
           }
           if (s.split && s.age + dt >= s.life && s.y > 0.05) {
             if (s.aerial) this.tipSmoke(s)
-            if (s.bouquet) {
+            if (s.breakup) this.secondary(s, s.breakup)
+            else if (s.bouquet) {
               this.specks(s.x, s.y, s.z, 15, rand(0.47, 1.18), s.color, 0.0041, 0.39, false)
               this.light(s.x, s.y, s.z, 0.23, s.color, 0.16, 0.093)
             } else if (s.whiteFlick) this.flick(s)
@@ -1837,17 +1921,25 @@ export class Fireworks {
         (s.grain ? Math.sqrt(clamp((1 - t) * 1.23)) : clamp((1 - t) * 2.89)) *
         (s.aerial ? clamp((s.y - 0.24) * 0.63) : 1)
       if (framing && s.aerial) {
-        sumX += s.x * fade
-        sumY += s.y * fade
-        sumZ += s.z * fade
-        variance += (s.x * s.x + s.y * s.y + s.z * s.z) * fade
-        weight += fade
+        // Pending satellite bursts still share the frame with the first
+        // to open. Otherwise an entire half of a twin can jump off screen.
+        const w = s.breakup ? (s.breakup.kind === 'twin' ? 92 : s.breakup.kind === 'bouquet' ? 32 : 4) : fade
+        sumX += s.x * w
+        sumY += s.y * w
+        sumZ += s.z * w
+        variance += (s.x * s.x + s.y * s.y + s.z * s.z) * w
+        weight += w
       }
       // At the origin hundreds of luminous trails share a few pixels.
       // Let coloured points separate before adding their broad white glare.
       const spread = s.aerial ? clamp(s.age / 0.19) : 1
-      const gain = s.intensity * fade * flicker * (0.45 + 0.55 * spread)
-      const hue = s.fade ? clamp((t - 0.28 - 0.125 * (s.seed % 1)) * 3.3) : 0
+      const gain = s.intensity * fade * flicker * (0.45 + 0.55 * spread) * (s.pulse ? pulse(s) : 1)
+      const hue =
+        s.pulse === 'ghost'
+          ? clamp((s.age - 0.568) * 9)
+          : s.fade
+            ? clamp((t - 0.28 - 0.125 * (s.seed % 1)) * 3.3)
+            : 0
       const color: RGB = s.fade
         ? [
             s.color[0] + (s.fade[0] - s.color[0]) * hue,

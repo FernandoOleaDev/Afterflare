@@ -1,6 +1,6 @@
 {
   "name": "afterflare",
-  "version": "0.13.0",
+  "version": "0.14.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -8,6 +8,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host 127.0.0.1",
     "icons": "node scripts/icons.mjs",
+    "skies": "node scripts/skies.mjs",
     "test": "node scripts/check.mjs",
     "browser": "node scripts/browser.mjs",
     "portable": "node scripts/portable.mjs"

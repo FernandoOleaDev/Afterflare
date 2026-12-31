@@ -1,3 +1,4 @@
+import type { SkyEffect } from './effects'
 import { collection } from './products/collection'
 import { tracas } from './products/tracas'
 import { crackers } from './products/crackers'
@@ -15,6 +16,7 @@ export const families = {
 export type Kind = keyof typeof families
 export type Pattern = 'peony' | 'willow' | 'ring' | 'crackle' | 'palm' | 'strobe' | 'chrysanthemum' | 'multi'
 export interface Product {
+  effect?: SkyEffect
   id: string
   name: string
   label: string
@@ -58,7 +60,10 @@ function piece(
 ): Product {
   return { id, name, kind, pattern, wrap, colors, power, shots, duration, description, reference, label }
 }
-export const newIds = new Set<string>(collection.map((p) => p.id))
+import { skyRockets } from './skyCollection'
+import { shows } from './shows'
+export const premieres = [...skyRockets, ...shows]
+export const newIds = new Set(premieres.map((p) => p.id))
 export const catalog = [
   piece(
     'color-show',
@@ -490,6 +495,7 @@ export const catalog = [
   ...tracas,
   ...crackers,
   ...collection,
+  ...premieres,
 ]
 export const isAerial = (p: Product) => ['rocket', 'cake', 'roman'].includes(p.kind)
 

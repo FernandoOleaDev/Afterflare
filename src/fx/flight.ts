@@ -1,5 +1,6 @@
 import { Euler, MathUtils, Quaternion, Vector3 } from 'three'
 import type { Product } from '../catalog'
+import { showProgram, showShot } from '../shows'
 
 const { smoothstep, lerp } = MathUtils
 const random = (a: number, b: number) => lerp(a, b, Math.random())
@@ -8,6 +9,13 @@ const turn = Math.PI * 2
 // Fictional scene coordinates. The score selects the character of a launch,
 // never a sequence of world positions. Each moving body then evolves in the air.
 export function score(p: Product) {
+  const program = showProgram(p)
+  if (program) {
+    // Stretch the whole score together when the requested duration changes,
+    // preserving chords and pauses and keeping the last cue within the run.
+    const stretch = p.duration / program.duration
+    return program.shots.map((shot) => shot.at * stretch)
+  }
   const starts = [0]
   if (p.shots === 1 || p.kind === 'chain') return starts
   if (p.id.startsWith('revelacion-')) {
@@ -58,6 +66,7 @@ export class Flight {
   constructor(p: Product, index: number, phase: number) {
     const solo = p.kind === 'rocket'
     const roman = p.kind === 'roman'
+    const cue = showShot(p, index)
     const high = p.power + random(-0.109, 0.095)
     const lane = 1 - Math.abs((index % 8) - 4) * 0.5
     const curtain = p.id.startsWith('revelacion-')
@@ -77,7 +86,13 @@ export class Flight {
                   ? (index % 3) - 1
                   : Math.sin(index * 2.25 + phase)
     const bias = p.id === 'petra' ? 0.46 : p.id === 'bogota' ? 1.33 : 1
-    this.coast = solo ? random(6.7, 12.9) : roman ? random(4.1, 7.36) : random(6.27, 11.6)
+    this.coast = cue
+      ? random(8.22, 8.98)
+      : solo
+        ? random(6.7, 12.9)
+        : roman
+          ? random(4.1, 7.36)
+          : random(6.27, 11.6)
     this.drive = solo ? random(0.81, 0.94) : 0
     // Give the larger virtual rockets a taller arc. The drag, coast and
     // opening still use the integrated state, including crosswind.
@@ -86,10 +101,20 @@ export class Flight {
     this.leanX = random(-0.103, 0.103)
     this.leanZ = random(-0.128, 0.06)
     this.flutter = p.id === 'carcajada' ? 32 : p.id === 'roncador' ? 14 : random(1.28, 4.4)
-    this.scale = (solo ? 2.14 : roman ? 1.49 : 1.97) * random(0.94, 1.08)
+    this.scale = (solo ? 2.14 : roman ? 1.49 : cue ? 1.86 * cue.size : 1.97) * random(0.94, 1.08)
     // A stick rocket rests on its support until the rising jet lifts it.
     // Only the projectiles in a volley start with a departure velocity.
-    if (!solo) {
+    if (cue) {
+      // The low voices need more lateral speed to cover a similar arc on
+      // screen before they open. A small coherent sway preserves symmetry
+      // within a chord; individual drag and flutter introduce variation.
+      const { lane, tier, depth, at } = cue
+      this.velocity.set(
+        lane * (18.9 - 4.1 * tier) + 0.46 * Math.sin(phase + at) + random(-0.3, 0.3),
+        23 + 12 * tier + random(-0.38, 0.38),
+        -4 + 3.4 * tier + 2.25 * depth + random(-0.58, 0.58),
+      )
+    } else if (!solo) {
       this.velocity.set(
         fan * bias * (roman ? 3.4 : 5.35) + random(-1.36, 1.36),
         (roman ? 24.7 : p.id === 'misiles' ? 30.5 : 34.1) * (0.71 + high * 0.29) * random(0.91, 1.09) -

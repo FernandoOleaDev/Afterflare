@@ -279,7 +279,7 @@
               <i data-lucide="flask-conical"></i><span>Polvos</span>
             </button>
             <button id="browse" class="glass" aria-label="Catálogo" title="Catálogo (C)">
-              <i data-lucide="layout-grid"></i><span>Catálogo</span>
+              <i data-lucide="layout-grid"></i><span>Catálogo</span><b id="premieres-badge" aria-hidden="true"></b>
             </button>
             <button
               id="ignite"
@@ -327,7 +327,7 @@
             <div class="shelf-bar">
               <div class="shelves">
                 <button id="shelf-all" aria-pressed="true">Todos <span id="total"></span></button>
-                <button id="shelf-new" aria-pressed="false">Nuevos <span id="new-count"></span></button>
+                <button id="shelf-new" aria-pressed="false">Estrenos <span id="new-count"></span></button>
                 <button id="shelf-favs" aria-pressed="false">
                   <i data-lucide="heart"></i> Favoritos <span id="fav-count"></span>
                 </button>
@@ -348,6 +348,14 @@
                 </label>
               </div>
             </div>
+            <div id="premiere-bar" hidden>
+              <div role="group" aria-label="Estrenos por familia">
+                <button data-premiere="" aria-pressed="true">Todos</button>
+                <button data-premiere="rocket" aria-pressed="false">Cohetes <span></span></button>
+                <button data-premiere="cake" aria-pressed="false">Baterías <span></span></button>
+              </div>
+              <select id="effect-picker" aria-label="Filtrar por efecto del cielo"></select>
+            </div>
             <div class="grid" aria-label="Piezas del catálogo"></div>
             <div id="no-results" hidden>
               <i data-lucide="search"></i><b></b><span></span><button>Ver todos los artículos</button>
@@ -360,6 +368,7 @@
                   <i data-lucide="chevron-left"></i>
                 </button>
                 <div class="variant" role="group" aria-label="Vistas del artículo">
+                  <button data-variant="sky" hidden><i data-lucide="orbit"></i>Cielo</button>
                   <button data-variant="piece"><i data-lucide="box"></i>Pieza</button>
                   <button data-variant="pack"><i data-lucide="package"></i>Envase</button>
                   <button data-variant="photo"><i data-lucide="image"></i>Foto original</button>
@@ -369,6 +378,7 @@
                 </button>
               </div>
               <div class="stage">
+                <img id="sky-view" alt="" hidden />
                 <div class="photo-bay" hidden>
                   <button
                     id="inspect-photo"
@@ -410,6 +420,10 @@
                   <button id="save-fav" aria-label="Añadir a favoritos"><i data-lucide="heart"></i></button>
                 </div>
                 <p id="description"></p>
+                <div id="show-score" hidden>
+                  <div><b></b><span></span></div>
+                  <div class="score-track" role="img"></div>
+                </div>
                 <div class="figure-data">
                   <span id="format"></span
                   ><a id="source" target="_blank" rel="noopener noreferrer"
@@ -462,7 +476,7 @@
               <label for="volume">Volumen <input id="volume" type="range" min="0" max="100" value="65" /></label>
             </div>
             <p class="note">
-              Afterflare 0.13 · Destellos y sonidos intensos. Las medidas y los tiempos son del mundo virtual.
+              Afterflare 0.14 · Destellos y sonidos intensos. Las medidas y los tiempos son del mundo virtual.
             </p>
           </section>
         </div>

@@ -1,5 +1,20 @@
-import { Check, Dice5, Plus, Rocket, Save, Sparkles, Trash2, X, createElement } from 'lucide'
+import {
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Dice5,
+  Plus,
+  Rocket,
+  Save,
+  Sparkles,
+  Trash2,
+  X,
+  createElement,
+} from 'lucide'
 import type { Product, Pattern } from './catalog'
+import { assetURL } from './assets'
+import type { SkyEffect } from './effects'
+import { skyRockets, effectNames } from './skyCollection'
 import { renderProductIcon } from './products'
 import './editor.css'
 
@@ -7,6 +22,7 @@ type Shape = Exclude<Pattern, 'multi'>
 type Design = Pick<Product, 'name' | 'colors' | 'wrap' | 'trailColor' | 'fadeColor'> & {
   id: string
   pattern: Shape
+  effect?: SkyEffect
 }
 const patterns: Record<Shape, string> = {
   chrysanthemum: 'Crisantemo',
@@ -30,6 +46,22 @@ const palette = {
 }
 const swatches = Object.keys(palette)
 const shapes = Object.keys(patterns) as Shape[]
+// Keep the seven original option values and a compatible fallback pattern
+// in each saved design. In particular, 'willow' and 'af-willow' are distinct.
+const sources = new Map(skyRockets.map((p) => [p.id, p]))
+const group = (p: Product) => {
+  if (p.effect === 'jellyfish' || p.effect === 'leaves' || p.pattern === 'willow') return 'Caídas'
+  if (p.pattern === 'ring') return 'Figuras'
+  if (p.pattern === 'multi' || p.effect === 'ghost') return 'Movimiento y estallidos'
+  return 'Coronas'
+}
+
+function shape(key: string): Pick<Design, 'pattern' | 'effect'> {
+  const source = sources.get(key)
+  if (!source) return { pattern: key as Shape }
+  return { pattern: source.pattern === 'multi' ? 'chrysanthemum' : source.pattern, effect: source.effect }
+}
+const shapeName = (d: Design) => (d.effect ? effectNames[d.effect] : patterns[d.pattern])
 const storageKey = 'afterflare.rocket-designs.v1'
 const validName = (s: unknown): s is string =>
   typeof s === 'string' && /^[\p{L}\p{N}][\p{L}\p{N} -]{0,17}$/u.test(s)
@@ -57,6 +89,7 @@ function load() {
         /^custom-[a-z0-9-]{1,48}$/.test(d.id) &&
         validName(d.name) &&
         shapes.includes(d.pattern) &&
+        (d.effect === undefined || (typeof d.effect === 'string' && sources.has('af-' + d.effect))) &&
         Array.isArray(d.colors) &&
         d.colors.length > 0 &&
         d.colors.length <= swatches.length &&
@@ -79,6 +112,7 @@ function product(d: Design): Product {
     name: d.name,
     label: d.name,
     pattern: d.pattern,
+    effect: d.effect,
     colors: [...d.colors],
     wrap: d.wrap,
     trailColor: d.trailColor,
@@ -87,7 +121,7 @@ function product(d: Design): Product {
     power: 1,
     duration: 1.15,
     reference: '',
-    description: patterns[d.pattern] + ' del taller de Afterflare. Abre el catálogo para editar tus diseños.',
+    description: shapeName(d) + ' del taller de Afterflare. Abre el catálogo para editar tus diseños.',
   }
 }
 
@@ -187,9 +221,12 @@ export function installEditor(use: (p: Product) => void) {
     <div class="af-editor-body">
       <div class="af-study">
         <canvas width="740" height="644" aria-hidden="true"></canvas>
+        <img class="af-shape-view" alt="" draggable="false" hidden>
         <div class="af-legend">
           <img alt="" draggable="false">
-          <div><small>Vista previa</small><strong></strong><span></span></div>
+          <div><small>Vista previa</small><strong></strong><span></span>
+            <div class="af-design-palette" aria-label="Colores elegidos"></div>
+          </div>
         </div>
       </div>
       <div class="af-controls">
@@ -202,8 +239,12 @@ export function installEditor(use: (p: Product) => void) {
           <button id="af-roll" type="button" title="Generar un diseño nuevo al azar">Al azar</button>
         </div>
         <input type="text" id="af-rocket-name" maxlength="18" required autocomplete="off" spellcheck="false">
-        <label for="af-pattern">Forma</label>
-        <select id="af-pattern"></select>
+        <label for="af-pattern">Forma <span class="af-shape-count"></span></label>
+        <div class="af-shape-controls">
+          <button type="button" id="af-prev-shape" aria-label="Forma anterior"></button>
+          <select id="af-pattern"></select>
+          <button type="button" id="af-next-shape" aria-label="Forma siguiente"></button>
+        </div>
         <fieldset><legend>Colores de la explosión</legend><div class="af-swatches"></div></fieldset>
         <div class="af-finishes">
           <label>Papel<input type="color" id="af-wrap"></label>
@@ -229,7 +270,10 @@ export function installEditor(use: (p: Product) => void) {
   const trail = el<HTMLSelectElement>('#af-trail'),
     fade = el<HTMLSelectElement>('#af-fade')
   const status = el<HTMLElement>('[role=status]')
-  const icon = el<HTMLImageElement>('.af-study img')
+  const icon = el<HTMLImageElement>('.af-legend img')
+  const preview = el<HTMLImageElement>('.af-shape-view')
+  const canvas = el<HTMLCanvasElement>('canvas')
+  const strip = el<HTMLElement>('.af-design-palette')
   let draft = fresh()
   let presets = load()
   let thumb = 0
@@ -241,7 +285,31 @@ export function installEditor(use: (p: Product) => void) {
   remove.append(createElement(Trash2))
   save.prepend(createElement(Save))
   el('#af-use').prepend(createElement(Rocket))
-  for (const key of shapes) pattern.add(new Option(patterns[key], key))
+  function section(title: string) {
+    const group = document.createElement('optgroup')
+    group.label = title
+    pattern.append(group)
+    return group
+  }
+  for (const name of ['Figuras', 'Movimiento y estallidos', 'Caídas', 'Coronas']) {
+    const options = section(name)
+    for (const source of skyRockets) {
+      if (source.effect && group(source) === name)
+        options.append(new Option(effectNames[source.effect], source.id))
+    }
+  }
+  const classic = section('Clásicas')
+  for (const key of shapes) classic.append(new Option(patterns[key], key))
+  function stepShape(selector: string, step: number) {
+    const button = el(selector)
+    button.append(createElement(step < 0 ? ChevronLeft : ChevronRight))
+    button.onclick = () => {
+      pattern.selectedIndex = (pattern.selectedIndex + step + pattern.length) % pattern.length
+      update()
+    }
+  }
+  stepShape('#af-prev-shape', -1)
+  stepShape('#af-next-shape', 1)
   trail.add(new Option('Natural', ''))
   fade.add(new Option('Original', ''))
   for (const [hex, title] of Object.entries(palette)) {
@@ -277,16 +345,35 @@ export function installEditor(use: (p: Product) => void) {
       valid ? '' : 'Escribe un nombre de hasta 18 letras o números. Puedes incluir espacios y guiones.',
     )
     draft.name = valid ? title : 'Sin nombre'
-    draft.pattern = pattern.value as Shape
+    const choice = shape(pattern.value)
+    draft.pattern = choice.pattern
+    draft.effect = choice.effect
     draft.wrap = wrap.value
     draft.trailColor = trail.value || undefined
     draft.fadeColor = fade.value || undefined
     dialog
       .querySelectorAll('.af-swatches button')
       .forEach((b, i) => b.setAttribute('aria-pressed', String(draft.colors.includes(swatches[i]))))
-    sketch(el<HTMLCanvasElement>('canvas'), draft)
+    // Use the simulator's reference frame for complex shapes. The colour
+    // strip shows the actual ordered palette, independently of the sample.
+    canvas.hidden = !!draft.effect
+    preview.hidden = !draft.effect
+    if (draft.effect) {
+      const src = assetURL('icons/af-' + draft.effect + '-sky.webp')
+      if (preview.getAttribute('src') !== src) preview.src = src
+      preview.alt = 'Ejemplo de ' + shapeName(draft) + ' con los colores del catálogo'
+    } else sketch(canvas, draft)
+    strip.replaceChildren(
+      ...draft.colors.map((color) => {
+        const chip = document.createElement('i')
+        chip.style.background = color
+        return chip
+      }),
+    )
+    el<HTMLElement>('.af-shape-count').textContent = pattern.selectedIndex + 1 + ' / ' + pattern.length
+    el<HTMLElement>('.af-legend small').textContent = draft.effect ? 'Muestra de la forma' : 'Vista previa'
     el<HTMLElement>('.af-legend strong').textContent = draft.name
-    el<HTMLElement>('.af-legend span').textContent = patterns[draft.pattern]
+    el<HTMLElement>('.af-legend span').textContent = shapeName(draft)
     clearTimeout(thumb)
     thumb = window.setTimeout(() => {
       if (!dialog.open) return
@@ -301,7 +388,7 @@ export function installEditor(use: (p: Product) => void) {
   function edit(design: Design) {
     draft = copy(design)
     name.value = draft.name
-    pattern.value = draft.pattern
+    pattern.value = draft.effect ? 'af-' + draft.effect : draft.pattern
     wrap.value = draft.wrap
     trail.value = draft.trailColor || ''
     fade.value = draft.fadeColor || ''
@@ -336,7 +423,7 @@ export function installEditor(use: (p: Product) => void) {
         pick(['Aster', 'Iris', 'Boreal', 'Delta', 'Cenit', 'Vega', 'Nova']) +
         ' ' +
         (1 + Math.floor(Math.random() * 99)),
-      pattern: pick(shapes),
+      ...shape(pick(Array.from(pattern.options)).value),
       colors: [...new Set([pick(swatches), pick(swatches), pick(swatches)])],
       wrap: pick(swatches),
       trailColor: pick(swatches),

@@ -1,3 +1,4 @@
+import { rocketCard } from './skyPrint'
 import { CanvasTexture, Color, SRGBColorSpace } from 'three'
 import { families, type Product } from '../catalog'
 import { identity } from './identity'
@@ -567,6 +568,7 @@ function chains(g: Pen, p: Product, w: number, h: number, face: Panel, rand: () 
 }
 
 export function printPanel(p: Product, face: Panel, ratio: number) {
+  if (p.id.startsWith('af-') && (face === 'front' || face === 'board')) return rocketCard(p, face === 'front')
   const canvas = document.createElement('canvas')
   const vertical = ratio < 0.73
   const aspect = vertical ? 1 / ratio : ratio

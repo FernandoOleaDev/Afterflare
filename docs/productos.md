@@ -2,7 +2,9 @@
 
 [Volver al proyecto](../README.md) · [Referencias de los efectos](referencias.md) · [Escena y simulación](escena.md)
 
-El catálogo reúne **83 diseños**. Hay 76 con una presentación comercial identificada, dos inspirados en una referencia relacionada y cinco propios. La fecha de cada fila indica cuándo se contrastó la ficha o se revisó el diseño. Una referencia histórica permite comparar el aspecto de un envase sin dar por supuesta su disponibilidad actual.
+El catálogo reúne **139 diseños**. Hay 76 con una presentación comercial identificada, dos inspirados en una referencia relacionada y 61 propios. La fecha de cada fila indica cuándo se contrastó la ficha o se revisó el diseño. Una referencia histórica permite comparar el aspecto de un envase sin dar por supuesta su disponibilidad actual.
+
+Los [56 estrenos de 0.14](estrenos.md) son diseños originales. Cada uno tiene un modelo, un envase y una imagen del efecto calculada en WebGL. Las baterías incluyen la distribución de los disparos en el lateral. En [el código del arte de los envases](../src/products/skyPrint.ts) se pueden consultar los motivos y la composición de las etiquetas.
 
 Para comparar una pieza, conviene mirar primero la silueta y después el material que lleva el color. En Nitro, por ejemplo, el rojo pertenece a la caja y el papel de la unidad es beige. En Storm también cambia el azul entre el estuche y la pieza. En los botes XXL, el negro de fondo se mantiene en toda la serie y cambian la nube y los ribetes.
 
@@ -59,7 +61,7 @@ La ficha o el catálogo ilustrado permite reconocer el artículo y su presentaci
 
 ### Las 40 novedades de Petardos CM
 
-Las [40 incorporaciones](../src/products/collection.ts) cubren las nueve familias del catálogo. En **Catálogo → Nuevos** se puede filtrar por familia y buscar también el título de la tienda. La fotografía se solicita al abrir la vista correspondiente. Cada ficha conserva el enlace de procedencia, aunque cambie el nombre impreso o la dirección web use una denominación anterior.
+Las [40 incorporaciones](../src/products/collection.ts) cubren las nueve familias del catálogo. En **Catálogo → Todos** se puede filtrar por familia y buscar también el título de la tienda. La fotografía se solicita al abrir la vista correspondiente. Cada ficha conserva el enlace de procedencia, aunque cambie el nombre impreso o la dirección web use una denominación anterior.
 
 | Pieza del juego | Ficha y presentación | Rasgos visibles en la fotografía | Consulta |
 | --- | --- | --- | --- |

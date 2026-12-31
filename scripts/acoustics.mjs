@@ -133,9 +133,20 @@ export async function checkDelay() {
   try {
     window.AudioContext = Recorder
     Math.random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296
-    for (const metres of [0, 100, 300, 600]) {
+    for (const [metres, factor] of [
+      [0, 1],
+      [100, 1],
+      [300, 1],
+      [600, 1],
+      [4, 4],
+      [10, 4],
+      [100, 2],
+      [100, 3.5],
+      [100, 4],
+    ]) {
       seed = 1234567
       const engine = new StreetAudio()
+      engine.air.multiplier = factor
       engine.start()
       engine.play('boom', { x: 0, y: 1.65, z: -metres }, 1, 0, 'color-show')
       const pcm = (await ctx.startRendering()).getChannelData(0)
@@ -143,10 +154,11 @@ export async function checkDelay() {
       if (onset < 0 || pcm.some((x) => !Number.isFinite(x) || Math.abs(x) >= 1))
         throw Error('Missing or clipped report at ' + metres)
       const measured = (onset - (results[0]?.onset ?? onset)) / hz
-      const expected = metres / (331.3 * Math.sqrt(293.15 / 273.15))
+      const expected =
+        (Math.min(metres, 10) + Math.max(0, metres - 10) * factor) / (331.3 * Math.sqrt(293.15 / 273.15))
       if (Math.abs(measured - expected) > 0.001)
-        throw Error('Propagation at ' + metres + ' m: ' + measured + ' s vs ' + expected)
-      results.push({ metres, onset, milliseconds: Math.round(measured * 1000) })
+        throw Error('Propagation at ' + metres + ' m and ' + factor + '×: ' + measured + ' s vs ' + expected)
+      results.push({ metres, factor, onset, milliseconds: Math.round(measured * 1000) })
     }
   } finally {
     window.AudioContext = original

@@ -105,16 +105,16 @@ export class Instruments {
     this.last = 'Lanza una pieza para medir'
     this.show()
   }
-  sampleGroup(dt: number, count: number, total: number, ended: boolean) {
+  sampleGroup(dt: number, count: number, total: number, ended: boolean, launched?: number) {
     this.age += dt
     if (this.age < this.next && !ended) return
     this.next = this.age + 0.08
     this.history.push(count)
     this.scale = total
-    this.label = ended ? 'Fin del efecto' : count ? 'En curso' : 'Encendido'
-    this.title = 'Estallidos'
+    this.label = ended ? 'Fin del efecto' : count ? 'En curso' : launched ? 'En vuelo' : 'Encendido'
+    this.title = launched === undefined ? 'Estallidos' : 'Aperturas'
     this.format = count + ' / ' + total
-    this.last = 'Grupo en escena'
+    this.last = launched === undefined ? 'Grupo en escena' : 'Despegues · ' + launched + ' / ' + total
     this.show()
   }
   sample(dt: number, p: Product, fuse: boolean, fx: Fireworks, surface: SurfaceFire, ended: boolean) {

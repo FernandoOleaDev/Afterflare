@@ -98,3 +98,106 @@ air.wind = { x: 0, y: 0, z: 8 }
 sample(1.98)
 near(events[2][1], 0.5 + (0.5 * c) / (c + 8))
 console.log('Moving receiver intersections, overtaking and accumulated wind OK.')
+
+// A multiplier changes the travel beyond ten metres, not the sound speed
+// reported for the selected temperature or the clock for a nearby fuse.
+const adjusted = new AirPath()
+assert.equal(adjusted.multiplier, 1)
+for (const [setting, factor] of [
+  [0, 1],
+  [1.5, 1.5],
+  [2, 2],
+  [4, 4],
+  [9, 4],
+  [NaN, 1],
+]) {
+  adjusted.multiplier = setting
+  assert.equal(adjusted.multiplier, factor)
+  near(adjusted.speed, c)
+  for (const metres of [0, 4, 10, 10.01, 100, 260]) {
+    const source = { x: 0, y: 1.65 + metres, z: 0 }
+    const expected = (Math.min(10, metres) + factor * Math.max(0, metres - 10)) / c
+    near(adjusted.natural(source, at(0)), metres / c)
+    near(adjusted.seconds(source, at(0)), expected)
+    // The entire path including the near-field transition can fit in a
+    // single dropped frame. The recovered travel time must stay the same.
+    const q = new Wavefronts()
+    const hits = []
+    q.emit('boom', source, 1, 0, 'color-show', 1)
+    for (const t of [0, expected + 0.083])
+      q.advance(t, 1, adjusted, at(0), (_, __, travel) => hits.push(travel), 0)
+    assert.equal(hits.length, 1)
+    near(hits[0], expected)
+  }
+}
+
+// The eye moves throughout the wait. Wind advects the wave in medium
+// time and the first ten metres take the same time at every setting.
+for (const [factor, wind, velocity] of [
+  [2, -8, 0],
+  [3, 5, -12],
+  [4, 8, 18],
+]) {
+  adjusted.multiplier = factor
+  adjusted.wind = { x: 0, y: 0, z: wind }
+  const q = new Wavefronts(),
+    hits = []
+  q.emit('boom', at(-75), 1, 0, 'color-show', 1)
+  for (let frame = 0; frame < 180; frame++) {
+    const t = frame / 120
+    q.advance(t, 1, adjusted, at(velocity * t), (_, lead, travel, ear) => hits.push([t + lead, travel, ear.z]))
+  }
+  const expected = (75 * factor - (factor - 1) * (10 / c) * (c + wind)) / (c + wind - factor * velocity)
+  assert.equal(hits.length, 1)
+  near(hits[0][0], expected)
+  near(hits[0][1], expected)
+  near(hits[0][2], expected * velocity)
+}
+
+// Changing the control mid-flight can only affect the remaining path.
+adjusted.wind = { x: 0, y: 0, z: 0 }
+for (const [before, after] of [
+  [1, 4],
+  [4, 1],
+]) {
+  const q = new Wavefronts(),
+    hits = [],
+    estimates = []
+  const advance = (t) =>
+    q.advance(
+      t,
+      1,
+      adjusted,
+      at(0),
+      (_, lead, travel) => hits.push([t + lead, travel]),
+      0.024,
+      (_, lead) => estimates.push(t + lead),
+    )
+  adjusted.multiplier = before
+  q.emit('boom', at(-100), 1, 0, 'color-show', 1)
+  advance(0)
+  const change = (10 + before * 25) / c
+  advance(change)
+  adjusted.multiplier = after
+  const expected = change + (after * 65) / c
+  advance(change + 0.01)
+  near(estimates[0], (10 + before * 90) / c)
+  near(estimates.at(-1), expected)
+  advance(expected - 0.01)
+  advance(expected + 0.1)
+  assert.equal(hits.length, 1)
+  near(hits[0][0], expected)
+  near(hits[0][1], expected)
+}
+console.log('Distance control OK: natural near field, wind, moving camera, dropped frames and live adjustments.')
+
+// The camera can skip the predicted frame while a gust advects the wave.
+adjusted.wind = { x: 0, y: 0, z: 8 }
+adjusted.multiplier = 4
+const dropped = new Wavefronts()
+const windyTime = adjusted.seconds(at(-100), at(0))
+dropped.emit('boom', at(-100), 1, 0, 'color-show', 1)
+let crossed = 0
+for (const tick of [0, windyTime + 0.083])
+  dropped.advance(tick, 1, adjusted, at(0), (_, __, t) => (crossed = t), 0)
+near(crossed, windyTime)

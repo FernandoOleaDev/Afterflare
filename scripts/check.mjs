@@ -120,3 +120,6 @@ await import('./garland.mjs')
 await import('./grains.mjs')
 await import('./hand.mjs')
 await import('./toss.mjs')
+
+await import('./salvo.mjs')
+await import('./rockets.mjs')

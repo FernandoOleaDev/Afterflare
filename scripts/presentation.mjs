@@ -135,6 +135,7 @@ try {
       if ((kind === 'boom' || kind === 'bang') && !window.shot) {
         const ctx = this.ctx
         const f = (window.shot = {
+          multiplier: this.air.multiplier,
           id: ++serial,
           blocks,
           near: window.nearMetres,
@@ -165,7 +166,7 @@ try {
           if (window.shot !== f) return
           const s = ctx.getOutputTimestamp()
           if (s.contextTime > 0 && s.performanceTime > 0) f.clock.push([s.contextTime, s.performanceTime])
-          if (performance.now() - f.cpu < 1900) requestAnimationFrame(tick)
+          if (performance.now() - f.cpu < 4500) requestAnimationFrame(tick)
         }
         tick()
       }
@@ -173,7 +174,8 @@ try {
     }
   })
   const modes = process.argv.slice(2)
-  for (const mode of modes.length ? modes : ['t', 'r', 'g', 'nitro']) {
+  for (const spec of modes.length ? modes : ['t:1', 't:2', 'r:4', 'g:1', 'nitro:4']) {
+    const [mode, factor = '2'] = spec.split(':')
     await press('Escape')
     await delay(220)
     await page.evaluate(
@@ -183,6 +185,9 @@ try {
       mode === 'nitro' ? 'nitro' : 'color-show',
     )
     await delay(250)
+    await page.locator('#listen').click()
+    await page.locator('#delay-factor').fill(factor)
+    await press('Escape')
     await press(mode === 'nitro' ? 't' : mode)
     await delay(1350)
     await page.evaluate(() => {
@@ -192,7 +197,12 @@ try {
     })
     await page.locator('#launch').click()
     await page.waitForFunction(() => window.shot?.events.length > 0, undefined, { timeout: 30000 })
-    await delay(1150)
+    await page.waitForFunction(
+      () => /Apertura|Estallido/.test(document.querySelector('#instruments output').textContent),
+      undefined,
+      { timeout: 10000 },
+    )
+    await delay(630)
     const { f, hud, view } = await page.evaluate(() => ({
       f: window.shot,
       hud: document.querySelector('#instruments output').textContent,
@@ -207,15 +217,16 @@ try {
     const audible = times[times.length >> 1]
     // Look for an acoustic attack around the visible flash, including
     // the whole time the wave should still be travelling.
-    const section = f.blocks.filter(([t]) => t >= onset - f.d / 343 - 0.075 && t < onset + 0.22)
+    const theoretical = Number(hud.match(/(\d+) ms/)?.[1])
+    const section = f.blocks.filter(([t]) => t >= onset - theoretical / 1000 - 0.075 && t < onset + 0.22)
     const peak = Math.max(...section.map(([, energy]) => energy))
     const attack = section.find(([, energy]) => energy > 0.1 * peak)
     assert.ok(attack && peak > 0, 'No impact in rendered mix')
     const heard = audible + (attack[0] - onset) * 1000
     const ms = (x) => (Number.isFinite(x) ? +x.toFixed(1) : null)
-    const theoretical = Number(hud.match(/(\d+) ms/)?.[1])
     const reading = {
       mode,
+      multiplier: f.multiplier,
       view,
       hud,
       firstCameraMetres: ms(f.d),
@@ -237,6 +248,9 @@ try {
       audioLatencyMs: ms(1000 * (f.output + f.base)),
     }
     console.log(reading)
+    assert.equal(f.multiplier, Number(factor))
+    const estimate = ((f.d + Math.max(f.d - 10, 0) * (f.multiplier - 1)) * 1000) / 343.2
+    assert.ok(Math.abs(estimate - theoretical) < 14, 'Distance control and listener disagree')
     assert.equal(valid.length, 1, 'Multiple audible attacks')
     assert.ok(f.present && theoretical > 0, 'Missing presentation timestamp or travel time')
     assert.ok(Math.abs(reading.errorMs) < 50, 'A/V error beyond 50 ms')

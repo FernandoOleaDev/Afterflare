@@ -1,3 +1,5 @@
+import { RocketGroup } from './rocketGroup'
+import { RocketPlan, rocketLimit } from './rocketPlan'
 import { Batch, type Pattern } from './batch'
 import { crackerSize } from './products/crackers'
 import { chainSize } from './products/tracas'
@@ -113,12 +115,12 @@ export async function simulator(
     look = new T.Vector3()
   let windX = 0,
     windZ = 0
-  const fireworks = new Fireworks(scene, (event, at, level, wrap, tag) => {
+  const fireworks = new Fireworks(scene, (event, at, level, wrap, tag, id = product.id) => {
     if (preview) return
     if (event === 'boom' || event === 'bang') {
       // A distant flash cannot jolt the camera until its wave arrives.
       // Keep tracking the physical crossing even with the speakers muted.
-      impacts.emit(event, at, level, 0, product.id, tag ?? 0)
+      impacts.emit(event, at, level, 0, id, tag ?? 0)
       const ground = event === 'bang',
         chain = product.kind === 'chain'
       const small = chain && ['traca-bambi', 'traca-chinos', 'traca-pajaro'].includes(product.id)
@@ -142,14 +144,27 @@ export async function simulator(
       )
     }
     if (event === 'launch' && product.kind !== 'rocket') ash.emit(at, 5, product.wrap, 0.36)
-    audio.play(event, at, level, 0, product.id, tag)
+    audio.play(event, at, level, 0, id, tag)
   })
 
   const batch = new Batch(scene, fireworks, audio)
+  const plan = new RocketPlan()
+  const rockets = new RocketGroup(scene, fireworks, audio, (at, heat, n, item) => {
+    ash.emit(at, n, item.wrap, 0.047 + 0.067 * Math.min(1, heat), heat)
+    if (heat > 0.31) fireworks.wisp(at, Math.min(1, heat * 0.76))
+  })
   let amount = 1,
     pattern: Pattern = 'throw'
   function arrange(n: number, next: Pattern) {
-    if (busy || lab.active || !['chain', 'cracker'].includes(product.kind)) return
+    if (busy || lab.active) return
+    if (product.kind === 'rocket') {
+      if (rig.view === 'ignite') return
+      plan.resize(clamp(n, 1, rocketLimit), product, anchor)
+      amount = plan.count || 1
+      stop()
+      return
+    }
+    if (!['chain', 'cracker'].includes(product.kind)) return
     amount = clamp(n, 1, product.kind === 'chain' ? 3 : 8)
     if (pattern !== next && next === 'throw') placed = false
     pattern = next
@@ -205,6 +220,8 @@ export async function simulator(
     lab.show(on)
     if (on) {
       batch.hide()
+      rockets.hide()
+      plan.project(camera, false)
       street.contactCount.value = 0
       model.visible = false
       street.radius.value = 0
@@ -289,6 +306,13 @@ export async function simulator(
       ? 0
       : height * (kind === 'chain' ? 0 : product.id === 'amazon' ? 0.22 : kind === 'cake' ? 1.13 : 0.51)
     batch.hide()
+    rig.salvo = plan.count
+    if (plan.count && kind === 'rocket' && !preview) {
+      rockets.prepare(plan.entries)
+      model.visible = false
+      street.radius.value = 0
+      fireAt.copy(rockets.firstOrigin)
+    } else rockets.hide()
     if (amount > 1 && !preview && (kind === 'chain' || kind === 'cracker')) {
       batch.prepare(product, amount, pattern, anchor)
       model.visible = false
@@ -319,21 +343,23 @@ export async function simulator(
   }
   function mode(view: View) {
     if (view === 'ignite') {
+      plan.clear()
       amount = 1
       stop()
       rig.inspect(getTip(0), product.kind)
     } else {
       ignition.reset()
       rig.set(view, anchor)
-      if (view === 'home' && !busy && !spent && !preview && !placed) {
+      if (view === 'home' && !busy && !spent && !preview && !placed && !plan.count) {
         anchor.set(0, 0, defaultZ())
         rest()
       }
     }
     dirty = true
   }
-  function choose(next: Product) {
-    amount = 1
+  function choose(next: Product, keepPlan = false) {
+    if (!keepPlan || next.kind !== 'rocket') plan.clear()
+    amount = plan.count || 1
     pattern = 'throw'
     placed = false
     stop()
@@ -347,8 +373,10 @@ export async function simulator(
       model.add(prop)
       material = makeCombustion(prop, product.kind, product.shots)
     }
-    if (rig.view === 'walk') anchor.copy(rig.placement(distant(), 0.5, 0.5, product.kind === 'rocket'))
-    else anchor.set(0, 0, defaultZ())
+    if (!keepPlan) {
+      if (rig.view === 'walk') anchor.copy(rig.placement(distant(), 0.5, 0.5, product.kind === 'rocket'))
+      else anchor.set(0, 0, defaultZ())
+    }
     rest()
     if (rig.view === 'ignite') rig.inspect(getTip(0), product.kind)
     else if (rig.view !== 'walk') rig.set(rig.view, anchor)
@@ -363,6 +391,26 @@ export async function simulator(
     windX = (kmh / 3.6) * Math.cos(a)
     windZ = (kmh / 3.6) * Math.sin(a)
     dirty = true
+  }
+  function editRockets(clear = false) {
+    if (busy || lab.active || product.kind !== 'rocket') return
+    if (clear) {
+      plan.clear()
+      amount = 1
+      placed = false
+      if (rig.view === 'walk') anchor.copy(rig.placement(true, 0.5, 0.5, true))
+      else anchor.set(0, 0, defaultZ())
+    }
+    stop()
+  }
+  function putRocket(u: number, v: number) {
+    if (busy || product.kind !== 'rocket' || rig.view === 'ignite' || lab.active) return false
+    const site = rig.onRoad(u, v)
+    if (!site || !plan.add(product, site)) return false
+    amount = plan.count
+    placed = true
+    stop()
+    return true
   }
   function place(u: number, v: number) {
     if (busy || rig.view === 'ignite') return
@@ -385,6 +433,22 @@ export async function simulator(
 
     fuse = 0
 
+    if (plan.count && product.kind === 'rocket' && !byHand) {
+      if (spent || !rockets.visible) rest()
+      audio.start()
+      telemetry.reset()
+      fireworks.clear()
+      impacts.clear()
+      volume?.clear()
+      volume?.begin(plan.center, 'rocket')
+      rockets.launch(plan.interval)
+      flightClock = -1
+      life = 0
+      pending = spent = false
+      busy = true
+      stateChanged(true)
+      return
+    }
     if (u !== undefined && v !== undefined) {
       placed = false
       anchor.copy(rig.placement(distant(), u, v, product.kind === 'rocket'))
@@ -533,7 +597,13 @@ export async function simulator(
   function showDistance(force = false) {
     if (!telemetry.watching) return
     const airborne = fireworks.inFlight && !preview && !lab.active && !pending && busy
-    const live = airborne ? (product.kind === 'spinner' ? fireworks.exhaust : fireworks.emitter) : undefined
+    const live = airborne
+      ? rockets.visible
+        ? rockets.leadPosition
+        : product.kind === 'spinner'
+          ? fireworks.exhaust
+          : fireworks.emitter
+      : undefined
     telemetry.listen(camera.position, audio.air, live, lab.active ? centre : fireAt, force)
   }
   function submitted(now: number) {
@@ -632,7 +702,10 @@ export async function simulator(
       wind.set(windX * gust, 0, windZ * gust)
       if (flightClock >= 0) flightClock += dt
       const measuring = busy
-      if (busy && batch.visible) batch.step(dt, wind)
+      if (busy && rockets.visible) {
+        rockets.step(dt, wind)
+        if (rockets.launched && flightClock < 0) flightClock = 0
+      } else if (busy && batch.visible) batch.step(dt, wind)
       else if (busy) tickLaunch(dt)
       if (tail > 0) {
         tail -= dt
@@ -642,6 +715,15 @@ export async function simulator(
       // The opening crown is the real particle system. Let it settle quietly
       // and leave a fresh article ready for the first input.
       if (!preview || clock > 0.83) fireworks.update(dt, wind, day)
+      if (rockets.visible && busy) {
+        rockets.sync()
+        life = fireworks.duration
+        if (!rockets.active) {
+          spent = true
+          busy = false
+          stateChanged(false)
+        }
+      }
       if (batch.visible) {
         batch.sync()
         if (busy && !batch.active) {
@@ -658,7 +740,7 @@ export async function simulator(
         poseChain(prop, fireworks.chain)
         material.links(fireworks.chain)
       }
-      if (busy && !pending && !batch.visible) {
+      if (busy && !pending && !batch.visible && !rockets.visible) {
         const kind = product.kind
         if (['spinner', 'fountain', 'sparkler'].includes(kind) && fireworks.progress < 1) {
           const source = kind === 'sparkler' ? fireworks.emitter : kind === 'spinner' ? fireworks.exhaust : fireAt
@@ -697,7 +779,8 @@ export async function simulator(
         } else paperFlame.off()
       } else paperFlame.off()
       if (measuring) {
-        if (batch.visible) telemetry.sampleGroup(dt, batch.reports, batch.count * product.shots, !busy)
+        if (rockets.visible) telemetry.sampleGroup(dt, rockets.reports, rockets.count, !busy, rockets.launched)
+        else if (batch.visible) telemetry.sampleGroup(dt, batch.reports, batch.count * product.shots, !busy)
         else telemetry.sample(dt, product, pending, fireworks, material, !busy)
       }
       ash.update(dt, wind, day)
@@ -725,9 +808,13 @@ export async function simulator(
     if (rig.view === 'ignite' && !busy && dt > 0 && ignition.tick(dt, getTip(0), wind, glow))
       launch(undefined, undefined, true)
     if (dt > 0) volume?.update(dt, wind)
-    street.contactCount.value = batch.contacts(street.capsules.value, street.ends.value)
+    plan.project(camera, !busy && !spent && rockets.visible && !recording)
+    street.contactCount.value = (rockets.visible ? rockets : batch).contacts(
+      street.capsules.value,
+      street.ends.value,
+    )
     street.shadow(
-      batch.visible ? batch.root : model,
+      rockets.visible ? rockets.root : batch.visible ? batch.root : model,
       street.daytime.value,
       batch.visible ||
         busy ||
@@ -735,7 +822,8 @@ export async function simulator(
         shifting ||
         tail > 0 ||
         (product.kind === 'chain' && fireworks.active),
-      product.kind === 'chain' || batch.visible ? anchor : undefined,
+      rockets.visible ? plan.center : product.kind === 'chain' || batch.visible ? anchor : undefined,
+      rockets.visible ? plan.shadowExtent : undefined,
     )
     const macro = rig.view === 'ignite'
     const focus = macro ? -getTip(pending ? fuse : 0).applyMatrix4(camera.matrixWorldInverse).z : 0
@@ -803,6 +891,9 @@ export async function simulator(
   return {
     lab,
     arrange,
+    plan,
+    editRockets,
+    putRocket,
     grains,
     inspect,
     transport,
@@ -818,6 +909,9 @@ export async function simulator(
     step,
     ignition,
     rig,
+    get reportsPending() {
+      return impacts.active
+    },
     get ultra() {
       return ultra
     },

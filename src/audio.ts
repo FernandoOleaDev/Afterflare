@@ -488,7 +488,9 @@ export class StreetAudio {
       event === 'hiss' ||
       event === 'whistle'
     ) {
-      this.follow(event, id, tag, emitted, t, distance, balance, behind, intensity, direct)
+      // Exaggerate the wait only. Keep Doppler tied to physical motion.
+      const physical = this.air.multiplier === 1 ? direct : this.air.natural(position, receiver)
+      this.follow(event, id, tag, emitted, t, distance, balance, behind, intensity, physical)
       if (event === 'motor' || (event === 'fuse' && !tag)) this.follow('air', '', 0, t, t, 0, 0, 0, 0.7)
       return
     }
@@ -545,7 +547,10 @@ export class StreetAudio {
         const extra =
           Math.max(
             0,
-            this.air.seconds(position, surfacePoint) + this.air.seconds(surfacePoint, receiver) - direct,
+            // A reflection traverses the natural near field just once.
+            this.air.stretched(
+              this.air.natural(position, surfacePoint) + this.air.natural(surfacePoint, receiver),
+            ) - direct,
           ) / this.speed
         if (extra > 1.3) return
         const lag = ctx.createDelay(extra + 0.005),

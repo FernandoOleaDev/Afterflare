@@ -1,3 +1,4 @@
+import { checkRocketControls } from './rocket-controls.mjs'
 import { checkListener } from './listener.mjs'
 import { checkAcoustics, checkCameraAudio, checkDelay } from './acoustics.mjs'
 import { origins } from './origins.mjs'
@@ -382,6 +383,7 @@ try {
   if (!cpu) {
     await page.setViewportSize({ width: 1440, height: 900 })
     await checkListener(page, url, snap)
+    await checkRocketControls(page, url, snap)
     assert.deepEqual(faults, [])
   }
 } finally {

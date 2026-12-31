@@ -58,6 +58,7 @@ export class CameraRig {
   private motion = true
   private zoom = 1
   footprint = 1
+  salvo = 0
   private phase = 0
   private cut = false
   private setback = 185
@@ -110,6 +111,14 @@ export class CameraRig {
   wheel(delta: number) {
     this.zoom = clamp(this.zoom * Math.exp(-delta * 0.001), 0.69, 3.8)
     this.motion = true
+  }
+  // Manual placements must match an actual point under the cursor.
+  onRoad(u: number, v: number) {
+    this.mouse.set(u * 2 - 1, 1 - v * 2)
+    this.ray.setFromCamera(this.mouse, this.eye)
+    const p = this.ray.ray.intersectPlane(level, new T.Vector3())
+    if (!p || Math.abs(p.x) > 6.4 || p.z < -54 || p.z > 42) return null
+    return p
   }
   // Shoot a ray onto the road, or use its horizontal bearing for sky clicks.
   placement(aerial: boolean, u = 0.5, v = 0.5, rocket = false) {
@@ -230,7 +239,9 @@ export class CameraRig {
         const fit = (0.415 * cone) / Math.max(1, fx.crownRadius)
         const frame = rocket ? clamp(Math.min(distance / 53, fit), 0.49, 2.65) : height < 30 ? 1.02 : 0.79
         const opening = rocket ? rise : smoothstep(now, 0, 1.06) * shot
-        factor = portrait * lerp(1, frame, opening)
+        const wide = rocket && this.salvo > 1
+        factor =
+          portrait * lerp(wide ? Math.min(1, (c.aspect * 6) / this.salvo) : 1, wide ? frame * 0.8 : frame, opening)
       } else {
         const tall = kind === 'fountain' || kind === 'smoke'
         subject.y = kind === 'fountain' ? 1.41 : kind === 'smoke' ? 1.07 : kind === 'sparkler' ? 0.85 : 0.22

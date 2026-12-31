@@ -1,6 +1,6 @@
 # De los artículos al simulador
 
-Afterflare 0.12 combina modelos numéricos de gráficos interactivos y decisiones de dirección artística. El objetivo es que un cambio en el entorno tenga consecuencias observables durante una partida. Los datos del [catálogo visual](referencias.md) sirven para reconocer una familia y su efecto. Los parámetros internos son de juego. No se estiman composiciones, masas de carga, montajes, presiones de explosión ni distancias de seguridad.
+Afterflare 0.13 combina modelos numéricos de gráficos interactivos y decisiones de dirección artística. El objetivo es que un cambio en el entorno tenga consecuencias observables durante una partida. Los datos del [catálogo visual](referencias.md) sirven para reconocer una familia y su efecto. Los parámetros internos son de juego. No se estiman composiciones, masas de carga, montajes, presiones de explosión ni distancias de seguridad.
 
 ## Calor, desgaste y desprendimiento
 
@@ -190,3 +190,19 @@ En otros dos lanzamientos se guardaron las pistas de vídeo y audio que genera l
 | --- | ---: | ---: | ---: | ---: |
 | [Seguimiento](seguimiento-0.12.webm) | 239 ms | 5,237 s | 5,500 s | 263 ms |
 | [Calle](calle-0.12.webm) | 252 ms | 5,366 s | 5,627 s | 261 ms |
+
+## Retardo ajustable y tandas en 0.13
+
+Con una cámara inmóvil y sin viento, el juego divide la distancia en dos. Los primeros 10 m transcurren a velocidad natural. La duración del resto se multiplica por el factor elegido. En una [prueba de audio a 48 kHz](../scripts/acoustics.mjs) con la misma onda a 100 m se midieron 291 ms a 1×, 554 ms a 2× y 1.078 ms a 4×. A 4 m y 4× se midieron 12 ms. El valor de 2× está pensado para facilitar la percepción del intervalo entre destello y golpe.
+
+En tres lanzamientos de Color Show diferentes, [la prueba en Chrome](../scripts/presentation.mjs) midió la salida de la mezcla después del compresor y el instante de presentación de la imagen. Se mantienen los límites de medición indicados en la sección anterior.
+
+| Ajuste | Distancia al abrir | Retardo calculado | Retardo en la mezcla |
+| --- | ---: | ---: | ---: |
+| 1× | 79,7 m | 232 ms | 228,7 ms |
+| 2× | 92,3 m | 509 ms | 503,5 ms |
+| 4× | 84,4 m | 896 ms | 892,8 ms |
+
+La [prueba de grupo](../scripts/rockets.mjs) cubre el despegue simultáneo de ocho modelos, el lanzamiento escalonado, la posición de las boquillas y la cancelación. La [prueba de vuelo](../scripts/salvo.mjs) verifica el origen del sonido y del humo, las aperturas y la liberación de recursos. La [prueba de interfaz](../scripts/rocket-controls.mjs) coloca un Thunder entre dos Color Show, repite la tanda y retira piezas.
+
+[Grabación de la aplicación con cuatro Color Show, intervalo de 0,5 s y retardo 2×](tanda-0.13.webm).

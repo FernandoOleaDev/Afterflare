@@ -1,6 +1,6 @@
 # Afterflare
 
-**[Jugar en el navegador](https://fernandooleadev.github.io/Afterflare/)** · [Descargar el HTML autónomo](https://github.com/FernandoOleaDev/Afterflare/raw/refs/heads/gh-pages/Afterflare.html) · [En seguimiento](docs/seguimiento-0.12.webm) · [A pie de calle](docs/calle-0.12.webm) · [Piezas y envases](docs/productos.md) · [Referencias](docs/referencias.md) · [Escena y combustión](docs/escena.md) · [Artículos y pruebas](docs/investigacion.md)
+**[Jugar en el navegador](https://fernandooleadev.github.io/Afterflare/)** · [Descargar el HTML autónomo](https://github.com/FernandoOleaDev/Afterflare/raw/refs/heads/gh-pages/Afterflare.html) · [Vídeo de cuatro cohetes](docs/tanda-0.13.webm) · [Piezas y envases](docs/productos.md) · [Referencias](docs/referencias.md) · [Escena y combustión](docs/escena.md) · [Artículos y pruebas](docs/investigacion.md)
 
 Simulador de pirotecnia en WebGL 2. Camina por un barrio mediterráneo, elige entre 83 artículos de nueve familias y prueba el encendido manual o automático. El viento afecta a la llama, el vuelo, el humo y las cenizas. Puedes crear tus propios cohetes en el taller. El navegador sintetiza el sonido estéreo y resuelve campos de calor, llama y humo a distintas escalas. Puedes parar el tiempo y caminar entre las chispas.
 
@@ -10,16 +10,34 @@ Simulador de pirotecnia en WebGL 2. Camina por un barrio mediterráneo, elige en
 
 Descarga [Afterflare.html](https://github.com/FernandoOleaDev/Afterflare/raw/refs/heads/gh-pages/Afterflare.html), guárdalo y ábrelo con doble clic en un navegador con WebGL 2. El escenario, los modelos, las miniaturas y el sonido funcionan sin conexión. Solo las fotos de las tiendas y los enlaces externos necesitan internet.
 
+## Lanzar varios cohetes
+
+[Abre una fila de cuatro Color Show](https://fernandooleadev.github.io/Afterflare/?v=0.13&mediciones&cantidad=4&intervalo=0.5#color-show) y pulsa **Espacio**. Saldrán de uno en uno cada medio segundo. Cambia el selector a **A la vez** para repetir la tanda con salida simultánea.
+
+[![Fila de cuatro cohetes en el asfalto con salidas cada medio segundo](docs/fila-0.13.webp)](docs/tanda-0.13.webm)
+
+- **+** y **−** añaden o quitan cohetes. Caben hasta ocho.
+- Para escoger cada punto, pulsa **Colocar** y haz clic en el asfalto. El primer clic sitúa el primer cohete y cada clic posterior añade otro. Si ya hay una fila preparada, los nuevos se suman a ella. Mientras colocas puedes elegir otros cohetes en la barra inferior o el catálogo.
+- Los números indican el orden de salida. Pulsa **Listo**, elige **A la vez** o un intervalo de 0,1 a 3 segundos y pulsa **Lanzar**. El intervalo se aplica a los despegues. La altura y la duración de cada vuelo varían.
+- Repite con **Espacio** o usa la papelera para volver a una pieza. El encendido con mechero es individual.
+
 ## Escuchar el vuelo desde la calle
 
-1. Abre [Color Show](https://fernandooleadev.github.io/Afterflare/?v=0.12&mediciones#color-show) y pulsa **Espacio**. Oirás la mecha y la salida muy cerca. La cámara mira hacia arriba desde el mismo sitio. El destello y las primeras estrellas se ven antes de que llegue el golpe. Si el cohete se abre a 90 m de la cámara, la espera es de unos 260 ms a 20 °C y sin viento.
+En **Sonido → Retardo por distancia** ajusta el recorrido del sonido entre 1× y 4×. Al abrir el juego por primera vez, el valor es **2×**. El navegador recuerda los cambios si admite almacenamiento local. Los primeros 10 m siempre conservan el tiempo natural.
+
+| Distancia hasta la cámara a 20 °C sin viento | 1× Real | 2× | 3× | 4× |
+| --- | ---: | ---: | ---: | ---: |
+| 4 m | 12 ms | 12 ms | 12 ms | 12 ms |
+| 100 m | 291 ms | 554 ms | 816 ms | 1.078 ms |
+
+1. Abre [Color Show](https://fernandooleadev.github.io/Afterflare/?v=0.13&mediciones#color-show) y pulsa **Espacio**. Oirás la mecha y la salida muy cerca. La cámara mira hacia arriba desde el mismo sitio. El destello y las primeras estrellas se ven antes de que llegue el golpe. A 90 m el ajuste inicial da unos 495 ms a 20 °C y sin viento.
 2. En **Calle** (**R**) y **Seguimiento** (**T**) miras el cohete a 1,65 m del suelo. Con **J** puedes ver la altura de apertura, la cuenta atrás de la onda y el tiempo de llegada. El retardo depende del recorrido de cada sonido hasta la cámara y funciona también con el panel cerrado.
 3. Prueba [Nitro de cerca](https://fernandooleadev.github.io/Afterflare/?mediciones#nitro). Camina con **WASD** y vuelve a lanzarlo desde más lejos. La rueda cambia el zoom sin desplazar el punto de escucha. Abre **Sonido** junto al altavoz para ver la distancia actual a la fuente.
 4. Abre **Catálogo → Nuevos** con **C**. Entre las [40 incorporaciones](docs/modelos-0.9.jpg) puedes comparar el silbido de **Silba Skull**, las salvas de **81 Misiles**, el giro de **Abejas CM**, la apertura de **Space X** y los ritmos de las **Tracas valencianas 30 y 50**.
 
-[![Distancia a la apertura de Color Show desde la cámara de seguimiento](docs/escucha-0.12.webp)](docs/seguimiento-0.12.webm)
+[![Distancia a la apertura de Color Show desde la cámara de seguimiento](docs/escucha-0.13.webp)](docs/investigacion.md#retardo-ajustable-y-tandas-en-013)
 
-[En seguimiento](docs/seguimiento-0.12.webm) · [A pie de calle](docs/calle-0.12.webm) · [Nitro de cerca](docs/cerca-0.11.webm) · [Cómo medimos el desfase](docs/investigacion.md#desde-el-punto-de-lanzamiento-en-012)
+[En seguimiento a 1×](docs/seguimiento-0.12.webm) · [A pie de calle a 1×](docs/calle-0.12.webm) · [Nitro de cerca](docs/cerca-0.11.webm) · [Cómo medimos el desfase](docs/investigacion.md#retardo-ajustable-y-tandas-en-013)
 
 ## El despegue y la mecha
 
@@ -87,7 +105,7 @@ Pulsa **C** y escribe el nombre de una pieza o un efecto. Puedes filtrar por fam
 | U | Cambiar el límite de resolución de la imagen |
 | Clic o toque en la escena | Lanzar en la zona elegida dentro del encuadre |
 | Clic derecho o Mayús + clic | Colocar la pieza o el grupo en la calzada sin encenderlo |
-| + y − | Cambiar el número de petardos o tracas |
+| + y − | Cambiar el número de cohetes, petardos o tracas |
 | L | Entrar o salir del primer plano con mechero |
 | Arrastrar y WASD | Mirar y caminar. Mayús acelera y en pantalla táctil aparece un mando |
 | Q y E | Bajar y subir la cámara libre |

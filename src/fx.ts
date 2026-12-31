@@ -22,7 +22,18 @@ const palette = (hex: string): RGB => {
   return [c.r, c.g, c.b]
 }
 
-type Sound = (event: string, position: Vector3, gain: number, wrap?: string, tag?: number) => void
+type Sound = (event: string, position: Vector3, gain: number, wrap?: string, tag?: number, id?: string) => void
+
+/** Live world-space pose of one rocket. The nozzle is the model pivot.
+ * Once flying becomes false its position holds the actual opening point. */
+export type RocketState = {
+  position: Vector3
+  rotation: Quaternion
+  flying: boolean
+  power: number
+}
+type Member = RocketState & { tag: number; start: number; opening: number }
+
 type Job = {
   p: Product
   origin: Vector3
@@ -38,6 +49,7 @@ type Job = {
   chain?: Garland
   rotor?: Rotor
   flight?: Flight
+  member?: Member
 }
 type Shell = {
   p: Product
@@ -51,6 +63,7 @@ type Shell = {
   cue: Cue
   smokeLife: number
   motor?: Exhaust
+  member?: Member
 }
 type Cloud = {
   x: number
@@ -148,6 +161,10 @@ export class Fireworks {
   private readonly spinningJet = new Vector3()
   chain: readonly ChainUnit[] = []
   private tracked?: Job
+  private readonly salvo: Member[] = []
+  private lastOpening = 0
+  private jetGain = 1
+  private detail = 1
   private facing = new Vector3()
   readonly emitterRotation = new Quaternion()
   // Camera and material clocks refer to the current launch only. Older
@@ -158,7 +175,7 @@ export class Fireworks {
     return this.inFlight && this.tracked?.flight ? this.tracked.flight.output(this.elapsed) : 0
   }
   get flightTime() {
-    return this.tracked?.flight?.duration ?? 0
+    return this.salvo.length ? this.lastOpening : (this.tracked?.flight?.duration ?? 0)
   }
   get previewTime() {
     return this.flightTime + 0.84
@@ -178,7 +195,7 @@ export class Fireworks {
     const job = this.tracked
     if (!job) return 0
     if (job.chain) return job.chain.progress
-    if (job.flight) return clamp(this.elapsed / job.flight.duration)
+    if (job.flight) return clamp(this.elapsed / this.flightTime)
     if (job.starts.length === 1) return clamp(this.elapsed / job.p.duration)
     // Keep the material front aligned with irregularly spaced reports.
     const last = Math.max(0, job.shot - 1)
@@ -235,18 +252,44 @@ export class Fireworks {
   }
 
   fire(p: Product, origin: Vector3, ports: Vector3[] = []) {
+    this.enqueue(p, origin, ports)
+  }
+
+  /** Add a launch to this salvo without resetting its clock or the other
+   * flights. Call clear() between groups. The positive tag identifies both
+   * the moving audio source and the smoke ribbon, including across delays. */
+  fireRocket(p: Product, origin: Vector3, tag: number): RocketState {
+    if (p.kind !== 'rocket' || !Number.isInteger(tag) || tag <= 0 || this.salvo.some((r) => r.tag === tag))
+      throw new Error('Expected a rocket and a unique positive launch tag')
+    const member: Member = {
+      position: origin.clone(),
+      rotation: new Quaternion(),
+      flying: true,
+      power: 0,
+      tag,
+      start: this.salvo.length ? this.elapsed : 0,
+      opening: 0,
+    }
+    this.enqueue(p, origin, [], member)
+    return member
+  }
+
+  private enqueue(p: Product, origin: Vector3, ports: Vector3[], member?: Member) {
     const flight = p.kind === 'rocket' ? new Flight(p, 0, 0) : undefined
     const rotor = p.kind === 'spinner' ? new Rotor(p, origin) : undefined
     const chain = p.kind === 'chain' ? new Garland(origin, ports, p.shots, p.id) : undefined
     this.chain = chain?.units ?? []
-    this.elapsed = 0
-    this.emitter.copy(origin)
-    this.exhaust.copy(origin)
-    this.crownCenter.copy(origin)
-    this.crownRadius = 0
-    this.emitterRotation.identity()
+    if (!member || !this.salvo.length) {
+      this.elapsed = this.duration = 0
+      this.emitter.copy(origin)
+      this.exhaust.copy(origin)
+      this.crownCenter.copy(origin)
+      this.crownRadius = 0
+      this.emitterRotation.identity()
+    }
     this.inFlight = !!flight || !!rotor
     this.tracked = {
+      member,
       p,
       origin: origin.clone(),
       ports,
@@ -274,8 +317,13 @@ export class Fireworks {
           : rotor && !rotor.ground
             ? 4.38
             : 0.78
+    if (member && flight) {
+      member.opening = member.start + flight.duration
+      this.lastOpening = Math.max(this.lastOpening, member.opening)
+      this.salvo.push(member)
+    }
     this.duration = flight
-      ? flight.duration + (p.pattern === 'willow' ? 4.51 : 3.32)
+      ? Math.max(this.duration, this.elapsed + flight.duration + (p.pattern === 'willow' ? 4.51 : 3.32))
       : p.kind === 'cracker'
         ? 1.3
         : p.duration + extension
@@ -292,6 +340,12 @@ export class Fireworks {
     for (const e of this.embers) this.release(e)
     this.jobs.length = this.shells.length = this.embers.length = this.fog.length = this.lights.length = 0
     this.tracked = undefined
+    for (const r of this.salvo) {
+      r.flying = false
+      r.power = 0
+    }
+    this.salvo.length = this.lastOpening = 0
+    this.jetGain = this.detail = 1
     this.chain = []
     this.elapsed = this.duration = 0
     this.inFlight = false
@@ -321,11 +375,11 @@ export class Fireworks {
       }
       this.step(h, wind)
     }
-    this.draw()
+    this.draw(dt)
   }
 
-  private audio(name: string, x: number, y: number, z: number, gain: number, tag?: number) {
-    this.sound(name, this.soundPoint.set(x, y, z).clone(), gain, undefined, tag)
+  private audio(name: string, x: number, y: number, z: number, gain: number, tag?: number, id?: string) {
+    this.sound(name, this.soundPoint.set(x, y, z).clone(), gain, undefined, tag, id)
   }
 
   private light(x: number, y: number, z: number, radius: number, tint: RGB, power: number, life: number) {
@@ -553,12 +607,25 @@ export class Fireworks {
       f.age += dt
       if (f.age > f.life) this.lights.splice(i, 1)
     }
+    if (this.salvo.length) {
+      // Only overlapping jets share headroom. Thin the sampling of long
+      // trails in dense finales before the shared GPU buffer can fill up.
+      let motors = 0,
+        crowns = 0
+      for (const r of this.salvo) {
+        if (this.elapsed - r.start < 0.96) motors++
+        if (this.elapsed >= r.opening - 0.1 && this.elapsed - r.opening < 4) crowns++
+      }
+      this.jetGain = 1 / Math.sqrt(Math.max(1, motors))
+      this.detail = 2 / Math.max(2, crowns)
+    }
     for (let i = this.jobs.length - 1; i >= 0; i--) {
       if (this.emit(this.jobs[i], dt, wind)) this.jobs.splice(i, 1)
     }
     for (let i = this.shells.length - 1; i >= 0; i--) {
       if (this.ascend(this.shells[i], dt, wind)) this.shells.splice(i, 1)
     }
+    if (this.salvo.length) this.inFlight = this.salvo.some((r) => r.flying)
     this.integrate(dt, wind)
   }
 
@@ -950,12 +1017,13 @@ export class Fireworks {
       flight,
       jet,
       motor,
+      member: job.member,
       smokeLife: solo ? rand(9.8, 12.8) : rand(7.7, 10.4),
     })
     if (motor) {
       // Start the wake exactly at the seated nozzle. No radial light, air
       // burst, paper or mortar report belongs to an individual rocket.
-      this.audio('motor', x, y, z, 0.055)
+      this.audio('motor', x, y, z, 0.055 * this.jetGain, job.member?.tag, p.id)
       return
     }
     if (reveal || small) {
@@ -984,7 +1052,8 @@ export class Fireworks {
   }
 
   private propulsion(shell: Shell, motor: Exhaust, dt: number, wind: Vector3) {
-    const { jet, p, flight, age } = shell
+    const { jet, p, flight, age, member } = shell
+    const nozzle = member?.position ?? this.emitter
     const power = flight.output(age)
     const { x, y, z } = jet
     const v = flight.velocity
@@ -998,16 +1067,24 @@ export class Fireworks {
     if (age + 1e-8 >= motor.nextSound) {
       const gain = flight.output(motor.nextSound)
       const t = dt > 0 ? clamp(1 - (age - motor.nextSound) / dt) : 1
-      const at = this.soundPoint.lerpVectors(motor.previous, this.emitter, t)
+      const at = this.soundPoint.lerpVectors(motor.previous, nozzle, t)
       if (gain > 0)
-        this.audio('motor', at.x, at.y, at.z, gain * (0.96 + 0.04 * Math.sin(flight.phase + motor.nextSound * 29)))
+        this.audio(
+          'motor',
+          at.x,
+          at.y,
+          at.z,
+          this.jetGain * gain * (0.96 + 0.04 * Math.sin(flight.phase + motor.nextSound * 29)),
+          member?.tag,
+          p.id,
+        )
       // As the jet falls silent, the softer rush still moves with the
       // rocket. It dies away with airspeed even before the crown opens.
       const rush = 0.55 * clamp(v.distanceTo(wind) / 53) ** 2 * (1 - 0.66 * gain)
-      if (rush > 0.009) this.audio('wake', at.x, at.y, at.z, rush)
+      if (rush > 0.009) this.audio('wake', at.x, at.y, at.z, rush * this.jetGain, member?.tag, p.id)
       motor.nextSound += motor.soundStep
     }
-    motor.advance(dt, this.emitter, v, wind, power)
+    motor.advance(dt, nozzle, v, wind, power)
     // Gas stops with the motor but the hot outlet sheds a weaker,
     // tapering wake during coast. Preserve it until the opening itself.
     if (age + 1e-8 >= shell.nextSmoke) {
@@ -1027,7 +1104,7 @@ export class Fireworks {
         shell.smokeLife,
         (0.264 + 0.315 * power + 0.338 * ember) * rand(0.89, 1.09),
         neutral,
-        shell.index,
+        member?.tag ?? shell.index,
       )
       if (power > 0) this.light(x, y, z, 0.126, champagne, 0.054 * power, 0.044)
       shell.nextSmoke += power > 0 ? 1 / 60 : 1 / 32
@@ -1068,14 +1145,27 @@ export class Fireworks {
     shell.age += dt
     const opening = flight.update(jet, shell.age, dt, wind)
     if (motor) {
-      this.inFlight = !opening
-      this.emitter.set(jet.x, jet.y, jet.z)
-      this.exhaust.copy(this.emitter)
-      this.crownCenter.copy(this.emitter)
-      this.emitterAngle = -Math.atan2(jet.vx, Math.max(3, jet.vy))
+      const member = shell.member
       this.facing.copy(flight.velocity).normalize()
       if (!this.facing.lengthSq()) this.facing.copy(up)
-      this.emitterRotation.setFromUnitVectors(up, this.facing)
+      if (member) {
+        member.flying = !opening
+        member.position.set(jet.x, jet.y, jet.z)
+        member.rotation.setFromUnitVectors(up, this.facing)
+        member.power = flight.output(shell.age)
+        if (opening) {
+          member.opening = this.elapsed
+          this.lastOpening = this.salvo.reduce((t, r) => Math.max(t, r.opening), 0)
+          this.duration = Math.max(this.duration, this.elapsed + (shell.p.pattern === 'willow' ? 4.51 : 3.32))
+        }
+      } else {
+        this.inFlight = !opening
+        this.emitter.set(jet.x, jet.y, jet.z)
+        this.exhaust.copy(this.emitter)
+        this.crownCenter.copy(this.emitter)
+        this.emitterAngle = -Math.atan2(jet.vx, Math.max(3, jet.vy))
+        this.emitterRotation.setFromUnitVectors(up, this.facing)
+      }
       this.propulsion(shell, motor, dt, wind)
     } else {
       const { special } = shell.cue
@@ -1228,6 +1318,8 @@ export class Fireworks {
       y,
       z,
       scarlet ? p.power : report && roman ? p.power * 0.63 : power,
+      shell.member?.tag,
+      p.id,
     )
     // Compact rolling core. A second, sparser source travels with the
     // escaping tips, rather than adding all of the smoke at this point.
@@ -1529,7 +1621,7 @@ export class Fireworks {
           k.windX = this.windPathX
           k.windZ = this.windPathZ
           s.history.push(k)
-          s.nextKnot += s.trail > 0.3 ? 1 / 37 : 1 / 60
+          s.nextKnot += s.trail > 0.3 ? 1 / (37 * this.detail) : 1 / 60
         }
         if (!s.fixed) {
           if (s.vapour) this.deposit(s, dt)
@@ -1585,7 +1677,7 @@ export class Fireworks {
               this.embers.push(twig)
             }
           }
-          if (s.wake && Math.random() < dt * (s.trail > 1.8 ? 27 : 18)) {
+          if (s.wake && Math.random() < dt * this.detail * (s.trail > 1.8 ? 27 : 18)) {
             const mote = new Ember(
               s.x,
               s.y,
@@ -1670,7 +1762,7 @@ export class Fireworks {
     }
   }
 
-  private draw() {
+  private draw(dt: number) {
     this.flash = 0
     let best = 0
     this.lightTint = white
@@ -1727,7 +1819,8 @@ export class Fireworks {
     }
     // Estimate the crown from its live points. This follows lateral drift
     // and sag without framing every individual spark of a multi-shot show.
-    const single = !this.inFlight && this.flightTime > 0
+    const group = this.salvo.length > 0
+    const framing = group || (!this.inFlight && this.flightTime > 0)
     let sumX = 0,
       sumY = 0,
       sumZ = 0,
@@ -1743,7 +1836,7 @@ export class Fireworks {
       const fade =
         (s.grain ? Math.sqrt(clamp((1 - t) * 1.23)) : clamp((1 - t) * 2.89)) *
         (s.aerial ? clamp((s.y - 0.24) * 0.63) : 1)
-      if (single && s.aerial) {
+      if (framing && s.aerial) {
         sumX += s.x * fade
         sumY += s.y * fade
         sumZ += s.z * fade
@@ -1787,7 +1880,31 @@ export class Fireworks {
         }
       }
     }
-    if (weight > 12) {
+    if (group) {
+      // Frame the rising heads together with the live stars. A new
+      // departure near the road must not pull the gaze away from a
+      // high flash, nor should a head vanish abruptly at its opening.
+      for (const r of this.salvo) {
+        const { x, y, z } = r.position
+        const glow = r.flying ? 1 : clamp(1 - (this.elapsed - r.opening) / 1.65)
+        const w = 170 * glow * clamp((y + 0.5) / 24) ** 2
+        sumX += w * x
+        sumY += w * y
+        sumZ += w * z
+        variance += w * r.position.lengthSq()
+        weight += w
+      }
+      if (weight > 0) {
+        this.emitter.set(sumX / weight, sumY / weight, sumZ / weight)
+        this.exhaust.copy(this.emitter)
+        // The camera handles the quick tilt at liftoff. Filter changes in
+        // composition only once the sky is in view.
+        const k = this.crownCenter.y > 14 ? 1 - Math.exp(-dt * 6) : 1
+        this.crownCenter.lerp(this.emitter, k)
+        const extent = Math.sqrt(Math.max(0, variance / weight - this.emitter.lengthSq()))
+        this.crownRadius = Math.max(1.25 * extent, this.crownRadius * Math.exp(-dt * 0.34))
+      }
+    } else if (weight > 12) {
       this.crownCenter.set(sumX / weight, sumY / weight, sumZ / weight)
       const spread = variance / weight - this.crownCenter.lengthSq()
       this.crownRadius = Math.max(this.crownRadius, Math.sqrt(Math.max(0, spread)) * 1.16)

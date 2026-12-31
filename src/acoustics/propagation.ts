@@ -8,7 +8,17 @@ export interface Site {
 export const sonicSpeed = (celsius: number) => 331.3 * Math.sqrt(1 + celsius / 273.15)
 const still = { x: 0, y: 0, z: 0 }
 
+// Stretch only the travel beyond the first ten metres. Neither the
+// transport clock nor the physical temperature, pitch or level is scaled.
+export const nearRadius = 10
 export class AirPath {
+  private factor = 1
+  get multiplier() {
+    return this.factor
+  }
+  set multiplier(value: number) {
+    this.factor = Number.isFinite(value) ? Math.min(4, Math.max(1, value)) : 1
+  }
   private degrees = 20
   private c = sonicSpeed(20)
   get speed() {
@@ -22,20 +32,54 @@ export class AirPath {
     return this.degrees
   }
   wind: Site = still
-  seconds(a: Site, b: Site) {
-    return this.intercept(b.x - a.x, b.y - a.y, b.z - a.z, 0, still)
+  // Convert between actual elapsed time and time spent expanding in
+  // moving air. A step may straddle the transition in either direction.
+  mediumTime(elapsed: number, radius: number) {
+    if (this.factor === 1) return elapsed
+    const near = Math.min(elapsed, Math.max(0, nearRadius - radius) / this.c)
+    return near + (elapsed - near) / this.factor
   }
-  // Remaining time until a pulse of current radius r reaches a moving
-  // listener. |delta - (wind - listenerVelocity) * t| = r + c * t.
+  stretched(seconds: number, radius = 0) {
+    return seconds + (this.factor - 1) * Math.max(0, seconds - Math.max(0, nearRadius - radius) / this.c)
+  }
+  natural(a: Site, b: Site) {
+    return this.crossing(b.x - a.x, b.y - a.y, b.z - a.z, 0, still, 1)
+  }
+  seconds(a: Site, b: Site) {
+    return this.stretched(this.natural(a, b))
+  }
   intercept(x: number, y: number, z: number, r: number, motion: Site) {
+    if (this.factor === 1) return this.crossing(x, y, z, r, motion, 1)
+    if (r >= nearRadius) return this.crossing(x, y, z, r, motion, this.factor)
+    const near = (nearRadius - r) / this.c
+    const first = this.crossing(x, y, z, r, motion, 1)
+    if (first <= near) return first
+    // Carry the eye to the transition, then solve the moving intersection
+    // at the new speed, with the same wind drift per metre of propagation.
+    return (
+      near +
+      this.crossing(
+        x + (motion.x - this.wind.x) * near,
+        y + (motion.y - this.wind.y) * near,
+        z + (motion.z - this.wind.z) * near,
+        nearRadius,
+        motion,
+        this.factor,
+      )
+    )
+  }
+  private crossing(x: number, y: number, z: number, r: number, motion: Site, factor: number) {
     const todo = x * x + y * y + z * z - r * r
     if (todo <= 0) return 0
-    const u = this.wind.x - motion.x,
-      v = this.wind.y - motion.y,
-      w = this.wind.z - motion.z
+    const u = this.wind.x - motion.x * factor,
+      v = this.wind.y - motion.y * factor,
+      w = this.wind.z - motion.z * factor
     const k = this.c * this.c - u * u - v * v - w * w
+    // Camera cuts can exceed the artificial wave speed. Re-evaluate the
+    // intersection next frame instead of extrapolating such a cut.
+    if (k <= 0) return (factor * (Math.hypot(x, y, z) - r)) / this.c
     const dot = x * u + y * v + z * w + r * this.c
-    return (Math.sqrt(dot * dot + k * todo) - dot) / k
+    return (factor * todo) / (Math.sqrt(dot * dot + k * todo) + dot)
   }
 }
 
@@ -126,7 +170,8 @@ export class Wavefronts {
       v.y = (eye.y - old.y) / dt
       v.z = (eye.z - old.z) / dt
       // A camera cut is a new listener position, never a very fast flight.
-      if (v.x * v.x + v.y * v.y + v.z * v.z > 95 * 95) v.x = v.y = v.z = 0
+      if (v.x * v.x + v.y * v.y + v.z * v.z > Math.min(95, (0.85 * air.speed) / air.multiplier) ** 2)
+        v.x = v.y = v.z = 0
     } else v.x = v.y = v.z = 0
     old.x = eye.x
     old.y = eye.y
@@ -145,7 +190,8 @@ export class Wavefronts {
         this.waves[n++] = s
         continue
       }
-      const step = this.now - s.updated
+      const elapsed = this.now - s.updated
+      const step = air.mediumTime(elapsed, s.radius)
       s.updated = this.now
       s.radius += step * air.speed
       s.dx += step * air.wind.x
@@ -170,11 +216,17 @@ export class Wavefronts {
       const age = this.now - s.stamp
       // If the wave crossed between two frames retain the interpolated
       // arrival time, never a full extra frame of apparent distance.
-      const overshoot =
-        remaining === 0
-          ? Math.max(0, s.radius - Math.hypot(eye.x - p.x - s.dx, eye.y - p.y - s.dy, eye.z - p.z - s.dz)) /
-            air.speed
-          : 0
+      let overshoot = 0
+      if (remaining === 0 && elapsed > 0) {
+        const previous = air.intercept(
+          eye.x - p.x - s.dx + step * air.wind.x - v.x * elapsed,
+          eye.y - p.y - s.dy + step * air.wind.y - v.y * elapsed,
+          eye.z - p.z - s.dz + step * air.wind.z - v.z * elapsed,
+          Math.max(0, s.radius - step * air.speed),
+          v,
+        )
+        overshoot = Math.max(0, elapsed - previous)
+      }
       receive(s, lead, Math.max(0, age + remaining - overshoot), ear)
     }
     this.waves.length = n

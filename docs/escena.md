@@ -1,6 +1,6 @@
 # La calle y los efectos de Afterflare
 
-**Versión 0.12.0** · [Volver al proyecto](../README.md)
+**Versión 0.13.0** · [Volver al proyecto](../README.md)
 
 El barrio del Olivo es un escenario ficticio que Afterflare construye en el navegador. La calzada, las casas, los árboles, los artículos y los restos comparten un sistema de coordenadas 3D. Al caminar junto a una tienda cambia lo que se ve tras el cristal. Al subir con un cohete aparecen las cubiertas, el campanario y las laderas que antes tapaban las fachadas.
 
@@ -99,6 +99,14 @@ El [laboratorio](../src/grains/lab.ts) busca máximos locales de actividad. Hast
 
 ![Traca en cámara de seguimiento](traca.webp)
 
+## Cohetes en grupo
+
+La [disposición](../src/rocketPlan.ts) guarda el artículo y la posición de cada cohete sobre el suelo. La numeración sigue el orden de colocación. La rueda del ratón, la cámara y la pausa conservan esos puntos. Al repetir la tanda se genera un vuelo nuevo para cada pieza.
+
+El [grupo](../src/rocketGroup.ts) estima la duración de las mechas sobre una copia de su estado térmico y programa los encendidos para coordinar los despegues. Cada mecha se consume en el simulador. La salida simultánea espera a que se consuman todas. Los intervalos se resuelven con la precisión del paso de simulación. La cámara encuadra el grupo. El medidor de vuelo sigue al cohete más alto en ascenso y cada sonido viaja desde su emisor individual.
+
+Se conserva el máximo detalle del modelo principal. Los demás usan la misma silueta y geometría de encendido con menos detalle. Cuando coinciden más de dos coronas, disminuye el muestreo de estelas largas y polvo luminoso. Cada estrella mantiene su trayectoria y cada cohete genera su propia apertura.
+
 ## Humo volumétrico
 
 Las [anclas](../src/products/anchors.ts) pertenecen a los modelos. La boca del bote, el escape del cohete y las puntas de las varillas se transforman con la misma matriz que la geometría. En los botes, un segundo punto del borde permite recuperar el radio del cilindro. La pared bloquea el paso del fluido y se restituye el flujo de la abertura después de proyectar la velocidad. Los emisores continuos reparten la densidad entre los subpasos de cada fotograma. La corrección de presión no convierte una fuente sostenida en un pulso entrecortado.
@@ -151,9 +159,9 @@ En el **Mirador** se fija un trípode por encima del barrio. La cámara gira y a
 
 El oído está en la cámara 3D que dibuja el fotograma. Despliega **Sonido** para ver la distancia en línea recta a la fuente y el tiempo que tardaría en llegar un sonido emitido ahora. El panel toma como referencia la pieza, el objeto en vuelo o el último foco de sonido. **J** conserva el retardo calculado para la llegada del estallido. Si te mueves después, ambas lecturas pueden ser distintas. El zoom óptico mantiene el punto de escucha. Puedes ajustar la temperatura del aire entre −10 y 40 °C.
 
-![Sonido desde la cámara y mediciones de la apertura](escucha-0.12.webp)
+![Sonido desde la cámara y mediciones de la apertura](escucha-0.13.webp)
 
-[La propagación](../src/acoustics/propagation.ts) asigna un metro a cada unidad de escena. Cada pulso conserva su posición de emisión. La onda se expande a la velocidad estimada para aire seco y el viento desplaza su centro. Se calcula cuándo alcanzará a la cámara, teniendo en cuenta su velocidad. Un corte de cámara reinicia la estimación de velocidad y mantiene las ondas en curso.
+[La propagación](../src/acoustics/propagation.ts) asigna un metro a cada unidad de escena. Cada pulso conserva su posición de emisión. En **1× Real**, la onda se expande a la velocidad estimada para aire seco y el viento desplaza su centro. De **1,1×** a **4×**, el retardo aumenta solo en el tramo posterior a los primeros 10 m. El juego arranca a **2×** y recuerda la preferencia del navegador. La estimación del efecto Doppler sigue usando la velocidad física. En los ecos se cuenta una sola vez el tramo inicial, aunque haya un rebote. Se calcula cuándo alcanzará a la cámara, teniendo en cuenta su velocidad. Un corte de cámara reinicia la estimación de velocidad y mantiene las ondas en curso.
 
 Tras enviar a WebGL el fotograma del destello, el juego reserva el golpe en Web Audio. Cuando el navegador admite Element Timing, el [reloj de presentación](../src/acoustics/display.ts) toma como referencia el texto del botón de lanzamiento pintado en el mismo fotograma. Mientras llega ese dato se usa una estimación basada en fotogramas recientes. También se usa esa estimación si la interfaz está oculta o el navegador carece de ese dato. La grabación interna toma directamente la imagen del lienzo y aplica la compensación del codificador.
 

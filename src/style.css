@@ -1269,6 +1269,37 @@ body.clean #instruments {
   padding-right: 12px;
   white-space: nowrap;
 }
+#delay-badge {
+  color: var(--gold);
+  font-variant-numeric: tabular-nums;
+}
+#delay-presets {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr 1fr 1fr;
+  gap: 5px;
+}
+#delay-presets button {
+  border-radius: 9px;
+  font-size: 13px;
+  padding: 8px 0;
+  background: #ffffff0d;
+}
+#delay-presets button:hover {
+  background: #ffffff1a;
+}
+#delay-presets [aria-pressed='true'] {
+  background: var(--gold);
+  color: #181207;
+}
+#delay-preview {
+  margin: 9px 0 16px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+}
+#delay-preview b {
+  color: var(--gold);
+  font-size: 14px;
+}
 #listen svg {
   width: 15px;
 }
@@ -1366,5 +1397,105 @@ body.clean #instruments {
   }
   #listen {
     padding-right: 7px;
+  }
+}
+
+#rocket-tools {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-left: 6px;
+  border-left: 1px solid #ffffff36;
+}
+#rocket-tools #place-rockets {
+  padding: 0 12px;
+  color: #ebeff7;
+}
+#rocket-tools #place-rockets[aria-pressed='true'] {
+  color: #1e180a;
+  background: var(--gold);
+}
+#rocket-interval {
+  font: inherit;
+  font-weight: 750;
+  color: var(--gold);
+  border: none;
+  background-color: #ffb83917;
+  padding: 0 9px;
+  height: 32px;
+  border-radius: 17px;
+  color-scheme: dark;
+  cursor: pointer;
+}
+#clear-rockets {
+  color: #bfc3cf;
+}
+#launch-sites {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+#launch-sites span {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  color: #ffc154;
+  font-size: 12px;
+  font-weight: 800;
+  border-radius: 50%;
+  border: 1px solid #ffc1549c;
+  box-shadow: 0 2px 6px #03040680;
+  background: #10121de6;
+}
+body.clean #launch-sites {
+  display: none;
+}
+@media (max-width: 600px), (max-height: 540px) {
+  #rocket-tools {
+    gap: 1px;
+    padding-left: 2px;
+  }
+  #rocket-tools #place-rockets {
+    padding: 0 6px;
+  }
+  #rocket-interval {
+    height: 28px;
+    padding: 0 4px;
+  }
+}
+@media (max-width: 380px) {
+  #batch-tools:has(#rocket-tools:not([hidden])) {
+    flex-wrap: wrap;
+    width: max-content;
+    max-width: 100%;
+    border-radius: 16px;
+  }
+}
+@media (max-height: 850px) {
+  #acoustics {
+    padding: 15px 17px;
+    max-height: calc(100dvh - 175px);
+  }
+  #acoustics #propagation {
+    padding: 9px 13px;
+    margin: 10px 0 12px;
+  }
+  #acoustics .meters {
+    margin-top: 7px;
+  }
+  #acoustics input[type='range'] {
+    margin: 8px 0 3px;
+  }
+  #acoustics #delay-preview {
+    margin: 6px 0 10px;
+    padding-bottom: 10px;
+  }
+  #acoustics p {
+    margin-top: 7px;
   }
 }

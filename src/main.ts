@@ -63,9 +63,10 @@ import { catalog as products, familyName } from './catalog'
 import { assetURL } from './assets'
 import { capture } from './record'
 import type { Pattern } from './batch'
+import { rocketLimit } from './rocketPlan'
 import type { View } from './camera'
 import { simulator } from './simulator'
-import { sonicSpeed } from './acoustics/propagation'
+import { AirPath, nearRadius } from './acoustics/propagation'
 
 const get = <E extends HTMLElement = HTMLElement>(selector: string) => document.querySelector<E>(selector)!
 const button = (selector: string) => get<HTMLButtonElement>(selector)
@@ -97,7 +98,10 @@ function cameraMenu(show: boolean) {
 }
 function viewChanged(next: View) {
   view = next
-  if (next === 'ignite') quantity = 1
+  if (next === 'ignite') {
+    quantity = 1
+    placing = false
+  }
   refreshBatch()
   const manual = view === 'ignite'
   get('#lookout').hidden = view !== 'overlook'
@@ -351,30 +355,71 @@ function fitRack() {
 }
 let quantity = 1,
   layout: Pattern = 'throw'
+let placing = false
+const placeRockets = button('#place-rockets')
+const interval = get<HTMLSelectElement>('#rocket-interval')
 const tools = get('#batch-tools')
 const layouts = document.querySelectorAll<HTMLButtonElement>('[data-layout]')
 function refreshBatch() {
   const { kind } = catalog[selected],
     chain = kind === 'chain'
-  tools.hidden = busy || view === 'ignite' || (!chain && kind !== 'cracker')
+  const rocket = kind === 'rocket'
+  tools.hidden = busy || view === 'ignite' || (!rocket && !chain && kind !== 'cracker')
   if (tools.hidden) return
-  $('#quantity', quantity + ' ' + (chain ? 'traca' : 'petardo') + (quantity > 1 ? 's' : ''))
+  get('#rocket-tools').hidden = !rocket
+  if (rocket) {
+    quantity = game?.plan.count || 1
+    press(placeRockets, placing)
+    placeRockets.textContent = placing ? 'Listo' : 'Colocar'
+    get('#rocket-timing').hidden = quantity < 2
+    get('#clear-rockets').hidden = !game?.plan.count
+  }
+  $('#quantity', quantity + ' ' + (rocket ? 'cohete' : chain ? 'traca' : 'petardo') + (quantity > 1 ? 's' : ''))
   button('#minus-pack').disabled = quantity === 1
-  button('#plus-pack').disabled = quantity >= (chain ? 3 : 8)
-  get('#layouts').hidden = chain
+  button('#plus-pack').disabled = quantity >= (rocket ? rocketLimit : chain ? 3 : 8)
+  get('#layouts').hidden = chain || rocket
   for (const el of layouts) press(el, layout === el.dataset.layout)
 }
 function arrange(n: number, next = layout) {
   if (!game || tools.hidden || game.lab.active || !Number.isInteger(n)) return
-  quantity = Math.min(catalog[selected].kind === 'chain' ? 3 : 8, Math.max(1, n))
+  quantity = Math.min(
+    catalog[selected].kind === 'chain' ? 3 : catalog[selected].kind === 'rocket' ? rocketLimit : 8,
+    Math.max(1, n),
+  )
   layout = next
   game.arrange(quantity, next)
+  refreshBatch()
+}
+interval.onchange = () => {
+  if (game) game.plan.interval = Number(interval.value)
+  if (!keyboard) interval.blur()
+}
+placeRockets.onclick = () => {
+  if (!game || busy) return
+  placing = !placing
+  if (placing) {
+    game.editRockets()
+    message(
+      game.plan.count
+        ? 'Pulsa en el asfalto para añadir cohetes en orden. Puedes elegir otro modelo.'
+        : 'Pulsa en el asfalto para colocar el primer cohete y vuelve a pulsar para añadir más.',
+      5800,
+    )
+  } else message('')
+  refreshBatch()
+}
+button('#clear-rockets').onclick = () => {
+  placing = false
+  game?.editRockets(true)
+  message('')
   refreshBatch()
 }
 button('#minus-pack').onclick = () => arrange(quantity - 1)
 button('#plus-pack').onclick = () => arrange(quantity + 1)
 for (const el of layouts) el.onclick = () => arrange(quantity, el.dataset.layout as Pattern)
 function select(index: number) {
+  const keepPlan = !busy && placing && catalog[wrap(index)].kind === 'rocket'
+  if (!keepPlan) placing = false
   quantity = 1
   layout = 'throw'
   selected = wrap(index)
@@ -387,7 +432,8 @@ function select(index: number) {
     drawRack()
   }
   for (const el of rack.children) press(el, (el as HTMLElement).dataset.id === p.id)
-  game?.choose(p)
+  game?.choose(p, keepPlan)
+  if (keepPlan) message('Pulsa en el asfalto para añadir ' + p.name + ' al grupo.')
   if (p.id.startsWith('revelacion-')) light(true)
   if (game && view === 'home' && ['cracker', 'chain', 'smoke', 'fountain'].includes(p.kind)) change('follow')
   refreshBatch()
@@ -417,13 +463,19 @@ const openLibrary = gallery.libraryOpen,
   openInfo = gallery.infoOpen
 function setBusy(next: boolean) {
   busy = next
+  if (busy) placing = false
   refreshBatch()
   if (busy && paused) playback(false)
   aim.hidden = busy || view !== 'ignite'
   if (busy) message('')
   else if (demo) {
     clearTimeout(saveLater)
-    saveLater = window.setTimeout(() => stopCapture?.(), catalog[selected].kind === 'rocket' ? 3200 : 1550)
+    const finishDemo = () => {
+      if (!demo || busy) return
+      if (game?.reportsPending) saveLater = window.setTimeout(finishDemo, 150)
+      else saveLater = window.setTimeout(() => stopCapture?.(), catalog[selected].kind === 'rocket' ? 3200 : 1550)
+    }
+    finishDemo()
   }
   launch.classList.toggle('stop', busy)
   $('#launchname', busy ? 'Detener' : 'Lanzar')
@@ -482,20 +534,49 @@ for (const [dir, desc] of [
 }
 const listening = get('#acoustics')
 const temperature = get<HTMLInputElement>('#air-temp')
+const delayFactor = get<HTMLInputElement>('#delay-factor')
+const delayOptions = document.querySelectorAll<HTMLButtonElement>('[data-delay]')
+const savedDelay = 'afterflare.distance-delay.v1'
+const fallbackAir = new AirPath()
+try {
+  const prior = Number(localStorage.getItem(savedDelay))
+  if (prior >= 1 && prior <= 4) delayFactor.value = String(prior)
+} catch {
+  /* Local files may lack persistent storage. */
+}
 function earsMenu(show: boolean) {
   listening.hidden = !show
   get('#listen').setAttribute('aria-expanded', String(show))
   if (show) game?.showDistance(true)
 }
 function refreshEar() {
-  const celsius = Number(temperature.value)
-  if (game) {
-    game.audio.air.temperature = celsius
-    game.showDistance(true)
-  }
-  $('#thermometer', celsius + ' °C')
-  $('#sound-speed', Math.round(sonicSpeed(celsius)) + ' m/s')
+  const air = game?.audio.air ?? fallbackAir
+  air.temperature = Number(temperature.value)
+  air.multiplier = delayFactor.valueAsNumber
+  game?.showDistance(true)
+  const factor = String(air.multiplier).replace('.', ',') + '×'
+  $('#thermometer', air.temperature + ' °C')
+  $('#sound-speed', Math.round(air.speed) + ' m/s')
+  $('#delay-value', factor)
+  $('#delay-badge', factor)
+  delayFactor.setAttribute('aria-valuetext', factor + ' a partir de ' + nearRadius + ' metros')
+  $('#delay-example', Math.round(1000 * air.stretched(100 / air.speed)) + ' ms')
+  for (const option of delayOptions) press(option, Number(option.dataset.delay) === air.multiplier)
 }
+delayFactor.oninput = () => {
+  refreshEar()
+  try {
+    localStorage.setItem(savedDelay, delayFactor.value)
+  } catch {
+    /* Keep it for this session. */
+  }
+}
+for (const option of delayOptions)
+  option.onclick = () => {
+    delayFactor.value = option.dataset.delay!
+    delayFactor.dispatchEvent(new Event('input'))
+  }
+refreshEar()
 temperature.oninput = refreshEar
 button('#listen').onclick = () => earsMenu(!!listening.hidden)
 speed.oninput = updateWind
@@ -531,6 +612,7 @@ function enterLab() {
   if (!game || game.lab.active) return
   cameraMenu(false)
   windMenu(false)
+  placing = false
   previousDay = get('#day').getAttribute('aria-pressed') === 'true'
   if (paused) playback(false)
   game.grains(true)
@@ -574,6 +656,13 @@ function openScene() {
     moveTripod()
     change('overlook')
   } else change('follow')
+  if (catalog[selected].kind === 'rocket' && query.has('intervalo')) {
+    const gap = Number(query.get('intervalo'))
+    if (Array.from(interval.options).some((o) => Number(o.value) === gap)) {
+      interval.value = String(gap)
+      game.plan.interval = gap
+    }
+  }
   const mode = query.get('modo')
   if (mode || query.has('cantidad'))
     arrange(Number(query.get('cantidad') || 1), mode === 'monton' ? 'pile' : mode === 'fila' ? 'row' : 'throw')
@@ -629,7 +718,27 @@ canvas.oncontextmenu = (e) => e.preventDefault()
 canvas.onpointerup = (e) => {
   if (!drag || e.pointerId !== drag.id) return
   if (!preventLaunch && !drag.looking && view !== 'ignite' && !busy) {
-    if (e.button === 2 || e.shiftKey) {
+    if (
+      game &&
+      catalog[selected].kind === 'rocket' &&
+      (placing || (game.plan.count && (e.button === 2 || e.shiftKey)))
+    ) {
+      if (e.button === 2 && placing && quantity > 1) arrange(quantity - 1)
+      else if (game.plan.count >= rocketLimit)
+        message('Ya hay ' + rocketLimit + ' cohetes. Pulsa − para retirar el último.')
+      else if (!game.putRocket(e.clientX / innerWidth, e.clientY / innerHeight))
+        message('Elige un punto libre en el asfalto.')
+      else {
+        placing = true
+        refreshBatch()
+        message(
+          game.plan.count === 1
+            ? 'Pulsa para colocar otro. Puedes cambiar de modelo en el catálogo.'
+            : 'Elige el intervalo y pulsa Espacio para lanzar.',
+          2700,
+        )
+      }
+    } else if (e.button === 2 || e.shiftKey) {
       game?.place(e.clientX / innerWidth, e.clientY / innerHeight)
       message(
         quantity > 1
@@ -698,11 +807,15 @@ window.onkeydown = (e) => {
   }
   if (
     e.target instanceof HTMLInputElement &&
-    (e.target === temperature || e.target === setback) &&
+    (e.target === temperature || e.target === setback || e.target === delayFactor) &&
     ['Space', 'KeyJ', 'KeyR', 'KeyO', 'KeyT', 'KeyG', ...walking].includes(e.code)
   )
     e.target.blur()
   if (e.code === 'Tab') keyboard = true
+  if (e.target === interval && document.activeElement === interval) {
+    if (e.code === 'Escape') interval.blur()
+    return
+  }
   if (document.querySelector('dialog[open]') || e.ctrlKey || e.metaKey || e.altKey) return
   if (e.code === 'KeyU' && !e.repeat) {
     button('#ultra').click()
@@ -734,6 +847,7 @@ window.onkeydown = (e) => {
   if (e.key === 'Escape') {
     if (document.body.classList.contains('clean')) document.body.classList.remove('clean')
     else if (!cameras.hidden) cameraMenu(false)
+    else if (placing) placeRockets.click()
     else if (view === 'ignite' && !busy) change('home')
     else if (!wind.hidden) {
       windMenu(false)

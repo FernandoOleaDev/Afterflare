@@ -10,9 +10,9 @@
     />
     <link rel="icon" href="./burst.svg" type="image/svg+xml" />
     <title>Afterflare — Simulador de pirotecnia</title>
-    <script type="module" crossorigin src="./assets/index-BMpJSHVB.js"></script>
+    <script type="module" crossorigin src="./assets/index-B2ehwmLw.js"></script>
     <link rel="modulepreload" crossorigin href="./assets/three-CsIhO-vd.js">
-    <link rel="stylesheet" crossorigin href="./assets/index-WVyk0LrS.css">
+    <link rel="stylesheet" crossorigin href="./assets/index-PETBig5U.css">
   </head>
   <body>
     <main>
@@ -58,6 +58,14 @@
                 <i data-lucide="focus"></i>Seguimiento<kbd>T</kbd>
               </button>
               <button data-view="orbit" aria-pressed="false"><i data-lucide="orbit"></i>Órbita<kbd>O</kbd></button>
+              <button data-view="overlook" aria-pressed="false">
+                <i data-lucide="telescope"></i>Mirador<kbd>G</kbd>
+              </button>
+              <div id="lookout" hidden>
+                <label for="setback">Distancia horizontal <output id="setback-value">185 m</output></label>
+                <input type="range" min="65" max="260" value="185" step="5" id="setback" />
+                <div class="scale"><span>65 m</span><span>260 m</span></div>
+              </div>
               <p>
                 Arrastra para mirar. Camina con WASD, sube con E y baja con Q. Clic derecho para colocar. Pulsa H
                 para ocultar los controles. P pausa la simulación y V cambia la velocidad.
@@ -130,7 +138,10 @@
               <label for="air-temp">Temperatura <output id="thermometer"></output></label>
               <input type="range" min="-10" max="40" step="1" value="20" id="air-temp" />
               <div class="scale"><span>Velocidad del sonido</span><span id="sound-speed"></span></div>
-              <p>La escucha sigue a la cámara. Pulsa <kbd>J</kbd> para medir el sonido de cada estallido.</p>
+              <p>
+                La escucha sigue a la cámara. Pulsa <kbd>G</kbd> para alejarte al mirador y <kbd>T</kbd> para
+                volver a seguir la pieza.
+              </p>
             </div>
           </div>
           <button id="expand" class="glass round" title="Pantalla completa (F)" aria-label="Pantalla completa">
@@ -411,7 +422,7 @@
               <label for="volume">Volumen <input id="volume" type="range" min="0" max="100" value="65" /></label>
             </div>
             <p class="note">
-              Afterflare 0.10 · Destellos y sonidos intensos. Las medidas y los tiempos son del mundo virtual.
+              Afterflare 0.11 · Destellos y sonidos intensos. Las medidas y los tiempos son del mundo virtual.
             </p>
           </section>
         </div>
